@@ -28,6 +28,7 @@ import { createSlides } from "./presets/slides.ts";
 import {
   findProject,
   findProjectOrNull,
+  formatProjectList,
   listProjects,
   readCompatibleProject,
   recordDeployment,
@@ -35,9 +36,12 @@ import {
   type ProjectPreset,
 } from "./project.ts";
 
+export { formatProjectList };
+
 export type ParsedArgs = {
   account?: string;
   command?: string;
+  deployed?: boolean;
   format?: "png" | "svg";
   installFlags?: InstallFlagValues;
   json?: boolean;
@@ -163,6 +167,7 @@ Options:
 
 Options:
   --root <path>  Scan root (default: .)
+  --deployed     Show only deployed projects
   --json         Print JSON
   -h, --help     Show this help`,
   skill: `Usage:
@@ -185,6 +190,7 @@ export function parseArgs(argv: string[]): ParsedArgs {
   let kind: PaletteKind = "categorical";
   let surface: string | undefined;
   let account: string | undefined;
+  let deployed = false;
   let dryRun = false;
   let format: "png" | "svg" | undefined;
   let force = false;
@@ -236,6 +242,11 @@ export function parseArgs(argv: string[]): ParsedArgs {
 
     if (value === "--json" && (command === "list" || command === "palette")) {
       json = true;
+      continue;
+    }
+
+    if (value === "--deployed" && command === "list") {
+      deployed = true;
       continue;
     }
 
@@ -337,7 +348,7 @@ export function parseArgs(argv: string[]): ParsedArgs {
 
   if (command === "list") {
     if (positionals.length > 0) throw new Error("list does not accept positional arguments");
-    return { command, json, port, root, target: "." };
+    return { command, deployed, json, port, root, target: "." };
   }
 
   if (command === "export") {
@@ -518,26 +529,6 @@ async function packageVersion(): Promise<string> {
   return metadata.version;
 }
 
-
-export function formatProjectList(
-  projects: Awaited<ReturnType<typeof listProjects>>,
-  color = false,
-): string {
-  const paint = (code: number, value: string) => (color ? `\u001b[${code}m${value}\u001b[0m` : value);
-  const label = (value: string) => paint(2, value.padEnd(8));
-  if (projects.length === 0) return `${paint(2, "No blueprint projects found")}\n`;
-
-  return `${projects
-    .map((project) => {
-      if (project.error) {
-        return `${paint(31, "×")} ${paint(1, "invalid")}  ${paint(31, "invalid")}\n  ├─ ${label("local")} ${project.path}\n  └─ ${label("error")} ${project.error}`;
-      }
-      const status = project.deployed ? "deployed" : "local";
-      const statusColor = project.deployed ? 32 : 33;
-      return `${paint(statusColor, project.deployed ? "●" : "○")} ${paint(1, project.name ?? "unnamed")}  ${paint(statusColor, status)}\n  ├─ ${label("preset")} ${project.preset}\n  ├─ ${label("version")} ${project.createdWith}\n  ├─ ${label("local")} ${project.path}\n  └─ ${label("remote")} ${project.url ?? "-"}`;
-    })
-    .join("\n\n")}\n`;
-}
 
 type ManagedCommand = "check" | "deploy" | "export" | "preview";
 
@@ -724,11 +715,15 @@ export async function main(argv: string[]): Promise<number> {
   }
 
   if (args.command === "list") {
-    const projects = await listProjects(args.root ?? ".");
+    const projects = await listProjects(args.root ?? ".", { deployed: args.deployed });
     if (args.json) {
       process.stdout.write(`${JSON.stringify(projects, null, 2)}\n`);
     } else {
-      process.stdout.write(formatProjectList(projects, Boolean(process.stdout.isTTY) && !("NO_COLOR" in process.env)));
+      process.stdout.write(
+        formatProjectList(projects, Boolean(process.stdout.isTTY) && !("NO_COLOR" in process.env), {
+          deployed: args.deployed,
+        }),
+      );
     }
     return 0;
   }

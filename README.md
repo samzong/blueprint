@@ -86,7 +86,7 @@ The Agent chooses and adapts the composition from the system facts: Recall-style
 
 Every successful `create` writes `.blueprint.json` with the project identity, entry point, preset, last verified preset version, and latest verified deployment. Rebuilding preserves the project ID, version marker, and deployment record; the bundled skill advances `createdWith` only after a verified upgrade.
 
-`blueprint list` discovers projects under the current directory. Use `--root <path>` to change the scan root and `--json` for machine-readable output.
+`blueprint list` discovers projects under the current directory. Pass `--root <path>` to scan another directory, `--deployed` to list only deployed projects, and `--json` to print JSON.
 
 ## Deploy
 

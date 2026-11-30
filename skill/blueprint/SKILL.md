@@ -125,6 +125,7 @@ Treat an upgrade as a preservation-first semantic merge, not regeneration.
 - Validate: `blueprint check <target>`
 - Discover from the current directory: `blueprint list`
 - Discover under another root: `blueprint list --root <path>`
+- Discover only deployed projects: `blueprint list --deployed`
 - Request machine-readable discovery output: append `--json`
 - Preview: `blueprint preview <target>`; for `prototype-full` or `dossier`, run `pnpm install` first when dependencies are absent.
 - Export an architecture SVG: `blueprint export <target> --format svg`
