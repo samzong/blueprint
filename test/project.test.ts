@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
+import { formatProjectList, main, parseArgs } from "../src/cli.ts";
 import {
   findProject,
   listProjects,
@@ -76,4 +77,111 @@ test("records project identity and its latest deployment", async () => {
   } finally {
     await rm(directory, { force: true, recursive: true });
   }
+});
+
+test("parses project listing", () => {
+  assert.deepEqual(parseArgs(["list"]), {
+    command: "list",
+    deployed: false,
+    json: false,
+    port: 0,
+    root: undefined,
+    target: ".",
+  });
+  assert.deepEqual(parseArgs(["list", "--root", "projects", "--json"]), {
+    command: "list",
+    deployed: false,
+    json: true,
+    port: 0,
+    root: "projects",
+    target: ".",
+  });
+  assert.equal(parseArgs(["list", "--deployed"]).deployed, true);
+  assert.throws(() => parseArgs(["list", "all"]), /does not accept positional arguments/);
+});
+
+test("lists only deployed projects when --deployed is set", async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "blueprint-list-deployed-"));
+  const live = path.join(directory, "live");
+  const draft = path.join(directory, "draft");
+  const broken = path.join(directory, "broken");
+  const liveEntry = path.join(live, "index.html");
+  const draftEntry = path.join(draft, "index.html");
+  await mkdir(live, { recursive: true });
+  await mkdir(draft, { recursive: true });
+  await mkdir(broken, { recursive: true });
+  await writeFile(liveEntry, "<html><head></head><body>live</body></html>");
+  await writeFile(draftEntry, "<html><head></head><body>draft</body></html>");
+  await writeFile(path.join(broken, ".blueprint.json"), "{}");
+
+  const capture = async (argv: string[]) => {
+    const originalWrite = process.stdout.write;
+    let output = "";
+    process.stdout.write = ((chunk: string | Uint8Array) => {
+      output += chunk.toString();
+      return true;
+    }) as typeof process.stdout.write;
+    try {
+      const code = await main(argv);
+      return { code, output };
+    } finally {
+      process.stdout.write = originalWrite;
+    }
+  };
+
+  try {
+    await recordProject(live, "briefing", liveEntry, "0.2.0");
+    await recordDeployment(live, {
+      account: "personal",
+      provider: "cloudflare-workers",
+      url: "https://live.example.workers.dev",
+      workerName: "live",
+    });
+    await recordProject(draft, "html", draftEntry, "0.2.0");
+
+    const jsonResult = await capture(["list", "--root", directory, "--deployed", "--json"]);
+    assert.equal(jsonResult.code, 0);
+    const parsed: Array<{ name?: string; deployed: boolean }> = JSON.parse(jsonResult.output);
+    assert.equal(parsed.length, 1);
+    assert.equal(parsed[0].name, "live");
+    assert.equal(parsed[0].deployed, true);
+
+    const textResult = await capture(["list", "--root", directory, "--deployed"]);
+    assert.equal(textResult.code, 0);
+    assert.match(textResult.output, /● live  deployed/);
+    assert.doesNotMatch(textResult.output, /\bdraft\b/);
+    assert.doesNotMatch(textResult.output, /\binvalid\b/);
+
+    const emptyTextResult = await capture(["list", "--root", draft, "--deployed"]);
+    assert.equal(emptyTextResult.code, 0);
+    assert.equal(emptyTextResult.output, "No deployed blueprint projects found\n");
+
+    const emptyJsonResult = await capture(["list", "--root", draft, "--deployed", "--json"]);
+    assert.equal(emptyJsonResult.code, 0);
+    assert.equal(emptyJsonResult.output, "[]\n");
+  } finally {
+    await rm(directory, { force: true, recursive: true });
+  }
+});
+
+test("formats project lists without forcing long fields onto one line", () => {
+  assert.equal(
+    formatProjectList([
+      {
+        createdWith: "0.1.3",
+        deployed: true,
+        entry: "index.html",
+        name: "tokener-demo-day",
+        path: "/Users/x/git/lg/ai-gateway/.local/tokener-demo-day-blueprint",
+        preset: "briefing",
+        projectId: "project-id",
+        url: "https://ai-gateway-tokener-demo-day.samzong.workers.dev",
+      },
+    ]),
+    "● tokener-demo-day  deployed\n" +
+      "  ├─ preset   briefing\n" +
+      "  ├─ version  0.1.3\n" +
+      "  ├─ local    /Users/x/git/lg/ai-gateway/.local/tokener-demo-day-blueprint\n" +
+      "  └─ remote   https://ai-gateway-tokener-demo-day.samzong.workers.dev\n",
+  );
 });

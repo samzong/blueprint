@@ -254,7 +254,10 @@ async function directoryEntries(directory: string) {
   }
 }
 
-export async function listProjects(root: string): Promise<ProjectSummary[]> {
+export async function listProjects(
+  root: string,
+  options: { deployed?: boolean } = {},
+): Promise<ProjectSummary[]> {
   const resolvedRoot = path.resolve(root);
   if (!(await stat(resolvedRoot)).isDirectory()) throw new Error(`list root must be a directory: ${resolvedRoot}`);
 
@@ -296,5 +299,30 @@ export async function listProjects(root: string): Promise<ProjectSummary[]> {
     }
   }
 
-  return projects.sort((left, right) => left.path.localeCompare(right.path));
+  const filtered = options.deployed ? projects.filter((project) => project.deployed) : projects;
+  return filtered.sort((left, right) => left.path.localeCompare(right.path));
+}
+
+export function formatProjectList(
+  projects: ProjectSummary[],
+  color = false,
+  options: { deployed?: boolean } = {},
+): string {
+  const paint = (code: number, value: string) => (color ? `\u001b[${code}m${value}\u001b[0m` : value);
+  const label = (value: string) => paint(2, value.padEnd(8));
+  if (projects.length === 0) {
+    const empty = options.deployed ? "No deployed blueprint projects found" : "No blueprint projects found";
+    return `${paint(2, empty)}\n`;
+  }
+
+  return `${projects
+    .map((project) => {
+      if (project.error) {
+        return `${paint(31, "×")} ${paint(1, "invalid")}  ${paint(31, "invalid")}\n  ├─ ${label("local")} ${project.path}\n  └─ ${label("error")} ${project.error}`;
+      }
+      const status = project.deployed ? "deployed" : "local";
+      const statusColor = project.deployed ? 32 : 33;
+      return `${paint(statusColor, project.deployed ? "●" : "○")} ${paint(1, project.name ?? "unnamed")}  ${paint(statusColor, status)}\n  ├─ ${label("preset")} ${project.preset}\n  ├─ ${label("version")} ${project.createdWith}\n  ├─ ${label("local")} ${project.path}\n  └─ ${label("remote")} ${project.url ?? "-"}`;
+    })
+    .join("\n\n")}\n`;
 }

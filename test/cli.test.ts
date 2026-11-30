@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { availablePort, checkEntry, entryUrl, formatProjectList, main, parseArgs, preview } from "../src/cli.ts";
+import { availablePort, checkEntry, entryUrl, main, parseArgs, preview } from "../src/cli.ts";
 import { archiveZhCNLabels } from "../src/presets/archive.zh-CN.ts";
 import { checkArchitectureOutput, createArchitecture, exportArchitecture } from "../src/presets/architecture.ts";
 import { createArchive } from "../src/presets/archive.ts";
@@ -69,46 +69,6 @@ test("parses an explicit Worker deployment", () => {
   });
   assert.equal(parseArgs(["deploy", "dist", "--protect"]).protect, true);
   assert.throws(() => parseArgs(["deploy", "dist", "--project", "slides"]), /cannot be combined with a target path/);
-});
-
-test("parses project listing", () => {
-  assert.deepEqual(parseArgs(["list"]), {
-    command: "list",
-    json: false,
-    port: 0,
-    root: undefined,
-    target: ".",
-  });
-  assert.deepEqual(parseArgs(["list", "--root", "projects", "--json"]), {
-    command: "list",
-    json: true,
-    port: 0,
-    root: "projects",
-    target: ".",
-  });
-  assert.throws(() => parseArgs(["list", "all"]), /does not accept positional arguments/);
-});
-
-test("formats project lists without forcing long fields onto one line", () => {
-  assert.equal(
-    formatProjectList([
-      {
-        createdWith: "0.1.3",
-        deployed: true,
-        entry: "index.html",
-        name: "tokener-demo-day",
-        path: "/Users/x/git/lg/ai-gateway/.local/tokener-demo-day-blueprint",
-        preset: "briefing",
-        projectId: "project-id",
-        url: "https://ai-gateway-tokener-demo-day.samzong.workers.dev",
-      },
-    ]),
-    "● tokener-demo-day  deployed\n" +
-      "  ├─ preset   briefing\n" +
-      "  ├─ version  0.1.3\n" +
-      "  ├─ local    /Users/x/git/lg/ai-gateway/.local/tokener-demo-day-blueprint\n" +
-      "  └─ remote   https://ai-gateway-tokener-demo-day.samzong.workers.dev\n",
-  );
 });
 
 test("keeps dot-prefixed paths inside the preview root", () => {
