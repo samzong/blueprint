@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -43,5 +43,30 @@ test("invalid progress source or output preserves the last compiled output", asy
     await writeFile(source, raw);
     await assert.rejects(main(["create", "progress", root]));
     assert.equal(await readFile(entry, "utf8"), prior);
+  }
+});
+
+for (const raw of ["{", '{"title":"Incomplete"}']) {
+  test(`progress check rejects invalid source ${raw}`, async (t) => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "blueprint-progress-check-"));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    await main(["create", "progress", root]);
+    await writeFile(path.join(root, "src", "progress.json"), raw);
+    await assert.rejects(checkEntry(root));
+  });
+}
+
+test("progress check requires the Preset marker on the root HTML element", async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "blueprint-progress-marker-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await main(["create", "progress", root]);
+  const entry = path.join(root, "index.html");
+  const original = await readFile(entry, "utf8");
+  for (const html of [
+    original.replace('data-blueprint-preset="progress"', ""),
+    original.replace('data-blueprint-preset="progress"', "").replace("<body>", '<body data-blueprint-preset="progress">'),
+  ]) {
+    await writeFile(entry, html);
+    await assert.rejects(checkEntry(root), /missing data-blueprint-preset="progress"/);
   }
 });

@@ -1,4 +1,5 @@
-import { readdir, readFile } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+import { lstat, readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { assertSafeSiteDirectory } from "./deploy.ts";
 import { checkDocumentBasics, checkExternalHtml, checkPresetOutput } from "./presets/check.ts";
@@ -19,6 +20,33 @@ export type CreateCommandOptions = {
   noTheme?: boolean;
   theme?: string;
 };
+
+const compiledSources: Partial<Record<ProjectPreset, readonly string[]>> = {
+  architecture: ["src/diagram.svg"],
+  pitch: ["src/pitch.json", "src/sections.html"],
+  briefing: ["src/briefing.json", "src/slides.html"],
+  slides: ["src/slides.json"],
+  archive: ["src/archive.json", "src/docs/"],
+};
+
+async function checkCompiledSources(preset: ProjectPreset, target: string): Promise<void> {
+  const missing: string[] = [];
+  for (const source of compiledSources[preset] ?? []) {
+    try {
+      await lstat(path.resolve(target, source));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      missing.push(source);
+    }
+  }
+  if (missing.length > 0) {
+    throw new Error(
+      `${preset} compiles authored source files. Missing inputs in ${JSON.stringify(path.resolve(target))}: ${missing.join(", ")}.\n` +
+      `Ask your coding agent with the installed Blueprint Skill to generate these inputs.\n` +
+      `For an empty starter project, run: blueprint create html ${JSON.stringify(path.resolve(target))}`,
+    );
+  }
+}
 
 export async function packageVersion(): Promise<string> {
   const metadata: unknown = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
@@ -59,6 +87,7 @@ export async function runCreateCommand(args: CreateCommandOptions): Promise<numb
     args.preset === "dossier"
   ) {
     existingProject = await readCompatibleProject(target, args.preset);
+    await checkCompiledSources(args.preset, target);
   }
   if (args.preset === "architecture") {
     preset = args.preset;
@@ -140,6 +169,17 @@ export async function runCreateCommand(args: CreateCommandOptions): Promise<numb
   if (htmlThemePlan?.announcedThemeId) {
     process.stdout.write(`Using theme: ${htmlThemePlan.announcedThemeId}\n`);
   }
-  process.stdout.write(`Created ${entry}\nPreview with: blueprint preview ${JSON.stringify(entry)}\n`);
+  process.stdout.write(`Created ${entry}\n`);
+  const resolvedTarget = path.resolve(target);
+  if (preset === "prototype-full" || preset === "dossier") {
+    process.stdout.write(`Install dependencies: pnpm --dir ${JSON.stringify(resolvedTarget)} install\n`);
+  }
+  process.stdout.write(`Preview with: blueprint preview ${JSON.stringify(entry)}\n`);
+  if (resolvedTarget.split(path.sep).includes(".local")) {
+    const ignored = spawnSync("git", ["check-ignore", "-q", resolvedTarget], { cwd: path.dirname(resolvedTarget) });
+    if (ignored.status === 1) {
+      process.stderr.write("Note: .local/ is not ignored by Git in this repository. Add .local/ to .gitignore before committing.\n");
+    }
+  }
   return 0;
 }

@@ -8,6 +8,7 @@ import { checkArchitectureOutput } from "./architecture.ts";
 import { checkArchiveOutput } from "./archive.ts";
 import { checkBriefingOutput } from "./briefing.ts";
 import { checkPitchOutput } from "./pitch.ts";
+import { parseProgress } from "./progress-schema.ts";
 import { checkScaffoldOutput } from "./scaffold.ts";
 import { checkSlidesOutput } from "./slides.ts";
 import { urlAttributes } from "./shared.ts";
@@ -286,6 +287,15 @@ export async function checkPresetOutput(
     case "slides":
       checkSlidesOutput(html, entry);
       return;
+    case "progress": {
+      const root = parse(html).childNodes.find((node) => node.nodeName === "html");
+      if (!root || !("attrs" in root) || !root.attrs.some((attr) => attr.name === "data-blueprint-preset" && attr.value === "progress")) {
+        throw new Error(`${entry}: missing data-blueprint-preset="progress"`);
+      }
+      const sourceFile = path.join(projectRoot, "src", "progress.json");
+      parseProgress(await readFile(sourceFile, "utf8"), sourceFile);
+      return;
+    }
     case "prototype-lite":
     case "prototype-full":
     case "dossier":

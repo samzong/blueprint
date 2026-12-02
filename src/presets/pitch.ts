@@ -207,6 +207,7 @@ ${deckRuntime.trim()}
 `;
 
   const outputFile = path.resolve(output ?? path.join(projectDirectory, "index.html"));
+  checkPitchOutput(document, outputFile);
   await mkdir(path.dirname(outputFile), { recursive: true });
   await writeFile(outputFile, document);
   return outputFile;
