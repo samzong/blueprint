@@ -50,7 +50,7 @@ Available presets:
 
 | Preset           | Output                                                                                            | Theme model                                                           |
 | ---------------- | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `html`           | Agent-authored HTML dashboard, report, or interactive tool | No named Theme. Skill applies the default HTML workbench baseline unless another visual direction is requested |
+| `html`           | Agent-authored HTML dashboard, report, or interactive tool | Optional local user theme (`STYLE.md`) or the default HTML workbench baseline |
 | `architecture`   | Agent-designed SVG in a reviewable HTML shell with deterministic SVG/PNG export                    | Project-specific composition derived from Recall and rx visual DNA     |
 | `pitch`          | Compiled single-file story                                                                        | No named Theme; shared design system and fixed Preset baseline        |
 | `briefing`       | Compiled single-file slide deck                                                                   | Fixed `briefing` Theme                                                |
@@ -66,7 +66,20 @@ A Preset is the Artifact contract, not a visual style. Architecture diagrams are
 
 For charts in any Artifact, the bundled [chart method](skill/blueprint/references/chart-method.md) and [chart verification](skill/blueprint/references/chart-verification.md) cover form, stable identity, ordered and status encodings, non-color alternatives, and rendered acceptance. Copyable light and dark defaults stay author-owned, and no Theme or scaffold assets are added. `blueprint palette check '#243078,#c07818,#1890f0,#903018,#606090' --mode light --json` screens all categorical pairs using OKLab and Machado CVD simulations plus surface contrast. Use `--kind sequential|diverging|status|mark|text` and `--surface '#hex'` for the actual role and surface. FAIL exits nonzero, including required compensation. PASS confirms only this numeric policy, not chart accessibility or visual quality, and `blueprint check` is unchanged.
 
-For standalone HTML, run `blueprint create html .local/report`. Apply the [HTML workbench](skill/blueprint/references/html-workbench.md) baseline by default when no other visual direction is requested, author the page and its local assets, then run `check`, `preview`, and `deploy`. The CLI injects no Theme, font, chrome, or framework. Repeating create preserves content and identity. The Artifact directory is the site's document root. Deployment preserves relative paths, excludes dotfiles and hidden directories, and rejects symbolic links. Keep private working notes under `.local/` or outside the Artifact.
+For standalone HTML, run `blueprint create html .local/report`. Apply the [HTML workbench](skill/blueprint/references/html-workbench.md) baseline by default when no user theme or other visual direction is requested, author the page and its local assets, then run `check`, `preview`, and `deploy`. The CLI injects no Theme, font, chrome, or framework. Repeating create preserves content, project identity, and any recorded theme unless you pass `--theme <id>` or `--no-theme`. The Artifact directory is the site's document root. Deployment preserves relative paths, excludes dotfiles and hidden directories, and rejects symbolic links. Keep private working notes under `.local/` or outside the Artifact.
+
+For reusable `html` styles, store local user themes under `~/.config/blueprint/themes/<id>/` (or `$BLUEPRINT_CONFIG_DIR/themes/<id>/`). Each user theme requires only `STYLE.md`, with optional `theme.json` for mode, description, palette contrast rules, and local brand metadata.
+
+```bash
+blueprint theme list
+blueprint theme check my-theme
+blueprint theme use my-theme
+blueprint create html .local/report --theme my-theme
+blueprint create html .local/plain --no-theme
+blueprint theme use --clear
+```
+
+When `blueprint create html` applies a user theme, it runs `theme check` and copies controlled theme files into `<projectRoot>/.blueprint/theme/`. It also records the theme ID and digest in `.blueprint.json`. `blueprint check` inspects that snapshot, and `blueprint deploy` excludes hidden `.blueprint/` files from published assets. The CLI loads user themes only from the user configuration directory and never discovers themes from project repositories.
 
 Before delivering `html`, `prototype-lite`, or `prototype-full`, the Agent must complete [rendered acceptance](skill/blueprint/references/rendered-acceptance.md). The Agent follows the host environment's browser instructions and uses its browser automation. Acceptance includes a local preview, wide and narrow browser views, controls and keyboard operation, console inspection, and screenshots opened for visual review. Prototypes must complete one reviewed flow through its relevant failure and recovery, with the real-product boundary visible. `blueprint check` remains a structural check.
 

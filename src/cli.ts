@@ -35,17 +35,31 @@ import {
   recordProject,
   type ProjectPreset,
 } from "./project.ts";
+import {
+  applyHtmlThemePlan,
+  checkProjectThemeSnapshot,
+  checkUserThemes,
+  clearDefaultHtmlTheme,
+  formatThemeCheck,
+  formatThemeList,
+  type HtmlThemePlan,
+  listUserThemes,
+  planHtmlCreateTheme,
+  useUserTheme,
+} from "./themes.ts";
 
 export { formatProjectList };
 
 export type ParsedArgs = {
   account?: string;
+  clear?: boolean;
   command?: string;
   deployed?: boolean;
   format?: "png" | "svg";
   installFlags?: InstallFlagValues;
   json?: boolean;
   name?: string;
+  noTheme?: boolean;
   mode?: PaletteMode;
   kind?: PaletteKind;
   surface?: string;
@@ -55,7 +69,9 @@ export type ParsedArgs = {
   project?: string;
   protect?: boolean;
   root?: string;
+  subcommand?: string;
   target?: string;
+  theme?: string;
 };
 
 const usage = `blueprint — agent-native web scaffolding
@@ -66,6 +82,7 @@ Usage:
 Commands:
   create <preset> [directory]  Create a project from a preset
   check [target]                Validate generated output
+  theme <subcommand>            Manage local user themes
   palette check <hex,...>       Screen chart colors numerically
   preview [target]              Preview locally
   export [target]               Export an architecture SVG or PNG
@@ -100,13 +117,13 @@ Sequential: adjacent stops + monotonic lightness; diverging: all pairs + arms.
 Tritan simulation approximates tritanomaly, not tritanopia.
 PASS means numeric screening only, not accessibility conformance.`,
   create: `Usage:
-  blueprint create <preset> [directory] [--output <file>]
+  blueprint create <preset> [directory] [options]
 
 Presets:
   architecture, pitch, briefing, archive, slides, progress
     Build one HTML file from source content
   html
-    Create an unthemed HTML artifact
+    Create a standalone HTML artifact
   prototype-lite
     Create a single-file React prototype
   prototype-full, dossier
@@ -114,7 +131,22 @@ Presets:
 
 Options:
   --output <file>  Output path for compiled presets
+  --theme <id>     Apply a local user theme to an html project
+  --no-theme       Create an html project without a user theme
   -h, --help       Show this help`,
+  theme: `Usage:
+  blueprint theme <subcommand> [options]
+
+Subcommands:
+  list [--json]        List local user themes
+  check [id] [--json]  Validate one theme or all user themes
+  use <id>             Set the default html theme
+  use --clear          Clear the default html theme
+
+Options:
+  --json               Print JSON for list or check
+  --clear              Clear the default html theme
+  -h, --help           Show this help`,
   export: `Usage:
   blueprint export [target] [options]
 
@@ -190,18 +222,21 @@ export function parseArgs(argv: string[]): ParsedArgs {
   let kind: PaletteKind = "categorical";
   let surface: string | undefined;
   let account: string | undefined;
+  let clear = false;
   let deployed = false;
   let dryRun = false;
   let format: "png" | "svg" | undefined;
   let force = false;
   let json = false;
   let name: string | undefined;
+  let noTheme = false;
   let output: string | undefined;
   let project: string | undefined;
   let protect = false;
   let root: string | undefined;
   let scope: string | undefined;
   let scopeSet = false;
+  let theme: string | undefined;
   let yes = false;
   let port = 0;
 
@@ -227,6 +262,17 @@ export function parseArgs(argv: string[]): ParsedArgs {
       continue;
     }
 
+    if (value === "--theme" && command === "create") {
+      theme = rest[++index];
+      if (!theme || theme.startsWith("-")) throw new Error("--theme requires a theme id");
+      continue;
+    }
+
+    if (value === "--no-theme" && command === "create") {
+      noTheme = true;
+      continue;
+    }
+
     if (value === "--format" && command === "export") {
       const rawFormat = rest[++index];
       if (rawFormat !== "svg" && rawFormat !== "png") throw new Error("--format must be svg or png");
@@ -240,8 +286,13 @@ export function parseArgs(argv: string[]): ParsedArgs {
       continue;
     }
 
-    if (value === "--json" && (command === "list" || command === "palette")) {
+    if (value === "--json" && (command === "list" || command === "palette" || command === "theme")) {
       json = true;
+      continue;
+    }
+
+    if (value === "--clear" && command === "theme") {
+      clear = true;
       continue;
     }
 
@@ -325,13 +376,42 @@ export function parseArgs(argv: string[]): ParsedArgs {
 
   if (command === "create") {
     if (positionals.length > 2) throw new Error("expected a preset and at most one source directory");
+    if (theme !== undefined && noTheme) throw new Error("--theme cannot be combined with --no-theme");
+    const preset = positionals[0];
+    if ((theme !== undefined || noTheme) && preset !== "html") {
+      throw new Error("--theme and --no-theme are only supported for the html preset");
+    }
     return {
       command,
+      ...(noTheme ? { noTheme } : {}),
       output,
       port,
-      preset: positionals[0],
+      preset,
       target: positionals[1] ?? ".",
+      ...(theme !== undefined ? { theme } : {}),
     };
+  }
+
+  if (command === "theme") {
+    const subcommand = positionals[0];
+    if (subcommand === "list") {
+      if (positionals.length > 1) throw new Error("theme list does not accept positional arguments");
+      if (clear) throw new Error("unknown option: --clear");
+      return { command, json, port, subcommand, target: undefined };
+    }
+    if (subcommand === "check") {
+      if (positionals.length > 2) throw new Error("theme check accepts at most one theme id");
+      if (clear) throw new Error("unknown option: --clear");
+      return { command, json, port, subcommand, target: positionals[1] };
+    }
+    if (subcommand === "use") {
+      if (json) throw new Error("unknown option: --json");
+      if (positionals.length > 2) throw new Error("theme use accepts at most one theme id");
+      if (clear && positionals[1]) throw new Error("--clear cannot be combined with a theme id");
+      if (!clear && !positionals[1]) throw new Error("expected theme use <id> or theme use --clear");
+      return { clear, command, port, subcommand, target: positionals[1] };
+    }
+    throw new Error("expected theme list, theme check, or theme use");
   }
 
   if (command === "skill") {
@@ -408,6 +488,9 @@ export async function checkEntry(target: string): Promise<string> {
   const project = targetProject ?? (await findProjectOrNull(entry));
   if (project && path.resolve(project.root, project.manifest.entry) === entry) {
     await checkPresetOutput(project.manifest.preset, entry, html, project.root);
+    if (project.manifest.preset === "html" && project.manifest.theme) {
+      await checkProjectThemeSnapshot(project.root, project.manifest.theme.id);
+    }
   }
 
   return entry;
@@ -728,10 +811,39 @@ export async function main(argv: string[]): Promise<number> {
     return 0;
   }
 
+  if (args.command === "theme") {
+    if (args.subcommand === "list") {
+      const themes = await listUserThemes();
+      if (args.json) {
+        process.stdout.write(`${JSON.stringify(themes, null, 2)}\n`);
+      } else {
+        process.stdout.write(formatThemeList(themes, Boolean(process.stdout.isTTY) && !("NO_COLOR" in process.env)));
+      }
+      return 0;
+    }
+    if (args.subcommand === "check") {
+      const report = await checkUserThemes(args.target);
+      process.stdout.write(args.json ? `${JSON.stringify(report, null, 2)}\n` : formatThemeCheck(report));
+      return report.pass ? 0 : 1;
+    }
+    if (args.subcommand === "use") {
+      if (args.clear) {
+        await clearDefaultHtmlTheme();
+        process.stdout.write("Cleared default html theme\n");
+        return 0;
+      }
+      const validated = await useUserTheme(args.target!);
+      process.stdout.write(`Default html theme set to ${validated.id}\n`);
+      return 0;
+    }
+  }
+
   if (args.command === "create") {
     const target = args.target ?? ".";
     let entry: string;
     let preset: ProjectPreset;
+    let htmlThemePlan: HtmlThemePlan | undefined;
+
     if (
       args.preset === "html" ||
       args.preset === "architecture" ||
@@ -773,13 +885,33 @@ export async function main(argv: string[]): Promise<number> {
       if (args.output) throw new Error("--output is only available for compiled presets");
       preset = args.preset;
       const existing = preset === "html" ? await readCompatibleProject(target, preset) : undefined;
+      if (preset === "html") {
+        htmlThemePlan = await planHtmlCreateTheme({
+          existingTheme: existing?.theme,
+          hasExistingProject: Boolean(existing),
+          noTheme: args.noTheme,
+          themeId: args.theme,
+        });
+      }
       entry = existing ? path.resolve(target, existing.entry) : await createScaffold(preset, target);
     } else {
       throw new Error("unknown preset");
     }
 
     await checkCreatedEntry(entry, preset, path.resolve(target));
-    await recordProject(target, preset, entry, await packageVersion());
+    if (htmlThemePlan) {
+      await applyHtmlThemePlan(target, htmlThemePlan);
+    }
+    await recordProject(
+      target,
+      preset,
+      entry,
+      await packageVersion(),
+      htmlThemePlan && htmlThemePlan.themeRecord !== undefined ? { theme: htmlThemePlan.themeRecord } : undefined,
+    );
+    if (htmlThemePlan?.announcedThemeId) {
+      process.stdout.write(`Using theme: ${htmlThemePlan.announcedThemeId}\n`);
+    }
     process.stdout.write(`Created ${entry}\nPreview with: blueprint preview ${JSON.stringify(entry)}\n`);
     return 0;
   }
