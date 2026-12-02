@@ -10,6 +10,7 @@ import {
   type HtmlElement as Element,
   type HtmlNode as Node,
   inlineImage,
+  insideDirectory,
   isElement,
   isWhitespace,
   language,
@@ -372,17 +373,26 @@ async function resolveLocaleSource(
   if (url.search || url.hash || path.extname(url.pathname).toLowerCase() !== ".html") {
     throw new Error(`${filename}: locale source must be a relative HTML file inside src`);
   }
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(url.pathname).replace(/^\/+/, "");
+  } catch {
+    throw new Error(`${filename}: locale source must be a relative HTML file inside src`);
+  }
+  const candidate = path.resolve(sourceRoot, decoded);
+  if (!insideDirectory(sourceRoot, candidate)) {
+    throw new Error(`${filename}: locale source must stay inside the project src directory`);
+  }
   let sourceFile: string;
   try {
-    sourceFile = await realpath(path.resolve(sourceRoot, decodeURIComponent(url.pathname).replace(/^\/+/, "")));
+    sourceFile = await realpath(candidate);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") {
       throw new Error(`${filename}: missing slide source ${source} in ${sourceDirectory}`);
     }
     throw error;
   }
-  const relative = path.relative(sourceRoot, sourceFile);
-  if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+  if (!insideDirectory(sourceRoot, sourceFile)) {
     throw new Error(`${filename}: locale source must stay inside the project src directory`);
   }
   return sourceFile;

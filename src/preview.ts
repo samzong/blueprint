@@ -112,7 +112,8 @@ export async function preview(target: string, rootOption: string | undefined, po
       ? entryProject
       : null;
   if (viteProject && rootOption) throw new Error(`${viteProject.manifest.preset}: --root is not supported`);
-  if (!viteProject && !rootOption && targetStat.isDirectory() && !isManagedEntry) {
+  if (rootOption) await assertSafeSiteDirectory(path.resolve(rootOption));
+  if (!viteProject && targetStat.isDirectory() && !isManagedEntry) {
     await assertSafeSiteDirectory(resolvedTarget);
   }
 
@@ -127,7 +128,7 @@ export async function preview(target: string, rootOption: string | undefined, po
     ) {
       const entries = await readdir(resolvedTarget, { withFileTypes: true });
       const htmlFiles = entries
-        .filter((item) => item.isFile() && /\.html?$/i.test(item.name))
+        .filter((item) => item.isFile() && !item.name.startsWith(".") && /\.html?$/i.test(item.name))
         .map((item) => item.name)
         .sort();
       if (htmlFiles.length > 0) {

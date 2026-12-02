@@ -161,4 +161,18 @@ test("slides reports missing src/slides.html or locale source without raw ENOENT
   assert.equal(missingLocale.status, 1);
   assert.match(missingLocale.stderr, /missing slide source locales\/en\.html in /);
   assert.doesNotMatch(missingLocale.stderr, /ENOENT/);
+
+  await writeFile(
+    path.join(srcDir, "slides.json"),
+    JSON.stringify({
+      title: "Deck",
+      lang: "en",
+      theme: "dify-x",
+      locales: [{ lang: "en", label: "EN", source: "locales/%2e%2e%2f%2e%2e%2fmissing-outside.html" }],
+    }),
+  );
+  const encodedTraversal = create("slides", root);
+  assert.equal(encodedTraversal.status, 1);
+  assert.match(encodedTraversal.stderr, /locale source must stay inside the project src directory/);
+  assert.doesNotMatch(encodedTraversal.stderr, /missing slide source/);
 });

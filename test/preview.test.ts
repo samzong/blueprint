@@ -181,6 +181,7 @@ test("reports missing index.html and lists HTML files when previewing an unmanag
   const { root, bin } = await fixture(t);
   const folder = path.join(root, "bundle");
   await mkdir(folder);
+  await writeFile(path.join(folder, ".secret.html"), html);
   const emptyRun = spawn(process.execPath, [binEntry, "preview", folder], {
     env: { ...process.env, PATH: bin }, stdio: ["ignore", "pipe", "pipe"],
   });
@@ -189,6 +190,7 @@ test("reports missing index.html and lists HTML files when previewing an unmanag
   emptyRun.stderr.on("data", (chunk) => { emptyErr += chunk; });
   assert.equal((await once(emptyRun, "exit", { signal: AbortSignal.timeout(3000) }))[0], 1);
   assert.match(emptyErr, /directory preview requires index\.html/);
+  assert.doesNotMatch(emptyErr, /\.secret\.html/);
   assert.doesNotMatch(emptyErr, /ENOENT/);
 
   await writeFile(path.join(folder, "report.html"), html);
@@ -202,8 +204,23 @@ test("reports missing index.html and lists HTML files when previewing an unmanag
   assert.equal((await once(listRun, "exit", { signal: AbortSignal.timeout(3000) }))[0], 1);
   assert.match(listErr, /directory preview requires index\.html/);
   assert.match(listErr, /notes\.html, report\.html/);
+  assert.doesNotMatch(listErr, /\.secret\.html/);
   assert.match(listErr, /blueprint preview <file> --root/);
   assert.doesNotMatch(listErr, /ENOENT/);
+
+  const home = path.join(root, "home");
+  const downloads = path.join(home, "Downloads");
+  await mkdir(downloads, { recursive: true });
+  await writeFile(path.join(downloads, "private.html"), html);
+  const blockedRoot = spawn(process.execPath, [binEntry, "preview", downloads, "--root", downloads], {
+    env: { ...process.env, HOME: home, USERPROFILE: home, PATH: bin }, stdio: ["ignore", "pipe", "pipe"],
+  });
+  t.after(() => { if (blockedRoot.exitCode === null) blockedRoot.kill("SIGKILL"); });
+  let blockedErr = "";
+  blockedRoot.stderr.on("data", (chunk) => { blockedErr += chunk; });
+  assert.equal((await once(blockedRoot, "exit", { signal: AbortSignal.timeout(3000) }))[0], 1);
+  assert.match(blockedErr, /broad system or personal directories/);
+  assert.doesNotMatch(blockedErr, /private\.html/);
 });
 
 async function waitFor(check: () => Promise<boolean>, message: string): Promise<void> {

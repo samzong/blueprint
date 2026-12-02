@@ -291,12 +291,16 @@ export function assertPortableCss(css: string, filename: string): void {
   }
 }
 
+export function insideDirectory(root: string, target: string): boolean {
+  const relative = path.relative(root, target);
+  return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+}
+
 export async function inlineImage(sourceRoot: string, value: string, filename: string): Promise<string> {
   const url = new URL(value, portableBase);
   const relativeName = decodeURIComponent(url.pathname).replace(/^\/+/, "");
   const assetFile = await realpath(path.resolve(sourceRoot, relativeName));
-  const relative = path.relative(sourceRoot, assetFile);
-  if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+  if (!insideDirectory(sourceRoot, assetFile)) {
     throw new Error(`${filename}: asset must stay inside the project src directory`);
   }
   const mime = imageMimeTypes.get(path.extname(assetFile).toLowerCase());

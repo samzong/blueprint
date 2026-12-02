@@ -11,6 +11,7 @@ import {
   escapeHtml as html,
   type HtmlElement,
   type HtmlNode,
+  insideDirectory,
   isElement,
   language,
   localReference,
@@ -84,11 +85,6 @@ const pitchImageMimeTypes = new Map([
   [".svg", "image/svg+xml"],
   [".webp", "image/webp"],
 ]);
-
-function insideDirectory(root: string, target: string): boolean {
-  const relative = path.relative(root, target);
-  return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
-}
 
 async function inlineBrandLogo(sourceDirectory: string, filename: string): Promise<string> {
   const mime = pitchImageMimeTypes.get(path.extname(filename).toLowerCase());
