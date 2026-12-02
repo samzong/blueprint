@@ -1,5 +1,3 @@
-English | [Chinese (zh-CN)](README.zh-CN.md)
-
 # blueprint
 
 Blueprint turns a conversational brief into a portable Artifact: one managed output project.
