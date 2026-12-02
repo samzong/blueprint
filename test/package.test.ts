@@ -27,6 +27,9 @@ test("installs a runnable package with every preset and the bundled skill", { ti
   const { stdout: version } = await exec(executable, ["--version"], { cwd: scratch });
   const metadata: { version: string } = JSON.parse(await readFile(path.join(repository, "package.json"), "utf8"));
   assert.equal(version.trim(), `blueprint ${metadata.version}`);
+  const alias = path.join(prefix, "node_modules", ".bin", "bp");
+  const { stdout: aliasVersion } = await exec(alias, ["--version"], { cwd: scratch });
+  assert.equal(aliasVersion.trim(), `blueprint ${metadata.version}`);
 
   const palettePass = spawnSync(executable, ["palette", "check", "#255387,#bf8832,#248164,#9572b1,#682122", "--mode", "light", "--json"], { cwd: scratch, encoding: "utf8" });
   assert.equal(palettePass.status, 0, palettePass.stderr);

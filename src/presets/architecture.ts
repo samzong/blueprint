@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { lstat, mkdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-import { Resvg } from "@resvg/resvg-js";
+import { createRequire } from "node:module";
 import { parse, parseFragment } from "parse5";
 
 import { assertPortableCss, escapeHtml, isElement, type HtmlElement, type HtmlNode } from "./shared.ts";
@@ -128,6 +128,7 @@ function parseDiagramSource(raw: string, filename: string): DiagramSource {
   if (title === "") throw new Error(`${filename}: SVG must contain a non-empty <title>`);
   if (description === "") throw new Error(`${filename}: SVG must contain a non-empty <desc>`);
   try {
+    const { Resvg } = createRequire(import.meta.url)("@resvg/resvg-js") as typeof import("@resvg/resvg-js");
     new Resvg(svg);
   } catch (error) {
     throw new Error(`${filename}: SVG is not renderable: ${error instanceof Error ? error.message : String(error)}`);
@@ -263,10 +264,11 @@ export async function exportArchitecture(
     assertCurrentEntry(source, canonical, absoluteEntry);
   }
   const outputFile = path.resolve(output ?? path.join(path.dirname(absoluteEntry), `architecture.${format}`));
-  const contents =
-    format === "svg"
-      ? `<?xml version="1.0" encoding="UTF-8"?>\n${source.svg}\n`
-      : new Resvg(source.svg, { fitTo: { mode: "original" } }).render().asPng();
+  let contents: string | Uint8Array = `<?xml version="1.0" encoding="UTF-8"?>\n${source.svg}\n`;
+  if (format === "png") {
+    const { Resvg } = await import("@resvg/resvg-js");
+    contents = new Resvg(source.svg, { fitTo: { mode: "original" } }).render().asPng();
+  }
   const protectedInputs = [{ file: absoluteEntry, label: "HTML entry" }];
   if (canonicalFile) protectedInputs.push({ file: canonicalFile, label: "architecture source" });
   await writeOutput(protectedInputs, outputFile, contents);
