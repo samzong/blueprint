@@ -66,7 +66,7 @@ A Preset is the Artifact contract, not a visual style. Architecture diagrams are
 
 For charts in any Artifact, the bundled [chart method](skill/blueprint/references/chart-method.md) and [chart verification](skill/blueprint/references/chart-verification.md) cover form, stable identity, ordered and status encodings, non-color alternatives, and rendered acceptance. Copyable light and dark defaults stay author-owned, and no Theme or scaffold assets are added. `blueprint palette check '#243078,#c07818,#1890f0,#903018,#606090' --mode light --json` screens all categorical pairs using OKLab and Machado CVD simulations plus surface contrast. Use `--kind sequential|diverging|status|mark|text` and `--surface '#hex'` for the actual role and surface. FAIL exits nonzero, including required compensation. PASS confirms only this numeric policy, not chart accessibility or visual quality, and `blueprint check` is unchanged.
 
-For standalone HTML, run `blueprint create html .local/report`. Apply the [HTML workbench](skill/blueprint/references/html-workbench.md) baseline by default when no user theme or other visual direction is requested, author the page and its local assets, then run `check`, `preview`, and `deploy`. The CLI injects no Theme, font, chrome, or framework. Repeating create preserves content, project identity, and any recorded theme unless you pass `--theme <id>` or `--no-theme`. The Artifact directory is the site's document root. Deployment preserves relative paths, excludes dotfiles and hidden directories, and rejects symbolic links. Keep private working notes under `.local/` or outside the Artifact.
+For standalone HTML, run `blueprint create html .local/report`. Apply the [HTML workbench](skill/blueprint/references/html-workbench.md) baseline by default when no user theme or other visual direction is requested, author the page and its local assets, then run `check`, `preview`, and `deploy`. The CLI injects no Theme, font, chrome, or framework. Repeating create preserves content, project identity, and any recorded theme unless you pass `--theme <id>` or `--no-theme`. For an existing non-empty directory that contains `index.html`, `blueprint create html <dir>` keeps existing files and writes `.blueprint.json`. The Artifact directory is the site's document root. Deployment stages assets through a temporary `site/` directory, skips dotfiles and `node_modules`, rejects symbolic links, and enforces the 25 MiB per-file asset limit. Keep private working notes under `.local/` or outside the Artifact.
 
 For reusable `html` styles, store local user themes under `~/.config/blueprint/themes/<id>/` (or `$BLUEPRINT_CONFIG_DIR/themes/<id>/`). Each user theme requires only `STYLE.md`, with optional `theme.json` for mode, description, palette contrast rules, and local brand metadata.
 
@@ -108,11 +108,19 @@ Deployment requires Wrangler 4+:
 ```bash
 wrangler login
 blueprint deploy .local/demo --name repo-task
+blueprint deploy ~/Downloads/artifact.html
+blueprint deploy ./exported-site --no-track
 ```
 
-`deploy` validates a managed project, publishes it through Cloudflare Workers Static Assets, verifies the URL, and records the result in `.blueprint.json`.
+`deploy` handles managed projects, unmanaged single `.html` files, and unmanaged static directories containing `index.html`:
 
-Pass `--protect` to gate the published Worker behind HTTP basic auth: blueprint generates `viewer` credentials, stores them as Worker secrets, records them alongside `protected: true` in `.blueprint.json`, and verifies that anonymous requests are rejected. Protected redeploys reuse the recorded credentials; omitting `--protect` publishes openly and clears the recorded protection and credentials.
+- Managed projects follow their Preset contract, publish through Cloudflare Workers Static Assets, verify the URL, and record the deployment in `.blueprint.json`.
+- Unmanaged single `.html` files run external HTML checks that reject `file://` URLs and unbundled local relative assets while allowing body `{{...}}` markers and omitted HTML5 optional tags. They deploy only `site/index.html` and never write `.blueprint.json`.
+- Unmanaged static directories block broad paths (`$HOME`, `/`, temp root, `~/Downloads`, `~/Desktop`, `~/Documents`) and require `--allow-repo` or `--no-track` when `.git` is present. Staging skips dotfiles and `node_modules`, rejects symbolic links and files over 25 MiB, and records `preset: "html"` in `.blueprint.json` after the first deploy unless `--no-track` is passed.
+
+Local single-file preview (`blueprint preview <file.html>`) copies only that file into an isolated temporary directory before starting `gofs` unless `--root <dir>` is passed. Sibling files in the parent directory stay hidden.
+
+Pass `--protect` to gate the published Worker behind HTTP basic auth. blueprint generates `viewer` credentials, stores them as Worker secrets, and saves them in the local `0600` credential file (`$BLUEPRINT_STATE_DIR/credentials.json` or `${XDG_STATE_HOME:-~/.local/state}/blueprint/credentials.json`) keyed by `${accountId}:${workerName}`. `.blueprint.json` records only `protected: true`. Legacy `.blueprint.json` files with plaintext `credentials` migrate automatically to the local `0600` store on deploy. If a Worker has `protected: true` and local credentials are missing, `deploy --protect` stops with an error instead of locking out visitors. Pass `--protect --rotate-credentials` to generate a new password. Omitting `--protect` publishes openly and clears the recorded protection and local stored credential.
 
 Single-file presets, including `slides`, may be deployed from the project directory. For `prototype-full` and `dossier`, run `pnpm build` in the project and deploy its `dist` directory.
 

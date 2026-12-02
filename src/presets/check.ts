@@ -14,6 +14,135 @@ import { urlAttributes } from "./shared.ts";
 
 const cssFileUrl = /(?:url\(|@import\s+)\s*['"]?\s*file:/i;
 const templateMarker = /\{\{[^}]+\}\}/;
+const portableBase = "https://blueprint.invalid/";
+
+function isFileUrl(value: string): boolean {
+  const trimmed = value.trim();
+  if (/^file:/i.test(trimmed)) return true;
+  return URL.canParse(trimmed, portableBase) && new URL(trimmed, portableBase).protocol === "file:";
+}
+
+function isRelativeLocalAsset(value: string): boolean {
+  const trimmed = value.trim();
+  if (
+    !trimmed ||
+    trimmed.startsWith("#") ||
+    trimmed.startsWith("?") ||
+    trimmed === "/" ||
+    trimmed.startsWith("//") ||
+    /^[a-z][a-z0-9+.-]*:/i.test(trimmed)
+  ) {
+    return false;
+  }
+  try {
+    const parsed = new URL(trimmed, portableBase);
+    return parsed.origin === "https://blueprint.invalid" && parsed.pathname !== "/";
+  } catch {
+    return false;
+  }
+}
+
+function parseSrcsetUrls(srcset: string): string[] {
+  const urls: string[] = [];
+  let index = 0;
+  const length = srcset.length;
+  while (index < length) {
+    while (index < length && /[\s,]/.test(srcset[index])) index += 1;
+    if (index >= length) break;
+    const start = index;
+    if (srcset.slice(index, index + 5).toLowerCase() === "data:") {
+      while (index < length && !/\s/.test(srcset[index])) index += 1;
+      let candidate = srcset.slice(start, index);
+      if (candidate.endsWith(",") && index < length) {
+        candidate = candidate.slice(0, -1);
+        index -= 1;
+      }
+      urls.push(candidate);
+      while (index < length && srcset[index] !== ",") index += 1;
+      if (index < length && srcset[index] === ",") index += 1;
+      continue;
+    }
+    while (index < length && !/[\s,]/.test(srcset[index])) index += 1;
+    const candidate = srcset.slice(start, index);
+    if (candidate) urls.push(candidate);
+    if (index < length && srcset[index] === ",") {
+      index += 1;
+      continue;
+    }
+    while (index < length && srcset[index] !== ",") index += 1;
+    if (index < length && srcset[index] === ",") index += 1;
+  }
+  return urls;
+}
+
+function extractCssUrls(css: string): string[] {
+  const urls: string[] = [];
+  for (const match of css.matchAll(/url\(\s*(?:(["'])([\s\S]*?)\1|([^)"']+))\s*\)/gi)) {
+    const value = (match[2] ?? match[3] ?? "").trim();
+    if (value) urls.push(value);
+  }
+  for (const match of css.matchAll(/@import\s+(["'])([\s\S]*?)\1/gi)) {
+    const value = (match[2] ?? "").trim();
+    if (value) urls.push(value);
+  }
+  return urls;
+}
+
+export function inspectExternalHtml(html: string): { hasFileUrl: boolean; localAssets: string[] } {
+  let hasFileUrl = false;
+  const localAssets = new Set<string>();
+  const recordUrl = (value: string) => {
+    if (isFileUrl(value)) hasFileUrl = true;
+    else if (isRelativeLocalAsset(value)) localAssets.add(value.trim());
+  };
+  const recordCss = (css: string) => {
+    if (cssFileUrl.test(css)) hasFileUrl = true;
+    for (const value of extractCssUrls(css)) recordUrl(value);
+  };
+
+  const nodes: Array<{ node: DefaultTreeAdapterMap["node"]; rawTextTag: string }> = parse(html).childNodes.map(
+    (node) => ({ node, rawTextTag: "" }),
+  );
+  for (const current of nodes) {
+    const { node } = current;
+    if ("tagName" in node) {
+      for (const attribute of node.attrs) {
+        if (urlAttributes.includes(attribute.name)) {
+          recordUrl(attribute.value);
+        } else if (attribute.name === "srcset" || attribute.name === "imagesrcset") {
+          for (const candidate of parseSrcsetUrls(attribute.value)) recordUrl(candidate);
+        } else if (attribute.name === "style") {
+          recordCss(attribute.value);
+        }
+      }
+      const rawTextTag =
+        node.tagName === "script" || node.tagName === "style" ? node.tagName : current.rawTextTag;
+      nodes.push(...node.childNodes.map((child) => ({ node: child, rawTextTag })));
+      if ("content" in node) {
+        nodes.push(...node.content.childNodes.map((child) => ({ node: child, rawTextTag })));
+      }
+    } else if ("value" in node && current.rawTextTag === "style") {
+      recordCss(node.value);
+    }
+  }
+
+  return { hasFileUrl, localAssets: [...localAssets] };
+}
+
+export function checkExternalHtml(
+  entry: string,
+  html: string,
+  options: { allowLocalAssets: boolean },
+): string[] {
+  const { hasFileUrl, localAssets } = inspectExternalHtml(html);
+  if (hasFileUrl) throw new Error(`${entry}: contains file:// URLs`);
+  if (!options.allowLocalAssets && localAssets.length > 0) {
+    throw new Error(
+      `${entry}: local relative assets cannot upload with a single file (${localAssets.join(", ")}). Deploy the containing directory instead.`,
+    );
+  }
+  return localAssets;
+}
 
 export function checkDocumentBasics(entry: string, html: string): void {
   let fileUrl = false;

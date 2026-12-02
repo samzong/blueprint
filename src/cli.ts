@@ -1,7 +1,9 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFile, stat } from "node:fs/promises";
+import { rmSync } from "node:fs";
+import { copyFile, lstat, mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
 import { createServer } from "node:net";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -14,9 +16,21 @@ import {
   type InstallFlagValues,
 } from "@kitup/sdk";
 
-import { checkDocumentBasics, checkPresetOutput } from "./presets/check.ts";
+import {
+  credentialsPath,
+  deleteDeploymentCredentials,
+  readDeploymentCredentials,
+  saveDeploymentCredentials,
+} from "./credentials.ts";
+import { checkDocumentBasics, checkExternalHtml, checkPresetOutput } from "./presets/check.ts";
 import { checkPalette, type PaletteKind, type PaletteMode } from "./palette.ts";
-import { deployWorker, maxWorkerNameLength } from "./deploy.ts";
+import {
+  assertSafeSiteDirectory,
+  deployWorker,
+  maxWorkerNameLength,
+  type DeployAccount,
+  type DeployPackageMode,
+} from "./deploy.ts";
 import { chooseOne, type Choice } from "./interactive.ts";
 import { createArchitecture, exportArchitecture } from "./presets/architecture.ts";
 import { createArchive } from "./presets/archive.ts";
@@ -26,13 +40,15 @@ import { createProgress } from "./presets/progress.ts";
 import { createScaffold } from "./presets/scaffold.ts";
 import { createSlides } from "./presets/slides.ts";
 import {
-  findProject,
   findProjectOrNull,
   formatProjectList,
   listProjects,
+  projectFilename,
   readCompatibleProject,
+  readProject,
   recordDeployment,
   recordProject,
+  type ProjectManifest,
   type ProjectPreset,
 } from "./project.ts";
 import {
@@ -52,6 +68,7 @@ export { formatProjectList };
 
 export type ParsedArgs = {
   account?: string;
+  allowRepo?: boolean;
   clear?: boolean;
   command?: string;
   deployed?: boolean;
@@ -60,6 +77,7 @@ export type ParsedArgs = {
   json?: boolean;
   name?: string;
   noTheme?: boolean;
+  noTrack?: boolean;
   mode?: PaletteMode;
   kind?: PaletteKind;
   surface?: string;
@@ -69,6 +87,7 @@ export type ParsedArgs = {
   project?: string;
   protect?: boolean;
   root?: string;
+  rotateCredentials?: boolean;
   subcommand?: string;
   target?: string;
   theme?: string;
@@ -185,14 +204,17 @@ Options:
   blueprint deploy [target] [options]
 
 Arguments:
-  target  Artifact name, entry file, or directory;
+  target  Artifact name, entry file, HTML file, or directory;
           omit to choose an Artifact
 
 Options:
   --project <name>          Artifact name when target is omitted
   --name <name>             Worker name (default: recorded or derived)
   --account <name-or-id>    Cloudflare account
-  --protect                 Gate the site behind HTTP basic auth; prints the generated password
+  --protect                 Gate the site behind HTTP basic auth
+  --rotate-credentials      Generate new basic auth credentials
+  --no-track                Deploy an unmanaged directory without writing .blueprint.json
+  --allow-repo              Allow deploying a directory that contains .git
   -h, --help                Show this help`,
   list: `Usage:
   blueprint list [options]
@@ -222,6 +244,7 @@ export function parseArgs(argv: string[]): ParsedArgs {
   let kind: PaletteKind = "categorical";
   let surface: string | undefined;
   let account: string | undefined;
+  let allowRepo = false;
   let clear = false;
   let deployed = false;
   let dryRun = false;
@@ -230,10 +253,12 @@ export function parseArgs(argv: string[]): ParsedArgs {
   let json = false;
   let name: string | undefined;
   let noTheme = false;
+  let noTrack = false;
   let output: string | undefined;
   let project: string | undefined;
   let protect = false;
   let root: string | undefined;
+  let rotateCredentials = false;
   let scope: string | undefined;
   let scopeSet = false;
   let theme: string | undefined;
@@ -333,6 +358,21 @@ export function parseArgs(argv: string[]): ParsedArgs {
 
     if (value === "--protect" && command === "deploy") {
       protect = true;
+      continue;
+    }
+
+    if (value === "--rotate-credentials" && command === "deploy") {
+      rotateCredentials = true;
+      continue;
+    }
+
+    if (value === "--no-track" && command === "deploy") {
+      noTrack = true;
+      continue;
+    }
+
+    if (value === "--allow-repo" && command === "deploy") {
+      allowRepo = true;
       continue;
     }
 
@@ -442,11 +482,14 @@ export function parseArgs(argv: string[]): ParsedArgs {
     if (project && positionals[0]) throw new Error("--project cannot be combined with a target path");
     return {
       account,
+      allowRepo,
       command,
       name,
+      noTrack,
       port,
       project,
       protect,
+      rotateCredentials,
       target: positionals[0],
     };
   }
@@ -524,79 +567,136 @@ export async function availablePort(): Promise<number> {
 }
 
 export async function preview(target: string, rootOption: string | undefined, port: number): Promise<number> {
-  const entry = await checkEntry(target);
-  const project = await findProjectOrNull(entry);
+  const resolvedTarget = path.resolve(target);
+  const targetStat = await stat(resolvedTarget);
+  const targetProject = await findProjectOrNull(resolvedTarget);
+  const entry = await resolveEntry(resolvedTarget);
+  const entryProject = targetProject ?? (await findProjectOrNull(entry));
+  const isManagedEntry = Boolean(
+    entryProject && path.resolve(entryProject.root, entryProject.manifest.entry) === entry,
+  );
   const viteProject =
-    project &&
-    path.resolve(project.root, project.manifest.entry) === entry &&
-    (project.manifest.preset === "prototype-full" || project.manifest.preset === "dossier")
-      ? project
+    isManagedEntry &&
+    entryProject &&
+    (entryProject.manifest.preset === "prototype-full" || entryProject.manifest.preset === "dossier")
+      ? entryProject
       : null;
   if (viteProject && rootOption) throw new Error(`${viteProject.manifest.preset}: --root is not supported`);
 
-  const root = viteProject?.root ?? path.resolve(rootOption ?? path.dirname(entry));
-  const rootStat = await stat(root);
-  if (!rootStat.isDirectory()) throw new Error(`preview root is not a directory: ${root}`);
-
-  if (viteProject) {
-    try {
-      await stat(path.join(root, "node_modules", "vite"));
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-        throw new Error(
-          `${viteProject.manifest.preset}: dependencies are missing; run pnpm install --ignore-workspace in ${root}`,
-        );
-      }
-      throw error;
-    }
+  const html = await readFile(entry, "utf8");
+  let localAssets: string[] = [];
+  if (isManagedEntry && entryProject && entryProject.manifest.preset !== "html") {
+    checkDocumentBasics(entry, html);
+    await checkPresetOutput(entryProject.manifest.preset, entry, html, entryProject.root);
+  } else {
+    localAssets = checkExternalHtml(entry, html, { allowLocalAssets: true });
   }
 
-  port ||= await availablePort();
-  const url = entryUrl(entry, root, port);
-  const child = viteProject
-    ? spawn("pnpm", ["--reporter=silent", "--ignore-workspace", "dev", "--port", String(port), "--strictPort"], {
-        cwd: root,
-        stdio: "inherit",
-      })
-    : spawn("gofs", ["--host", "127.0.0.1", "--port", String(port), "-d", `/:${root}:ro:blueprint`], {
-        stdio: "inherit",
-      });
-
-  return await new Promise((resolve, reject) => {
-    let interrupted = false;
-    const stop = (signal: NodeJS.Signals) => {
-      interrupted = true;
-      if (!child.killed) child.kill(signal);
-    };
-    const stopOnInterrupt = () => stop("SIGINT");
-    const stopOnTerminate = () => stop("SIGTERM");
-    const cleanup = () => {
-      process.off("SIGINT", stopOnInterrupt);
-      process.off("SIGTERM", stopOnTerminate);
-    };
-
-    process.once("SIGINT", stopOnInterrupt);
-    process.once("SIGTERM", stopOnTerminate);
-    if (!viteProject) child.once("spawn", () => process.stdout.write(`Open ${url}\n`));
-    child.once("error", (error) => {
-      cleanup();
-      reject(
-        (error as NodeJS.ErrnoException).code === "ENOENT"
-          ? new Error(
-              viteProject
-                ? `pnpm is required to preview ${viteProject.manifest.preset} projects`
-                : "gofs is required; install with brew install gofs",
-            )
-          : error,
+  let isolatedRoot: string | undefined;
+  let serveEntry = entry;
+  let root: string;
+  if (viteProject) {
+    root = viteProject.root;
+  } else if (rootOption) {
+    root = path.resolve(rootOption);
+  } else if (targetStat.isFile() && !isManagedEntry) {
+    if (localAssets.length > 0) {
+      process.stderr.write(
+        `Single-file preview isolates ${path.basename(entry)} in a temporary directory, so sibling local assets (${localAssets.join(", ")}) will not load. Preview the containing directory or pass --root ${JSON.stringify(path.dirname(entry))} to load local assets.\n`,
       );
+    }
+    isolatedRoot = await mkdtemp(path.join(os.tmpdir(), "blueprint-preview-"));
+    root = isolatedRoot;
+  } else if (isManagedEntry && entryProject) {
+    const relativeToProject = path.relative(entryProject.root, entry);
+    const insideProject =
+      relativeToProject !== ".." &&
+      !relativeToProject.startsWith(`..${path.sep}`) &&
+      !path.isAbsolute(relativeToProject);
+    root = insideProject ? entryProject.root : path.dirname(entry);
+  } else {
+    root = path.dirname(entry);
+  }
+
+  const removeIsolatedSync = () => {
+    if (isolatedRoot) rmSync(isolatedRoot, { force: true, recursive: true });
+  };
+  if (isolatedRoot) process.once("exit", removeIsolatedSync);
+
+  try {
+    if (isolatedRoot) {
+      serveEntry = path.join(isolatedRoot, path.basename(entry));
+      await copyFile(entry, serveEntry);
+    }
+
+    const rootStat = await stat(root);
+    if (!rootStat.isDirectory()) throw new Error(`preview root is not a directory: ${root}`);
+
+    if (viteProject) {
+      try {
+        await stat(path.join(root, "node_modules", "vite"));
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+          throw new Error(
+            `${viteProject.manifest.preset}: dependencies are missing; run pnpm install --ignore-workspace in ${root}`,
+          );
+        }
+        throw error;
+      }
+    }
+
+    port ||= await availablePort();
+    const url = entryUrl(serveEntry, root, port);
+    const child = viteProject
+      ? spawn("pnpm", ["--reporter=silent", "--ignore-workspace", "dev", "--port", String(port), "--strictPort"], {
+          cwd: root,
+          stdio: "inherit",
+        })
+      : spawn("gofs", ["--host", "127.0.0.1", "--port", String(port), "-d", `/:${root}:ro:blueprint`], {
+          stdio: "inherit",
+        });
+
+    return await new Promise((resolve, reject) => {
+      let interrupted = false;
+      const stop = (signal: NodeJS.Signals) => {
+        interrupted = true;
+        if (!child.killed) child.kill(signal);
+      };
+      const stopOnInterrupt = () => stop("SIGINT");
+      const stopOnTerminate = () => stop("SIGTERM");
+      const cleanup = () => {
+        process.off("SIGINT", stopOnInterrupt);
+        process.off("SIGTERM", stopOnTerminate);
+      };
+
+      process.once("SIGINT", stopOnInterrupt);
+      process.once("SIGTERM", stopOnTerminate);
+      if (!viteProject) child.once("spawn", () => process.stdout.write(`Open ${url}\n`));
+      child.once("error", (error) => {
+        cleanup();
+        reject(
+          (error as NodeJS.ErrnoException).code === "ENOENT"
+            ? new Error(
+                viteProject
+                  ? `pnpm is required to preview ${viteProject.manifest.preset} projects`
+                  : "gofs is required; install with brew install gofs",
+              )
+            : error,
+        );
+      });
+      child.once("exit", (code, signal) => {
+        cleanup();
+        if (interrupted || signal === "SIGINT" || signal === "SIGTERM") return resolve(0);
+        if (signal) return resolve(128);
+        resolve(code ?? 1);
+      });
     });
-    child.once("exit", (code, signal) => {
-      cleanup();
-      if (interrupted || signal === "SIGINT" || signal === "SIGTERM") return resolve(0);
-      if (signal) return resolve(128);
-      resolve(code ?? 1);
-    });
-  });
+  } finally {
+    if (isolatedRoot) {
+      process.off("exit", removeIsolatedSync);
+      await rm(isolatedRoot, { force: true, recursive: true });
+    }
+  }
 }
 
 async function packageVersion(): Promise<string> {
@@ -704,8 +804,9 @@ async function selectManagedTarget(command: ManagedCommand, preferredName?: stri
   );
 }
 
-async function deriveWorkerName(projectRoot: string, projectName: string): Promise<string> {
-  let directory = path.resolve(projectRoot);
+async function deriveWorkerName(projectRoot: string, projectName: string, isDirectory: boolean): Promise<string> {
+  const resolvedRoot = path.resolve(projectRoot);
+  let directory = resolvedRoot;
   let repository: string | undefined;
   for (;;) {
     try {
@@ -721,7 +822,11 @@ async function deriveWorkerName(projectRoot: string, projectName: string): Promi
     directory = parent;
   }
 
-  const value = (repository ? `${repository}-${projectName}` : projectName)
+  const rawName =
+    repository && !(isDirectory && directory === resolvedRoot && repository === projectName)
+      ? `${repository}-${projectName}`
+      : projectName;
+  const value = rawName
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
@@ -731,6 +836,195 @@ async function deriveWorkerName(projectRoot: string, projectName: string): Promi
     return `${value.slice(0, maxWorkerNameLength - suffix.length - 1).replace(/-+$/g, "")}-${suffix}`;
   }
   return value;
+}
+
+type DeployPlan =
+  | {
+      assetsRoot?: string;
+      entry: string;
+      kind: "managed";
+      mode: DeployPackageMode;
+      name: string;
+      project: { manifest: ProjectManifest; root: string };
+      target: string;
+    }
+  | {
+      entry: string;
+      kind: "unmanaged-file";
+      mode: "single-file";
+      name: string;
+      target: string;
+    }
+  | {
+      assetsRoot: string;
+      entry: string;
+      kind: "unmanaged-directory";
+      mode: "static-directory";
+      name: string;
+      target: string;
+    };
+
+async function resolveDeployPlan(
+  target: string,
+  options: { allowRepo?: boolean; name?: string; noTrack?: boolean },
+): Promise<DeployPlan> {
+  const resolvedTarget = path.resolve(target);
+  const targetStat = await stat(resolvedTarget);
+
+  if (targetStat.isDirectory()) {
+    let directManifest: ProjectManifest | undefined;
+    try {
+      directManifest = await readProject(resolvedTarget);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+
+    if (directManifest) {
+      if (directManifest.preset === "prototype-full" || directManifest.preset === "dossier") {
+        throw new Error(`${directManifest.preset}: run pnpm build and deploy ${path.join(resolvedTarget, "dist")}`);
+      }
+      const entry = path.resolve(resolvedTarget, directManifest.entry);
+      if (directManifest.preset === "html") {
+        checkExternalHtml(entry, await readFile(entry, "utf8"), { allowLocalAssets: true });
+      } else {
+        await checkEntry(resolvedTarget);
+      }
+      const mode: DeployPackageMode =
+        directManifest.preset === "html"
+          ? "static-directory"
+          : directManifest.preset === "archive"
+            ? "archive"
+            : "single-file";
+      const name =
+        options.name ??
+        directManifest.deployment?.workerName ??
+        (await deriveWorkerName(resolvedTarget, directManifest.name, true));
+      return {
+        assetsRoot: directManifest.preset === "html" ? resolvedTarget : undefined,
+        entry,
+        kind: "managed",
+        mode,
+        name,
+        project: { manifest: directManifest, root: resolvedTarget },
+        target: resolvedTarget,
+      };
+    }
+
+    const parentProject = await findProjectOrNull(path.dirname(resolvedTarget));
+    if (
+      parentProject &&
+      (parentProject.manifest.preset === "prototype-full" || parentProject.manifest.preset === "dossier") &&
+      resolvedTarget === path.join(parentProject.root, "dist")
+    ) {
+      const entry = path.join(resolvedTarget, "index.html");
+      checkDocumentBasics(entry, await readFile(entry, "utf8"));
+      const name =
+        options.name ??
+        parentProject.manifest.deployment?.workerName ??
+        (await deriveWorkerName(parentProject.root, parentProject.manifest.name, true));
+      return {
+        assetsRoot: resolvedTarget,
+        entry,
+        kind: "managed",
+        mode: "static-directory",
+        name,
+        project: parentProject,
+        target: resolvedTarget,
+      };
+    }
+
+    await assertSafeSiteDirectory(resolvedTarget);
+    const entry = path.join(resolvedTarget, "index.html");
+    let hasIndexHtml = false;
+    try {
+      hasIndexHtml = (await stat(entry)).isFile();
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+    if (!hasIndexHtml) {
+      throw new Error(`${resolvedTarget}: directory does not contain ${projectFilename} or index.html`);
+    }
+
+    let hasGit = false;
+    try {
+      await lstat(path.join(resolvedTarget, ".git"));
+      hasGit = true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+    if (hasGit && !options.noTrack && !options.allowRepo) {
+      throw new Error(
+        `${resolvedTarget}: directory contains .git; pass --allow-repo to deploy and track this repository root, or --no-track to deploy without writing ${projectFilename}`,
+      );
+    }
+
+    checkExternalHtml(entry, await readFile(entry, "utf8"), { allowLocalAssets: true });
+    const name = options.name ?? (await deriveWorkerName(resolvedTarget, path.basename(resolvedTarget), true));
+    return {
+      assetsRoot: resolvedTarget,
+      entry,
+      kind: "unmanaged-directory",
+      mode: "static-directory",
+      name,
+      target: resolvedTarget,
+    };
+  }
+
+  const project = await findProjectOrNull(resolvedTarget);
+  if (project && path.resolve(project.root, project.manifest.entry) === resolvedTarget) {
+    if (project.manifest.preset === "prototype-full" || project.manifest.preset === "dossier") {
+      throw new Error(`${project.manifest.preset}: run pnpm build and deploy ${path.join(project.root, "dist")}`);
+    }
+    if (project.manifest.preset === "html") {
+      checkExternalHtml(resolvedTarget, await readFile(resolvedTarget, "utf8"), { allowLocalAssets: true });
+    } else {
+      await checkEntry(resolvedTarget);
+    }
+    const mode: DeployPackageMode =
+      project.manifest.preset === "html"
+        ? "static-directory"
+        : project.manifest.preset === "archive"
+          ? "archive"
+          : "single-file";
+    const name =
+      options.name ??
+      project.manifest.deployment?.workerName ??
+      (await deriveWorkerName(project.root, project.manifest.name, true));
+    return {
+      assetsRoot: project.manifest.preset === "html" ? project.root : undefined,
+      entry: resolvedTarget,
+      kind: "managed",
+      mode,
+      name,
+      project,
+      target: resolvedTarget,
+    };
+  }
+
+  if (project && project.root === path.dirname(resolvedTarget)) {
+    throw new Error(
+      `${resolvedTarget}: not the entry of the project at ${project.root}; deploy ${project.manifest.entry} or the project directory`,
+    );
+  }
+
+  if (
+    project &&
+    (project.manifest.preset === "prototype-full" || project.manifest.preset === "dossier") &&
+    path.dirname(resolvedTarget) === path.join(project.root, "dist")
+  ) {
+    throw new Error(`${project.manifest.preset}: run pnpm build and deploy ${path.join(project.root, "dist")}`);
+  }
+
+  checkExternalHtml(resolvedTarget, await readFile(resolvedTarget, "utf8"), { allowLocalAssets: false });
+  const fileStem = path.basename(resolvedTarget, path.extname(resolvedTarget)) || path.basename(resolvedTarget);
+  const name = options.name ?? (await deriveWorkerName(path.dirname(resolvedTarget), fileStem, false));
+  return {
+    entry: resolvedTarget,
+    kind: "unmanaged-file",
+    mode: "single-file",
+    name,
+    target: resolvedTarget,
+  };
 }
 
 export async function main(argv: string[]): Promise<number> {
@@ -843,7 +1137,8 @@ export async function main(argv: string[]): Promise<number> {
     let entry: string;
     let preset: ProjectPreset;
     let htmlThemePlan: HtmlThemePlan | undefined;
-
+    let existingProject: ProjectManifest | undefined;
+    let validateAsExternal = false;
     if (
       args.preset === "html" ||
       args.preset === "architecture" ||
@@ -856,7 +1151,7 @@ export async function main(argv: string[]): Promise<number> {
       args.preset === "prototype-full" ||
       args.preset === "dossier"
     ) {
-      await readCompatibleProject(target, args.preset);
+      existingProject = await readCompatibleProject(target, args.preset);
     }
     if (args.preset === "architecture") {
       preset = args.preset;
@@ -884,21 +1179,47 @@ export async function main(argv: string[]): Promise<number> {
     ) {
       if (args.output) throw new Error("--output is only available for compiled presets");
       preset = args.preset;
-      const existing = preset === "html" ? await readCompatibleProject(target, preset) : undefined;
-      if (preset === "html") {
+      if (preset === "html" && existingProject) {
         htmlThemePlan = await planHtmlCreateTheme({
-          existingTheme: existing?.theme,
-          hasExistingProject: Boolean(existing),
+          existingTheme: existingProject.theme,
+          hasExistingProject: true,
           noTheme: args.noTheme,
           themeId: args.theme,
         });
+        entry = path.resolve(target, existingProject.entry);
+        validateAsExternal = true;
+      } else if (preset === "html") {
+        const resolvedTarget = path.resolve(target);
+        let existingEntries: string[] = [];
+        try {
+          existingEntries = await readdir(resolvedTarget);
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        }
+        const adoptingExternal = existingEntries.length > 0;
+        if (adoptingExternal) {
+          await assertSafeSiteDirectory(resolvedTarget);
+          validateAsExternal = true;
+        }
+        entry = await createScaffold(preset, target);
+        htmlThemePlan = await planHtmlCreateTheme({
+          existingTheme: undefined,
+          hasExistingProject: false,
+          noTheme: Boolean(args.noTheme || (adoptingExternal && args.theme === undefined)),
+          themeId: args.theme,
+        });
+      } else {
+        entry = await createScaffold(preset, target);
       }
-      entry = existing ? path.resolve(target, existing.entry) : await createScaffold(preset, target);
     } else {
       throw new Error("unknown preset");
     }
 
-    await checkCreatedEntry(entry, preset, path.resolve(target));
+    if (validateAsExternal) {
+      checkExternalHtml(entry, await readFile(entry, "utf8"), { allowLocalAssets: true });
+    } else {
+      await checkCreatedEntry(entry, preset, path.resolve(target));
+    }
     if (htmlThemePlan) {
       await applyHtmlThemePlan(target, htmlThemePlan);
     }
@@ -936,36 +1257,81 @@ export async function main(argv: string[]): Promise<number> {
 
   if (args.command === "deploy") {
     const target = await resolveArtifactTarget("deploy", args.target, args.project);
-    const entry = await checkEntry(target);
-    const project = await findProject(target);
-    if (project.manifest.preset === "prototype-full" || project.manifest.preset === "dossier") {
-      if (path.resolve(target) !== path.join(project.root, "dist")) {
-        throw new Error(`${project.manifest.preset}: run pnpm build and deploy ${path.join(project.root, "dist")}`);
-      }
-    } else if (entry !== path.resolve(project.root, project.manifest.entry)) {
-      throw new Error(
-        `${entry}: not the entry of the project at ${project.root}; deploy ${project.manifest.entry} or the project directory`,
-      );
+    const plan = await resolveDeployPlan(target, {
+      allowRepo: args.allowRepo,
+      name: args.name,
+      noTrack: args.noTrack,
+    });
+
+    const protect = Boolean(args.protect || args.rotateCredentials);
+    const existingProject = plan.kind === "managed" ? plan.project : undefined;
+    const existingDeployment = existingProject?.manifest.deployment ?? null;
+    const result = await deployWorker(plan.target, plan.entry, {
+      account: args.account ?? existingDeployment?.account,
+      assetsRoot: plan.kind === "unmanaged-file" ? undefined : plan.assetsRoot,
+      mode: plan.mode,
+      name: plan.name,
+      protect,
+      prepareCredentials: async (account: DeployAccount) => {
+        if (existingProject && existingDeployment?.credentials) {
+          const legacyWorkerName = existingDeployment.workerName;
+          if (!args.rotateCredentials || legacyWorkerName !== plan.name) {
+            await saveDeploymentCredentials(account.id, legacyWorkerName, existingDeployment.credentials);
+          }
+          await recordDeployment(existingProject.root, {
+            account: existingDeployment.account,
+            ...(typeof existingDeployment.protected === "boolean"
+              ? { protected: existingDeployment.protected }
+              : {}),
+            provider: existingDeployment.provider,
+            url: existingDeployment.url,
+            workerName: legacyWorkerName,
+          });
+          process.stderr.write(
+            `Migrated basic auth credentials from .blueprint.json to ${credentialsPath()}. If .blueprint.json was committed to Git history, run blueprint deploy --protect --rotate-credentials to rotate the password.\n`,
+          );
+        }
+
+        if (!protect) return undefined;
+        if (args.rotateCredentials) return undefined;
+
+        const stored = await readDeploymentCredentials(account.id, plan.name);
+        if (stored) return stored;
+
+        if (existingDeployment?.protected && existingDeployment.workerName === plan.name) {
+          throw new Error(
+            `${plan.name}: deployment is marked protected, but no local credentials were found for ${account.id}:${plan.name} in ${credentialsPath()}. Pass --protect --rotate-credentials to generate a new password.`,
+          );
+        }
+        return undefined;
+      },
+    });
+
+    if (result.credentials) {
+      await saveDeploymentCredentials(result.accountId, plan.name, result.credentials);
+    } else {
+      await deleteDeploymentCredentials(result.accountId, plan.name);
     }
 
-    const name =
-      args.name ??
-      project.manifest.deployment?.workerName ??
-      (await deriveWorkerName(project.root, project.manifest.name));
-    const result = await deployWorker(target, entry, {
-      account: args.account ?? project.manifest.deployment?.account,
-      credentials: args.protect ? project.manifest.deployment?.credentials : undefined,
-      name,
-      protect: args.protect,
-    });
-    await recordDeployment(project.root, {
-      account: result.account,
-      ...(result.credentials ? { credentials: result.credentials } : {}),
-      ...(typeof args.protect === "boolean" ? { protected: args.protect } : {}),
-      provider: "cloudflare-workers",
-      url: result.url,
-      workerName: name,
-    });
+    if (plan.kind === "managed") {
+      await recordDeployment(plan.project.root, {
+        account: result.account,
+        protected: protect,
+        provider: "cloudflare-workers",
+        url: result.url,
+        workerName: plan.name,
+      });
+    } else if (plan.kind === "unmanaged-directory" && !args.noTrack) {
+      await recordProject(plan.target, "html", plan.entry, await packageVersion());
+      await recordDeployment(plan.target, {
+        account: result.account,
+        protected: protect,
+        provider: "cloudflare-workers",
+        url: result.url,
+        workerName: plan.name,
+      });
+    }
+
     process.stdout.write(`Published ${result.url}\n`);
     if (result.credentials) {
       process.stdout.write(

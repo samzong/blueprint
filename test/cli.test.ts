@@ -41,33 +41,48 @@ test("parses an explicit Worker deployment", () => {
     parseArgs(["deploy", "dist", "--name", "blueprint-demo", "--account", "personal"]),
     {
       account: "personal",
+      allowRepo: false,
       command: "deploy",
       name: "blueprint-demo",
+      noTrack: false,
       port: 0,
       project: undefined,
       protect: false,
+      rotateCredentials: false,
       target: "dist",
     },
   );
   assert.deepEqual(parseArgs(["deploy", "--project", "slides"]), {
     account: undefined,
+    allowRepo: false,
     command: "deploy",
     name: undefined,
+    noTrack: false,
     port: 0,
     project: "slides",
     protect: false,
+    rotateCredentials: false,
     target: undefined,
   });
   assert.deepEqual(parseArgs(["deploy"]), {
     account: undefined,
+    allowRepo: false,
     command: "deploy",
     name: undefined,
+    noTrack: false,
     port: 0,
     project: undefined,
     protect: false,
+    rotateCredentials: false,
     target: undefined,
   });
   assert.equal(parseArgs(["deploy", "dist", "--protect"]).protect, true);
+  assert.equal(parseArgs(["deploy", "dist", "--no-track"]).noTrack, true);
+  assert.equal(parseArgs(["deploy", "dist", "--allow-repo"]).allowRepo, true);
+  assert.equal(parseArgs(["deploy", "dist", "--rotate-credentials"]).rotateCredentials, true);
+  assert.throws(() => parseArgs(["check", "dist", "--no-track"]), /unknown option/);
+  assert.throws(() => parseArgs(["preview", "dist", "--allow-repo"]), /unknown option/);
+  assert.throws(() => parseArgs(["check", "dist", "--rotate-credentials"]), /unknown option/);
   assert.throws(() => parseArgs(["deploy", "dist", "--project", "slides"]), /cannot be combined with a target path/);
 });
 

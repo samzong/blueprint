@@ -13,14 +13,14 @@ flowchart TB
     User["User"]:::actor
     Agent["Host coding agent"]:::actor
 
-    Skill["Bundled Agent Skill<br/>preset selection · research · direct composition<br/>upgrade merge · visual judgment"]:::skill
+    Skill["Bundled Agent Skill<br/>preset selection · research · direct composition<br/>upgrade merge · existing HTML passthrough · visual judgment"]:::skill
     Refs["Skill references + probes<br/>preset-*.md · architecture-diagrams.md<br/>theme-*.md · design-system.md<br/>html-workbench*.md · chart-method.md · chart-verification.md · rendered-acceptance.md · scripts/"]:::skill
 
     subgraph CLI["blueprint CLI"]
         direction TB
-        Commands["Commands<br/>create · check · preview · export<br/>deploy · list · theme · palette check · skill install"]:::cli
+        Commands["Commands<br/>create · check · preview (isolated single-file)<br/>export · deploy (unmanaged + --protect/--rotate/--no-track)<br/>list · theme · palette check · skill install"]:::cli
         Compiler["Presets + compiler / scaffold<br/>src/presets · shared chrome · SVG wrapper"]:::cli
-        Validator["Validator<br/>check + preset contracts"]:::cli
+        Validator["Validator<br/>check + preset contracts<br/>external HTML check"]:::cli
         Palette["Palette screening<br/>OKLCH · Machado CVD · WCAG contrast<br/>numeric policy · no Artifact inspection"]:::cli
         Themes["User theme manager<br/>src/themes.ts · STYLE.md + optional theme.json<br/>contrast + CSS drift check · snapshot copy"]:::cli
         Commands --> Palette
@@ -37,14 +37,15 @@ flowchart TB
 
     Sources["Agent-authored sources<br/>diagram.svg · semantic content"]:::artifact
     Artifact["Managed Artifact<br/>entry · inline SVG · chrome/runtime"]:::artifact
-    ProjectMeta[".blueprint.json<br/>identity · preset · createdWith<br/>optional html theme · deployment record · protection"]:::artifact
-    Html["Standalone html Artifact<br/>agent-owned HTML · CSS · JS · local assets<br/>.blueprint/theme snapshot · no CLI-injected chrome"]:::artifact
+    ProjectMeta[".blueprint.json<br/>identity · preset · createdWith<br/>optional html theme · deployment record · protected flag (no secrets)"]:::artifact
+    Creds["Local credential store<br/>credentials.json (0600)<br/>accountId:workerName"]:::artifact
+    Html["Standalone or external HTML<br/>agent-owned or user-provided HTML · assets<br/>.blueprint/theme snapshot · optional create adoption · no CLI-injected chrome"]:::artifact
     Progress["Progress Preset<br/>agent-owned progress.json · derived owner views<br/>shared tokens · fixed layout · native disclosures"]:::artifact
     Portable["Portable architecture exports<br/>SVG · PNG"]:::artifact
 
-    Preview["Local preview<br/>gofs or Vite"]:::external
+    Preview["Local preview<br/>gofs (isolated single-file or dir) or Vite"]:::external
     Browser["Host browser automation<br/>html + prototypes · wide / narrow screenshots<br/>controls · keyboard · console · recovery"]:::external
-    Wrangler["Cloudflare Workers<br/>Static Assets deploy · optional basic-auth gate"]:::external
+    Wrangler["Cloudflare Workers<br/>staged site/ assets (<=25 MiB) · optional basic-auth gate"]:::external
 
     User --> Agent
     Agent --> Skill
@@ -56,8 +57,8 @@ flowchart TB
     Themes -->|"reads trusted themes only"| ThemeStore
     Themes -->|"copies .blueprint/theme snapshot · never injects CSS"| Html
     Validator -->|"checks snapshot"| Html
-    Commands -->|"minimal create · preserve on repeat"| Html
-    Validator -->|"document basics"| Html
+    Commands -->|"create / adopt html · preserve existing"| Html
+    Validator -->|"document basics / external HTML"| Html
     Html --> Preview
     Html --> Wrangler
     Refs -.->|"contracts"| Catalog
@@ -71,7 +72,8 @@ flowchart TB
     Artifact -->|"export"| Portable
     Validator --> Artifact
     Manifest --> ProjectMeta
+    Commands -->|"reads / writes / migrates 0600"| Creds
     Commands -->|"preview"| Preview
     Preview -->|"serves actual entry for rendered acceptance"| Browser
     Skill -->|"requires acceptance through host browser instructions"| Browser
-    Commands <-->|"validate name ≤54 chars · deploy archive index.html + llms text · verified URL"| Wrangler
+    Commands <-->|"stage site/ · name <=54 chars · secrets · verified URL"| Wrangler

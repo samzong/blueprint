@@ -1,4 +1,4 @@
-import { cp, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { cp, lstat, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 export type ScaffoldPreset = "dossier" | "html" | "prototype-full" | "prototype-lite";
@@ -32,7 +32,22 @@ export async function createScaffold(preset: ScaffoldPreset, project: string): P
   const projectDirectory = path.resolve(project);
   await mkdir(projectDirectory, { recursive: true });
   const existing = await readdir(projectDirectory);
-  if (existing.length > 0) throw new Error(`output directory must be empty: ${projectDirectory}`);
+  if (existing.length > 0) {
+    if (preset === "html") {
+      const existingEntry = path.join(projectDirectory, "index.html");
+      try {
+        const entryStat = await lstat(existingEntry);
+        if (entryStat.isSymbolicLink() || !entryStat.isFile()) {
+          throw new Error(`${existingEntry}: index.html must be a regular file`);
+        }
+        return existingEntry;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      }
+      throw new Error(`output directory must be empty or contain index.html: ${projectDirectory}`);
+    }
+    throw new Error(`output directory must be empty: ${projectDirectory}`);
+  }
 
   const template = preset === "prototype-full" ? "dossier" : preset;
   const templateDirectory = new URL(`../templates/${template}/`, import.meta.url);

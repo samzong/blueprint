@@ -291,7 +291,14 @@ export async function findProject(target: string): Promise<{ manifest: ProjectMa
 
 export async function recordDeployment(projectRoot: string, deployment: ProjectDeployment): Promise<void> {
   const manifest = await readProject(projectRoot);
-  await writeManifest(projectRoot, { ...manifest, deployment });
+  const persisted: ProjectDeployment = {
+    account: deployment.account,
+    ...(typeof deployment.protected === "boolean" ? { protected: deployment.protected } : {}),
+    provider: deployment.provider,
+    url: deployment.url,
+    workerName: deployment.workerName,
+  };
+  await writeManifest(projectRoot, { ...manifest, deployment: persisted });
 }
 
 async function directoryEntries(directory: string) {
