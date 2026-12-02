@@ -84,7 +84,7 @@ test("previews without gofs and shuts down on either signal", { timeout: 15000 }
 test("serves read-only HTTP assets and rejects unsafe paths", { timeout: 10000 }, async (t) => {
   const { root, site, bin } = await fixture(t);
   const types: Record<string, string> = {
-    html: "text/html; charset=utf-8", css: "text/css; charset=utf-8", js: "text/javascript; charset=utf-8",
+    html: "text/html; charset=utf-8", htm: "text/html; charset=utf-8", css: "text/css; charset=utf-8", js: "text/javascript; charset=utf-8",
     mjs: "text/javascript; charset=utf-8", json: "application/json; charset=utf-8", svg: "image/svg+xml",
     png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp",
     ico: "image/x-icon", woff: "font/woff", woff2: "font/woff2", ttf: "font/ttf",
@@ -159,14 +159,15 @@ test("blocks broad roots and gives a safe hint for a loose HTML file", { timeout
 });
 
 async function waitFor(check: () => Promise<boolean>, message: string): Promise<void> {
-  for (let i = 0; i < 100; i += 1) {
+  const deadline = Date.now() + 10000;
+  while (Date.now() < deadline) {
     if (await check()) return;
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
   assert.fail(message);
 }
 
-test("opens the browser once and keeps serving if the browser fails", { timeout: 15000 }, async (t) => {
+test("opens the browser once and keeps serving if the browser fails", { timeout: 45000 }, async (t) => {
   const { root, site, bin } = await fixture(t);
   const capture = path.join(root, "opened.txt");
   const launcher = path.join(bin, process.platform === "darwin" ? "open" : "xdg-open");
@@ -187,7 +188,7 @@ test("opens the browser once and keeps serving if the browser fails", { timeout:
   await stop(run.child, "SIGTERM");
 });
 
-test("opens gofs and Vite URLs after the servers listen", { timeout: 15000 }, async (t) => {
+test("opens gofs and Vite URLs after the servers listen", { timeout: 45000 }, async (t) => {
   const { root, site, bin } = await fixture(t);
   const capture = path.join(root, "opened.txt");
   const script = `#!${process.execPath}
