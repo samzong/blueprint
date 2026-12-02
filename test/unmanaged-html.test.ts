@@ -327,14 +327,25 @@ test("deploys unmanaged single HTML file without inheriting ancestor manifest or
     await writeFile(cssFileUrlPage, "<style>body{background:url(file:///tmp/bg.png)}</style>");
     await assert.rejects(main(["deploy", cssFileUrlPage]), /contains file:\/\/ URLs/);
 
+    for (const bypassHtml of [
+      '<style>@import"file:///etc/passwd";</style>',
+      '<style>body{background:url(/*c*/"file:///etc/shadow")}</style>',
+      '<style>body{background:url("\\66ile:///etc/passwd")}</style>',
+      '<style>body{background-image:image-set("file:///etc/passwd" 1x)}</style>',
+    ]) {
+      const bypassPage = path.join(sub, "css-bypass.html");
+      await writeFile(bypassPage, bypassHtml);
+      await assert.rejects(main(["deploy", bypassPage]), /contains file:\/\/ URLs/);
+    }
+
     const localRefPage = path.join(sub, "missing-assets.html");
     await writeFile(
       localRefPage,
-      '<link rel="stylesheet" href="app.css"><img srcset="hero.png 1x"><div style="background:url(bg.png)"></div>',
+      '<link rel="stylesheet" href="app.css"><img srcset="hero.png 1x"><div style="background:url(bg.png)"></div><style>@import"tokens.css";.b{background-image:image-set("hd.png" 2x)}</style>',
     );
     await assert.rejects(
       main(["deploy", localRefPage]),
-      /local relative assets cannot upload with a single file \(app\.css, hero\.png, bg\.png\)/,
+      /local relative assets cannot upload with a single file \(app\.css, hero\.png, bg\.png, tokens\.css, hd\.png\)/,
     );
   });
 });

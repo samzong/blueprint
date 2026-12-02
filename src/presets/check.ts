@@ -12,7 +12,7 @@ import { checkScaffoldOutput } from "./scaffold.ts";
 import { checkSlidesOutput } from "./slides.ts";
 import { urlAttributes } from "./shared.ts";
 
-const cssFileUrl = /(?:url\(|@import\s+)\s*['"]?\s*file:/i;
+const cssFileUrl = /(?:url\(|@import\s*)\s*['"]?\s*file:/i;
 const templateMarker = /\{\{[^}]+\}\}/;
 const portableBase = "https://blueprint.invalid/";
 
@@ -75,17 +75,83 @@ function parseSrcsetUrls(srcset: string): string[] {
   return urls;
 }
 
-function extractCssUrls(css: string): string[] {
+function stripCssComments(css: string): string {
+  return css.replace(/"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\/\*[\s\S]*?\*\//g, (token) =>
+    token.startsWith("/*") ? " " : token,
+  );
+}
+
+function decodeCssString(value: string): string {
+  return value.replace(
+    /\\([0-9a-fA-F]{1,6})\s?|\\([^\r\n\f])/g,
+    (_, hex: string | undefined, char: string | undefined) => {
+      if (hex) {
+        const code = Number.parseInt(hex, 16);
+        if (code === 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) return "\ufffd";
+        return String.fromCodePoint(code);
+      }
+      return char ?? "";
+    },
+  );
+}
+
+function extractImageSetUrls(cleanCss: string): string[] {
   const urls: string[] = [];
-  for (const match of css.matchAll(/url\(\s*(?:(["'])([\s\S]*?)\1|([^)"']+))\s*\)/gi)) {
-    const value = (match[2] ?? match[3] ?? "").trim();
-    if (value) urls.push(value);
-  }
-  for (const match of css.matchAll(/@import\s+(["'])([\s\S]*?)\1/gi)) {
-    const value = (match[2] ?? "").trim();
-    if (value) urls.push(value);
+  const pattern = /(?:-webkit-)?image-set\s*\(/gi;
+  for (const match of cleanCss.matchAll(pattern)) {
+    let index = (match.index ?? 0) + match[0].length;
+    let depth = 1;
+    let quote = "";
+    let stringStart = -1;
+    let topLevelQuote = false;
+    while (index < cleanCss.length && depth > 0) {
+      const ch = cleanCss[index];
+      if (quote) {
+        if (ch === "\\") {
+          index += 2;
+          continue;
+        }
+        if (ch === quote) {
+          if (topLevelQuote) {
+            const value = decodeCssString(cleanCss.slice(stringStart, index)).trim();
+            if (value) urls.push(value);
+          }
+          quote = "";
+          topLevelQuote = false;
+        }
+        index += 1;
+        continue;
+      }
+      if (ch === '"' || ch === "'") {
+        quote = ch;
+        stringStart = index + 1;
+        topLevelQuote = depth === 1;
+      } else if (ch === "(") {
+        depth += 1;
+      } else if (ch === ")") {
+        depth -= 1;
+      }
+      index += 1;
+    }
   }
   return urls;
+}
+
+function extractCssUrls(css: string): { hasRawFileUrl: boolean; urls: string[] } {
+  const cleanCss = stripCssComments(css);
+  const hasRawFileUrl = cssFileUrl.test(cleanCss);
+  const urls: string[] = [];
+  for (const match of cleanCss.matchAll(/url\(\s*(?:(["'])((?:\\[\s\S]|(?!\1)[^\\])*)\1|([^)"']+))\s*\)/gi)) {
+    const raw = match[2] ?? match[3] ?? "";
+    const value = decodeCssString(raw).trim();
+    if (value) urls.push(value);
+  }
+  for (const match of cleanCss.matchAll(/@import\s*(["'])((?:\\[\s\S]|(?!\1)[^\\])*)\1/gi)) {
+    const value = decodeCssString(match[2] ?? "").trim();
+    if (value) urls.push(value);
+  }
+  urls.push(...extractImageSetUrls(cleanCss));
+  return { hasRawFileUrl, urls };
 }
 
 export function inspectExternalHtml(html: string): { hasFileUrl: boolean; localAssets: string[] } {
@@ -96,8 +162,9 @@ export function inspectExternalHtml(html: string): { hasFileUrl: boolean; localA
     else if (isRelativeLocalAsset(value)) localAssets.add(value.trim());
   };
   const recordCss = (css: string) => {
-    if (cssFileUrl.test(css)) hasFileUrl = true;
-    for (const value of extractCssUrls(css)) recordUrl(value);
+    const extracted = extractCssUrls(css);
+    if (extracted.hasRawFileUrl) hasFileUrl = true;
+    for (const value of extracted.urls) recordUrl(value);
   };
 
   const nodes: Array<{ node: DefaultTreeAdapterMap["node"]; rawTextTag: string }> = parse(html).childNodes.map(
@@ -161,7 +228,10 @@ export function checkDocumentBasics(entry: string, html: string): void {
         ) {
           fileUrl = true;
         }
-        if (attribute.name === "style" && cssFileUrl.test(attribute.value)) fileUrl = true;
+        if (attribute.name === "style") {
+          const cssUrls = extractCssUrls(attribute.value);
+          if (cssUrls.hasRawFileUrl || cssUrls.urls.some(isFileUrl)) fileUrl = true;
+        }
         const location = node.sourceCodeLocation?.attrs?.[attribute.prefix ? `${attribute.prefix}:${attribute.name}` : attribute.name];
         if (templateMarker.test(location ? html.slice(location.startOffset, location.endOffset) : attribute.value)) unresolvedMarker = true;
       }
@@ -172,7 +242,10 @@ export function checkDocumentBasics(entry: string, html: string): void {
         nodes.push(...node.content.childNodes.map((child) => ({ node: child, rawTextTag })));
       }
     } else if ("value" in node) {
-      if (current.rawTextTag === "style" && cssFileUrl.test(node.value)) fileUrl = true;
+      if (current.rawTextTag === "style") {
+        const cssUrls = extractCssUrls(node.value);
+        if (cssUrls.hasRawFileUrl || cssUrls.urls.some(isFileUrl)) fileUrl = true;
+      }
       const location = node.sourceCodeLocation;
       if (current.rawTextTag !== "script" && templateMarker.test(location ? html.slice(location.startOffset, location.endOffset) : node.value)) unresolvedMarker = true;
     }
