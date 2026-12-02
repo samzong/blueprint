@@ -1,76 +1,23 @@
-import { execFile, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { copyFile, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { promisify } from "node:util";
 
 import type { DeployCredentials } from "./credentials.ts";
-import { chooseOne } from "./interactive.ts";
+import { resolveDeployAccount, resolveWrangler, runWrangler, type DeployAccount } from "./deploy-wrangler.ts";
 import { findProjectOrNull, projectFilename, readProject } from "./project.ts";
+
+export { resolveDeployAccount };
+export type { DeployAccount };
 
 export type { DeployCredentials };
 
-const execFileAsync = promisify(execFile);
 export const maxWorkerNameLength = 54;
 export const maxStaticAssetBytes = 25 * 1024 * 1024;
 
-export type DeployAccount = {
-  id: string;
-  name: string;
-};
-
 export type DeployPackageMode = "archive" | "single-file" | "static-directory";
-
-function parseAccounts(output: string): DeployAccount[] {
-  let value: unknown;
-  try {
-    value = JSON.parse(output);
-  } catch {
-    throw new Error("Wrangler returned invalid account data");
-  }
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    !("loggedIn" in value) ||
-    value.loggedIn !== true ||
-    !("accounts" in value) ||
-    !Array.isArray(value.accounts)
-  ) {
-    throw new Error("Wrangler is not authenticated; run wrangler login");
-  }
-
-  const accounts = value.accounts.filter(
-    (account): account is DeployAccount =>
-      typeof account === "object" &&
-      account !== null &&
-      "id" in account &&
-      typeof account.id === "string" &&
-      "name" in account &&
-      typeof account.name === "string",
-  );
-  if (accounts.length === 0) throw new Error("no Cloudflare accounts are available");
-  return accounts;
-}
-
-async function selectAccount(accounts: DeployAccount[], requested: string | undefined): Promise<DeployAccount> {
-  if (requested) {
-    const matches = accounts.filter((account) => account.id === requested || account.name === requested);
-    if (matches.length === 1) return matches[0];
-    if (matches.length > 1) throw new Error(`Cloudflare account name is ambiguous: ${requested}`);
-    throw new Error(`Cloudflare account not found: ${requested}`);
-  }
-
-  if (accounts.length === 1) return accounts[0];
-  const names = accounts.map((account) => account.name).join(", ");
-  return await chooseOne(
-    "Select a Cloudflare account",
-    accounts.map((account) => ({ description: account.id, name: account.name, value: account })),
-    `multiple Cloudflare accounts available; pass --account <name-or-id>: ${names}`,
-  );
-}
 
 async function canonicalDirectory(directory: string): Promise<string> {
   const resolved = path.resolve(directory);
@@ -99,27 +46,6 @@ export async function assertSafeSiteDirectory(directory: string): Promise<void> 
       `${directory}: broad system or personal directories cannot serve as a site root; move files into a dedicated subdirectory`,
     );
   }
-}
-
-export async function resolveDeployAccount(requested?: string): Promise<DeployAccount> {
-  let version: string;
-  try {
-    ({ stdout: version } = await execFileAsync("wrangler", ["--version"], { encoding: "utf8" }));
-  } catch {
-    throw new Error("wrangler 4+ is required; install with brew install cloudflare-wrangler");
-  }
-  const major = Number(/\b(\d+)\.\d+\.\d+\b/.exec(version)?.[1]);
-  if (!Number.isInteger(major) || major < 4) {
-    throw new Error("wrangler 4+ is required; install with brew install cloudflare-wrangler");
-  }
-
-  let whoami: string;
-  try {
-    ({ stdout: whoami } = await execFileAsync("wrangler", ["whoami", "--json"], { encoding: "utf8" }));
-  } catch {
-    throw new Error("Wrangler is not authenticated; run wrangler login");
-  }
-  return await selectAccount(parseAccounts(whoami), requested ?? process.env.CLOUDFLARE_ACCOUNT_ID);
 }
 
 const gateWorkerSource = `export default {
@@ -187,22 +113,6 @@ async function stageStaticDirectory(sourceRoot: string, destinationRoot: string)
       }
     }
   }
-}
-
-async function runWrangler(args: string[], env: NodeJS.ProcessEnv, cwd: string, input?: string): Promise<void> {
-  await new Promise<void>((resolve, reject) => {
-    const child = spawn("wrangler", args, {
-      cwd,
-      env,
-      stdio: input === undefined ? "inherit" : ["pipe", "inherit", "inherit"],
-    });
-    child.once("error", reject);
-    child.once("exit", (code, signal) => {
-      if (code === 0) resolve();
-      else reject(new Error(`wrangler exited with ${signal ?? code ?? "an unknown status"}`));
-    });
-    if (input !== undefined) child.stdin?.end(input);
-  });
 }
 
 function deploymentUrl(output: string): string {
@@ -354,10 +264,11 @@ export async function deployWorker(
       }
     }
 
+    const wrangler = await resolveWrangler();
     const account =
       typeof options.account === "object" && options.account !== null
         ? options.account
-        : await resolveDeployAccount(options.account);
+        : await resolveDeployAccount(options.account, wrangler);
 
     const preparedCredentials = options.prepareCredentials
       ? await options.prepareCredentials(account)
@@ -392,14 +303,16 @@ export async function deployWorker(
           2,
         )}\n`,
       );
-      await runWrangler(["deploy", "--strict"], wranglerEnv, temporary);
+      await runWrangler(wrangler, ["deploy", "--strict"], wranglerEnv, temporary);
       await runWrangler(
+        wrangler,
         ["secret", "put", "BASIC_AUTH_USER", "--name", options.name],
         wranglerEnv,
         temporary,
         credentials.username,
       );
       await runWrangler(
+        wrangler,
         ["secret", "put", "BASIC_AUTH_PASS", "--name", options.name],
         wranglerEnv,
         temporary,
@@ -407,6 +320,7 @@ export async function deployWorker(
       );
     } else {
       await runWrangler(
+        wrangler,
         [
           "deploy",
           "--assets",

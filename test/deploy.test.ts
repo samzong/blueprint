@@ -214,6 +214,7 @@ if (args[0] === "--version") {
 
     const project = path.join(directory, "managed");
     const projectEntry = path.join(directory, "managed-output", "custom.html");
+    const manifestFile = path.join(project, ".blueprint.json");
     await mkdir(path.join(project, "src"), { recursive: true });
     await createPitch(path.resolve("test/fixtures/pitch"), projectEntry);
     await writeFile(path.join(project, "src", "source.txt"), "private source");
@@ -230,10 +231,9 @@ if (args[0] === "--version") {
       });
     };
     assert.equal(await main(["deploy", project, "--protect"]), 0);
-    globalThis.fetch = async () => new Response("ok", { status: 200 });
     const gateManifest: {
-      deployment: { credentials?: unknown; protected: boolean; workerName: string };
-    } = JSON.parse(await readFile(path.join(project, ".blueprint.json"), "utf8"));
+      deployment: { protected: boolean; workerName: string };
+    } = JSON.parse(await readFile(manifestFile, "utf8"));
     assert.equal(gateManifest.deployment.protected, true);
     assert.equal("credentials" in gateManifest.deployment, false);
     const stateFile = credentialsPath();
@@ -248,9 +248,13 @@ if (args[0] === "--version") {
     assert.ok(storedCredentials["account-id:managed"].updatedAt.length > 0);
 
     const originalCwd = process.cwd();
-    process.chdir(directory);
+    process.chdir(project);
     try {
       assert.equal(await main(["deploy"]), 0);
+      assert.equal(JSON.parse(await readFile(manifestFile, "utf8")).deployment.protected, true);
+      assert.ok(JSON.parse(await readFile(stateFile, "utf8"))["account-id:managed"]);
+      globalThis.fetch = async () => new Response("ok", { status: 200 });
+      assert.equal(await main(["deploy", "--public"]), 0);
     } finally {
       process.chdir(originalCwd);
     }
@@ -289,10 +293,6 @@ if (args[0] === "--version") {
     } finally {
       process.chdir(projectPickerCwd);
     }
-    await assert.rejects(
-      main(["deploy", appEntry, "--name", "blueprint-demo"]),
-      /run pnpm build and deploy/,
-    );
     await assert.rejects(
       deployWorker(app, appEntry, { name: "blueprint-demo" }),
       /run pnpm build and deploy the dist directory/,
