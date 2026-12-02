@@ -4,12 +4,16 @@ import path from "node:path";
 import { credentialsPath, deleteDeploymentCredentials, readDeploymentCredentials, saveDeploymentCredentials } from "./credentials.ts";
 import { assertSafeSiteDirectory, deployWorker, maxWorkerNameLength, type DeployAccount, type DeployPackageMode } from "./deploy.ts";
 import { checkDocumentBasics, checkExternalHtml } from "./presets/check.ts";
-import { findProjectOrNull, projectFilename, readProject, recordDeployment, recordProject, type ProjectManifest } from "./project.ts";
+import { findProjectOrNull, listProjects, projectFilename, readProject, recordDeployment, recordProject, type ProjectManifest } from "./project.ts";
+import { chooseOne } from "./interactive.ts";
 import { checkEntry } from "./preview.ts";
 import { packageVersion } from "./create-project.ts";
 
 export type DeployCommandOptions = {
   account?: string;
+  command?: string;
+  target?: string;
+  project?: string;
   allowRepo?: boolean;
   name?: string;
   noTrack?: boolean;
@@ -78,6 +82,31 @@ export type DeployPlan =
       target: string;
     };
 
+async function builtProjectPlan(
+  project: { manifest: ProjectManifest; root: string },
+  options: DeployCommandOptions,
+): Promise<DeployPlan> {
+  const target = path.join(project.root, "dist");
+  const entry = path.join(target, "index.html");
+  let hasBuild = false;
+  try {
+    hasBuild = (await stat(entry)).isFile();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  if (!hasBuild) {
+    throw new Error(`${project.manifest.preset}: build the Artifact first. Run pnpm --dir ${project.root} install && pnpm --dir ${project.root} build`);
+  }
+  if ((await lstat(target)).isSymbolicLink()) {
+    throw new Error(`${target}: symbolic links are not publishable site assets`);
+  }
+  await assertSafeSiteDirectory(target);
+  checkDocumentBasics(entry, await readFile(entry, "utf8"));
+  const name = options.name ?? project.manifest.deployment?.workerName ??
+    await deriveWorkerName(project.root, project.manifest.name, true);
+  return { assetsRoot: target, entry, kind: "managed", mode: "static-directory", name, project, target };
+}
+
 export async function resolveDeployPlan(
   target: string,
   options: DeployCommandOptions,
@@ -95,7 +124,7 @@ export async function resolveDeployPlan(
 
     if (directManifest) {
       if (directManifest.preset === "prototype-full" || directManifest.preset === "dossier") {
-        throw new Error(`${directManifest.preset}: run pnpm build and deploy ${path.join(resolvedTarget, "dist")}`);
+        return await builtProjectPlan({ manifest: directManifest, root: resolvedTarget }, options);
       }
       const entry = path.resolve(resolvedTarget, directManifest.entry);
       if (directManifest.preset === "html") {
@@ -130,21 +159,7 @@ export async function resolveDeployPlan(
       (parentProject.manifest.preset === "prototype-full" || parentProject.manifest.preset === "dossier") &&
       resolvedTarget === path.join(parentProject.root, "dist")
     ) {
-      const entry = path.join(resolvedTarget, "index.html");
-      checkDocumentBasics(entry, await readFile(entry, "utf8"));
-      const name =
-        options.name ??
-        parentProject.manifest.deployment?.workerName ??
-        (await deriveWorkerName(parentProject.root, parentProject.manifest.name, true));
-      return {
-        assetsRoot: resolvedTarget,
-        entry,
-        kind: "managed",
-        mode: "static-directory",
-        name,
-        project: parentProject,
-        target: resolvedTarget,
-      };
+      return await builtProjectPlan(parentProject, options);
     }
 
     await assertSafeSiteDirectory(resolvedTarget);
@@ -187,7 +202,7 @@ export async function resolveDeployPlan(
   const project = await findProjectOrNull(resolvedTarget);
   if (project && path.resolve(project.root, project.manifest.entry) === resolvedTarget) {
     if (project.manifest.preset === "prototype-full" || project.manifest.preset === "dossier") {
-      throw new Error(`${project.manifest.preset}: run pnpm build and deploy ${path.join(project.root, "dist")}`);
+      return await builtProjectPlan(project, options);
     }
     if (project.manifest.preset === "html") {
       checkExternalHtml(resolvedTarget, await readFile(resolvedTarget, "utf8"), { allowLocalAssets: true });
@@ -229,7 +244,12 @@ export async function resolveDeployPlan(
     throw new Error(`${project.manifest.preset}: run pnpm build and deploy ${path.join(project.root, "dist")}`);
   }
 
-  checkExternalHtml(resolvedTarget, await readFile(resolvedTarget, "utf8"), { allowLocalAssets: false });
+  try {
+    checkExternalHtml(resolvedTarget, await readFile(resolvedTarget, "utf8"), { allowLocalAssets: false });
+  } catch (error) {
+    if (!(error instanceof Error) || !error.message.includes("local relative assets cannot upload")) throw error;
+    throw new Error(`${error.message}. Move the HTML file and its relative assets into a dedicated folder. Rename the HTML file to index.html if needed, then run blueprint deploy <folder>.`);
+  }
   const fileStem = path.basename(resolvedTarget, path.extname(resolvedTarget)) || path.basename(resolvedTarget);
   const name = options.name ?? (await deriveWorkerName(path.dirname(resolvedTarget), fileStem, false));
   return {
@@ -242,6 +262,27 @@ export async function resolveDeployPlan(
 }
 
 export async function runDeployCommand(target: string, args: DeployCommandOptions): Promise<number> {
+  if (args.command === "deploy" && !args.target && !args.project && !(await findProjectOrNull("."))) {
+    const projects = await listProjects(".");
+    const available: Array<{ name: string; description: string; value: string }> = [];
+    for (const project of projects) {
+      if (project.error || !project.name || !project.preset) continue;
+      let resolved = project.path;
+      if (project.preset === "dossier" || project.preset === "prototype-full") {
+        resolved = path.join(project.path, "dist");
+        try {
+          if (!(await stat(path.join(resolved, "index.html"))).isFile()) continue;
+        } catch {
+          continue;
+        }
+      }
+      available.push({ name: project.name, description: path.relative(process.cwd(), project.path), value: resolved });
+    }
+    if (available.length === 1) {
+      await chooseOne("Select an Artifact to deploy", available,
+        "outside a project directory, pass a target path or --project <name>");
+    }
+  }
   const plan = await resolveDeployPlan(target, {
     allowRepo: args.allowRepo,
     name: args.name,
@@ -249,9 +290,10 @@ export async function runDeployCommand(target: string, args: DeployCommandOption
     public: args.public,
   });
 
-  const protect = Boolean(args.protect || args.rotateCredentials);
   const existingProject = plan.kind === "managed" ? plan.project : undefined;
   const existingDeployment = existingProject?.manifest.deployment ?? null;
+  const protect = args.public ? false : Boolean(args.protect || args.rotateCredentials || existingDeployment?.protected);
+  let reusedCredentials = false;
   const result = await deployWorker(plan.target, plan.entry, {
     account: args.account ?? existingDeployment?.account,
     assetsRoot: plan.kind === "unmanaged-file" ? undefined : plan.assetsRoot,
@@ -278,11 +320,14 @@ export async function runDeployCommand(target: string, args: DeployCommandOption
         );
       }
 
-      if (!protect) return undefined;
+      if (args.public) return undefined;
       if (args.rotateCredentials) return undefined;
 
       const stored = await readDeploymentCredentials(account.id, plan.name);
-      if (stored) return stored;
+      if (stored) {
+        reusedCredentials = true;
+        return stored;
+      }
 
       if (existingDeployment?.protected && existingDeployment.workerName === plan.name) {
         throw new Error(
@@ -295,14 +340,14 @@ export async function runDeployCommand(target: string, args: DeployCommandOption
 
   if (result.credentials) {
     await saveDeploymentCredentials(result.accountId, plan.name, result.credentials);
-  } else {
+  } else if (args.public) {
     await deleteDeploymentCredentials(result.accountId, plan.name);
   }
 
   if (plan.kind === "managed") {
     await recordDeployment(plan.project.root, {
       account: result.account,
-      protected: protect,
+      protected: Boolean(result.credentials),
       provider: "cloudflare-workers",
       url: result.url,
       workerName: plan.name,
@@ -311,7 +356,7 @@ export async function runDeployCommand(target: string, args: DeployCommandOption
     await recordProject(plan.target, "html", plan.entry, await packageVersion());
     await recordDeployment(plan.target, {
       account: result.account,
-      protected: protect,
+      protected: Boolean(result.credentials),
       provider: "cloudflare-workers",
       url: result.url,
       workerName: plan.name,
@@ -319,7 +364,9 @@ export async function runDeployCommand(target: string, args: DeployCommandOption
   }
 
   process.stdout.write(`Published ${result.url}\n`);
-  if (result.credentials) {
+  if (result.credentials && reusedCredentials) {
+    process.stdout.write(`Basic auth enabled (reusing stored credentials in ${credentialsPath()})\n`);
+  } else if (result.credentials) {
     process.stdout.write(
       `Basic auth enabled; username: ${result.credentials.username}, password: ${result.credentials.password}\n`,
     );
