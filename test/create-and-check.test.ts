@@ -85,6 +85,25 @@ test("pitch rejects oversized output before creating or replacing an entry", asy
   assert.equal(await readFile(path.join(root, ".blueprint.json"), "utf8"), manifest);
 });
 
+for (const source of ["sections.html", "style.css"]) {
+  test(`pitch preserves the prior entry when ${source} fails document validation`, async (t) => {
+    const root = await temporary(t);
+    await cp(new URL("fixtures/pitch/", import.meta.url), root, { recursive: true });
+    await main(["create", "pitch", root]);
+    const entry = path.join(root, "index.html");
+    const prior = await readFile(entry, "utf8");
+    const manifest = await readFile(path.join(root, ".blueprint.json"), "utf8");
+    const sourceFile = path.join(root, "src", source);
+    const original = await readFile(sourceFile, "utf8");
+    await writeFile(sourceFile, source === "sections.html"
+      ? original.replace("</h1>", "</h1><p>{{TODO}}</p>")
+      : `${original}\nbody { background-image: url(file:///etc/hosts); }`);
+    await assert.rejects(main(["create", "pitch", root]), /contains unresolved template markers|contains file:\/\/ URLs/);
+    assert.equal(await readFile(entry, "utf8"), prior);
+    assert.equal(await readFile(path.join(root, ".blueprint.json"), "utf8"), manifest);
+  });
+}
+
 for (const preset of ["dossier", "prototype-full"]) {
   test(`${preset} prints dependency installation before preview`, async (t) => {
     const root = path.join(await temporary(t), "project with spaces");

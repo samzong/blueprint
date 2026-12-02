@@ -4,6 +4,7 @@ import path from "node:path";
 import { parse } from "parse5";
 
 import { deckLabels } from "../shared/i18n/deck.ts";
+import { checkDocumentBasics } from "./check.ts";
 import {
   escapeHtml as html,
   type HtmlElement,
@@ -207,6 +208,7 @@ ${deckRuntime.trim()}
 `;
 
   const outputFile = path.resolve(output ?? path.join(projectDirectory, "index.html"));
+  checkDocumentBasics(outputFile, document);
   checkPitchOutput(document, outputFile);
   await mkdir(path.dirname(outputFile), { recursive: true });
   await writeFile(outputFile, document);
