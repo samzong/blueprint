@@ -1,9 +1,11 @@
 import { spawn } from "node:child_process";
 import { rmSync } from "node:fs";
 import { copyFile, mkdtemp, readFile, rm, stat } from "node:fs/promises";
-import { createServer } from "node:net";
+import { connect, createServer } from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { assertSafeSiteDirectory } from "./deploy.ts";
+import { serveStaticPreview } from "./preview-http.ts";
 import { checkDocumentBasics, checkExternalHtml, checkPresetOutput } from "./presets/check.ts";
 import { chooseOne, type Choice } from "./interactive.ts";
 import { findProjectOrNull, listProjects, type ProjectPreset } from "./project.ts";
@@ -64,6 +66,36 @@ export async function availablePort(): Promise<number> {
   });
 }
 
+function openBrowser(url: string): void {
+  const command = process.platform === "darwin" ? "open" : process.platform === "win32" ? "cmd" : "xdg-open";
+  const args = process.platform === "win32" ? ["/c", "start", "", url] : [url];
+  const child = spawn(command, args, { stdio: "ignore" });
+  const warn = () => process.stderr.write(`Could not open the browser. Open ${url} manually.\n`);
+  child.once("error", warn);
+  child.once("exit", (code, signal) => { if (code !== 0 || signal) warn(); });
+  child.unref();
+}
+
+function announceWhenListening(port: number, ready: () => void): () => void {
+  let stopped = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let socket: ReturnType<typeof connect> | undefined;
+  const probe = () => {
+    if (stopped) return;
+    socket = connect({ host: "127.0.0.1", port });
+    socket.setTimeout(500, () => socket?.destroy());
+    socket.once("connect", () => {
+      stopped = true;
+      socket?.destroy();
+      ready();
+    });
+    socket.once("error", () => {});
+    socket.once("close", () => { if (!stopped) timer = setTimeout(probe, 50); });
+  };
+  probe();
+  return () => { stopped = true; clearTimeout(timer); socket?.destroy(); };
+}
+
 export async function preview(target: string, rootOption: string | undefined, port: number, options?: { open?: boolean }): Promise<number> {
   const resolvedTarget = path.resolve(target);
   const targetStat = await stat(resolvedTarget);
@@ -97,10 +129,18 @@ export async function preview(target: string, rootOption: string | undefined, po
     root = viteProject.root;
   } else if (rootOption) {
     root = path.resolve(rootOption);
+    await assertSafeSiteDirectory(root);
   } else if (targetStat.isFile() && !isManagedEntry) {
     if (localAssets.length > 0) {
+      let guidance: string;
+      try {
+        await assertSafeSiteDirectory(path.dirname(entry));
+        guidance = `Preview the containing directory or pass --root ${JSON.stringify(path.dirname(entry))} to load local assets.`;
+      } catch {
+        guidance = "Move the HTML file and its local assets into a dedicated folder, then preview that folder.";
+      }
       process.stderr.write(
-        `Single-file preview isolates ${path.basename(entry)} in a temporary directory, so sibling local assets (${localAssets.join(", ")}) will not load. Preview the containing directory or pass --root ${JSON.stringify(path.dirname(entry))} to load local assets.\n`,
+        `Single-file preview isolates ${path.basename(entry)} in a temporary directory. Sibling local assets (${localAssets.join(", ")}) will not load. ${guidance}\n`,
       );
     }
     isolatedRoot = await mkdtemp(path.join(os.tmpdir(), "blueprint-preview-"));
@@ -144,7 +184,8 @@ export async function preview(target: string, rootOption: string | undefined, po
     }
 
     port ||= await availablePort();
-    const url = entryUrl(serveEntry, root, port);
+    const url = viteProject ? `http://127.0.0.1:${port}/` : entryUrl(serveEntry, root, port);
+    const onReady = () => { if (options?.open) openBrowser(url); };
     const child = viteProject
       ? spawn("pnpm", ["--reporter=silent", "--ignore-workspace", "dev", "--port", String(port), "--strictPort"], {
           cwd: root,
@@ -154,7 +195,8 @@ export async function preview(target: string, rootOption: string | undefined, po
           stdio: "inherit",
         });
 
-    return await new Promise((resolve, reject) => {
+    return await new Promise<number>((resolve, reject) => {
+      let cancelAnnouncement = () => {};
       let interrupted = false;
       const stop = (signal: NodeJS.Signals) => {
         interrupted = true;
@@ -163,24 +205,27 @@ export async function preview(target: string, rootOption: string | undefined, po
       const stopOnInterrupt = () => stop("SIGINT");
       const stopOnTerminate = () => stop("SIGTERM");
       const cleanup = () => {
+        cancelAnnouncement();
         process.off("SIGINT", stopOnInterrupt);
         process.off("SIGTERM", stopOnTerminate);
       };
 
       process.once("SIGINT", stopOnInterrupt);
       process.once("SIGTERM", stopOnTerminate);
-      if (!viteProject) child.once("spawn", () => process.stdout.write(`Open ${url}\n`));
+      child.once("spawn", () => {
+        process.stdout.write(`Open ${url}\n`);
+        if (options?.open) cancelAnnouncement = announceWhenListening(port, onReady);
+      });
       child.once("error", (error) => {
         cleanup();
-        reject(
-          (error as NodeJS.ErrnoException).code === "ENOENT"
-            ? new Error(
-                viteProject
-                  ? `pnpm is required to preview ${viteProject.manifest.preset} projects`
-                  : "gofs is required; install with brew install gofs",
-              )
-            : error,
-        );
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") { reject(error); return; }
+        if (viteProject) {
+          reject(new Error(`pnpm is required for ${viteProject.manifest.preset} preview; run corepack enable or install pnpm`));
+        } else if (interrupted) {
+          resolve(0);
+        } else {
+          serveStaticPreview(root, port, url, onReady).then(resolve, reject);
+        }
       });
       child.once("exit", (code, signal) => {
         cleanup();

@@ -203,32 +203,6 @@ test("rejects local URLs and unresolved markers outside URL attributes", async (
   assert.ok(await checkEntry(await write("braces.html", "<style>@media screen{.a{color:red}}</style>")));
 });
 
-test("reports a missing gofs before printing a preview URL", async () => {
-  const directory = await mkdtemp(path.join(os.tmpdir(), "blueprint-preview-"));
-  const entry = path.join(directory, "index.html");
-  const bin = path.join(directory, "bin");
-  const originalPath = process.env.PATH;
-  const originalWrite = process.stdout.write;
-  let output = "";
-  await mkdir(bin);
-  await writeFile(entry, "<html><head></head><body>ready</body></html>");
-  process.env.PATH = bin;
-  process.stdout.write = ((chunk: string | Uint8Array) => {
-    output += chunk.toString();
-    return true;
-  }) as typeof process.stdout.write;
-
-  try {
-    await assert.rejects(preview(entry, undefined, 4175), /gofs is required; install with brew install gofs/);
-    assert.equal(output, "");
-  } finally {
-    process.stdout.write = originalWrite;
-    if (originalPath === undefined) delete process.env.PATH;
-    else process.env.PATH = originalPath;
-    await rm(directory, { force: true, recursive: true });
-  }
-});
-
 test("routes managed Vite projects through their dev server", async () => {
   const parent = await mkdtemp(path.join(os.tmpdir(), "blueprint-preview-vite-"));
   const directory = path.join(parent, "report");
