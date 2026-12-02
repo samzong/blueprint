@@ -488,8 +488,8 @@ export async function checkEntry(target: string): Promise<string> {
   const project = targetProject ?? (await findProjectOrNull(entry));
   if (project && path.resolve(project.root, project.manifest.entry) === entry) {
     await checkPresetOutput(project.manifest.preset, entry, html, project.root);
-    if (project.manifest.preset === "html" && project.manifest.theme) {
-      await checkProjectThemeSnapshot(project.root, project.manifest.theme.id);
+    if (project.manifest.preset === "html") {
+      await checkProjectThemeSnapshot(project.root, project.manifest.theme ?? null);
     }
   }
 

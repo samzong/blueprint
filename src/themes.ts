@@ -58,7 +58,7 @@ export type UserConfig = {
 export type HtmlThemePlan = {
   announcedThemeId?: string;
   existingHtml: boolean;
-  preservedThemeId?: string;
+  preservedTheme?: { id: string; sha256: string } | null;
   removeSnapshot: boolean;
   themeRecord?: { id: string; sha256: string } | null;
   validatedTheme?: ValidatedTheme;
@@ -92,7 +92,31 @@ async function assertNoSymlinkPath(baseDir: string, relativePath: string, label:
   }
 }
 
+async function assertDirectoryNotSymlink(dir: string, label: string): Promise<boolean> {
+  let dirStat;
+  try {
+    dirStat = await lstat(dir);
+  } catch (error) {
+    if (errorCode(error) === "ENOENT") return false;
+    throw error;
+  }
+  if (dirStat.isSymbolicLink()) {
+    throw new Error(`${dir}: ${label} must not be a symbolic link`);
+  }
+  if (!dirStat.isDirectory()) {
+    throw new Error(`${dir}: expected a directory`);
+  }
+  return true;
+}
+
+async function assertTrustedThemeStore(options: { includeThemesDir?: boolean } = {}): Promise<boolean> {
+  const hasConfigDir = await assertDirectoryNotSymlink(configRootDir(), "configuration directory");
+  if (!options.includeThemesDir || !hasConfigDir) return false;
+  return await assertDirectoryNotSymlink(themesRootDir(), "themes directory");
+}
+
 export async function readUserConfig(): Promise<UserConfig> {
+  await assertTrustedThemeStore();
   const filename = userConfigFile();
   let configStat;
   try {
@@ -138,14 +162,7 @@ export async function readUserConfig(): Promise<UserConfig> {
 async function writeUserConfig(config: UserConfig): Promise<void> {
   const dir = configRootDir();
   const filename = userConfigFile();
-  try {
-    const dirStat = await lstat(dir);
-    if (dirStat.isSymbolicLink()) {
-      throw new Error(`${dir}: configuration directory must not be a symbolic link`);
-    }
-  } catch (error) {
-    if (errorCode(error) !== "ENOENT") throw error;
-  }
+  await assertTrustedThemeStore();
   await mkdir(dir, { recursive: true });
   try {
     const existingStat = await lstat(filename);
@@ -173,20 +190,8 @@ async function writeUserConfig(config: UserConfig): Promise<void> {
 }
 
 async function listThemeEntryNames(): Promise<string[]> {
+  if (!(await assertTrustedThemeStore({ includeThemesDir: true }))) return [];
   const root = themesRootDir();
-  let rootStat;
-  try {
-    rootStat = await lstat(root);
-  } catch (error) {
-    if (errorCode(error) === "ENOENT") return [];
-    throw error;
-  }
-  if (rootStat.isSymbolicLink()) {
-    throw new Error(`${root}: themes directory must not be a symbolic link`);
-  }
-  if (!rootStat.isDirectory()) {
-    throw new Error(`${root}: expected a directory`);
-  }
 
   const entries = await readdir(root);
   const names: string[] = [];
@@ -227,6 +232,24 @@ export async function listUserThemes(): Promise<ThemeListEntry[]> {
 
 export async function checkUserThemes(id?: string): Promise<ThemeCheckReport> {
   if (id !== undefined) {
+    try {
+      await assertTrustedThemeStore({ includeThemesDir: true });
+    } catch (error) {
+      return {
+        pass: false,
+        themes: [
+          {
+            failures: [error instanceof Error ? error.message : String(error)],
+            hasBrandAssets: false,
+            hasThemeJson: false,
+            id,
+            preset: null,
+            sha256: null,
+            valid: false,
+          },
+        ],
+      };
+    }
     const { check } = await evaluateThemeDirectory(path.join(themesRootDir(), id), id);
     return {
       pass: check.valid,
@@ -246,6 +269,7 @@ export async function checkUserThemes(id?: string): Promise<ThemeCheckReport> {
 }
 
 export async function useUserTheme(id: string): Promise<ValidatedTheme> {
+  await assertTrustedThemeStore({ includeThemesDir: true });
   const validated = await validateThemeDirectory(path.join(themesRootDir(), assertValidThemeId(id)), id);
   const current = await readUserConfig();
   await writeUserConfig({
@@ -269,6 +293,7 @@ export async function clearDefaultHtmlTheme(): Promise<void> {
 
 export async function loadTrustedUserTheme(id: string): Promise<ValidatedTheme> {
   assertValidThemeId(id);
+  await assertTrustedThemeStore({ includeThemesDir: true });
   return await validateThemeDirectory(path.join(themesRootDir(), id), id);
 }
 
@@ -328,10 +353,46 @@ export async function removeProjectThemeSnapshot(projectRoot: string): Promise<v
   }
 }
 
-export async function checkProjectThemeSnapshot(projectRoot: string, themeId: string): Promise<ValidatedTheme> {
+export async function checkProjectThemeSnapshot(
+  projectRoot: string,
+  expectedTheme: { id: string; sha256: string } | null,
+): Promise<ValidatedTheme | null> {
   const resolvedRoot = path.resolve(projectRoot);
-  await assertNoSymlinkPath(resolvedRoot, ".blueprint", resolvedRoot);
-  return await validateThemeDirectory(projectThemeDirectory(resolvedRoot), themeId);
+  const hasBlueprintDir = await assertDirectoryNotSymlink(path.join(resolvedRoot, ".blueprint"), ".blueprint");
+  const snapshotDir = projectThemeDirectory(resolvedRoot);
+  if (!hasBlueprintDir) {
+    if (expectedTheme !== null) {
+      throw new Error(`${snapshotDir}: missing required STYLE.md`);
+    }
+    return null;
+  }
+
+  let snapshotStat;
+  try {
+    snapshotStat = await lstat(snapshotDir);
+  } catch (error) {
+    if (errorCode(error) === "ENOENT") {
+      if (expectedTheme !== null) {
+        throw new Error(`${snapshotDir}: missing required STYLE.md`);
+      }
+      return null;
+    }
+    throw error;
+  }
+  if (snapshotStat.isSymbolicLink()) {
+    throw new Error(`${snapshotDir}: symbolic links are not allowed`);
+  }
+  if (expectedTheme === null) {
+    throw new Error(`${snapshotDir}: unexpected theme snapshot without recorded theme metadata in .blueprint.json`);
+  }
+
+  const validated = await validateThemeDirectory(snapshotDir, expectedTheme.id);
+  if (validated.sha256 !== expectedTheme.sha256) {
+    throw new Error(
+      `${snapshotDir}: theme snapshot digest mismatch (expected ${expectedTheme.sha256}, got ${validated.sha256})`,
+    );
+  }
+  return validated;
 }
 
 export async function planHtmlCreateTheme(options: {
@@ -361,7 +422,7 @@ export async function planHtmlCreateTheme(options: {
     return {
       announcedThemeId: options.existingTheme?.id,
       existingHtml: true,
-      preservedThemeId: options.existingTheme?.id,
+      preservedTheme: options.existingTheme ?? null,
       removeSnapshot: false,
     };
   }
@@ -388,11 +449,15 @@ export async function planHtmlCreateTheme(options: {
 export async function applyHtmlThemePlan(projectRoot: string, plan: HtmlThemePlan): Promise<void> {
   if (plan.validatedTheme) {
     await applyProjectThemeSnapshot(projectRoot, plan.validatedTheme);
-    await checkProjectThemeSnapshot(projectRoot, plan.validatedTheme.id);
+    await checkProjectThemeSnapshot(projectRoot, {
+      id: plan.validatedTheme.id,
+      sha256: plan.validatedTheme.sha256,
+    });
   } else if (plan.removeSnapshot) {
     await removeProjectThemeSnapshot(projectRoot);
-  } else if (plan.preservedThemeId) {
-    await checkProjectThemeSnapshot(projectRoot, plan.preservedThemeId);
+    await checkProjectThemeSnapshot(projectRoot, null);
+  } else if (plan.existingHtml) {
+    await checkProjectThemeSnapshot(projectRoot, plan.preservedTheme ?? null);
   }
 }
 

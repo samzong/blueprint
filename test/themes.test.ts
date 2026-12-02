@@ -355,6 +355,28 @@ test("enforces theme trust boundaries, id restrictions, symlinks, UTF-8, and siz
         main(["create", "html", path.join(outside, "new-site"), "--theme", "repo-local"]),
         /not found/,
       );
+
+      const linkedThemesRoot = await mkdtemp(path.join(os.tmpdir(), "blueprint-linked-themes-root-"));
+      try {
+        await symlink(path.join(repoProject, ".blueprint", "themes"), path.join(linkedThemesRoot, "themes"));
+        const savedConfigDir = process.env.BLUEPRINT_CONFIG_DIR;
+        process.env.BLUEPRINT_CONFIG_DIR = linkedThemesRoot;
+        try {
+          await assert.rejects(main(["theme", "list", "--json"]), /symbolic link/);
+          const linkedCheck = await captureMain(["theme", "check", "repo-local", "--json"]);
+          assert.equal(linkedCheck.code, 1);
+          assert.match(linkedCheck.stdout, /symbolic link/);
+          await assert.rejects(main(["theme", "use", "repo-local"]), /symbolic link/);
+          await assert.rejects(
+            main(["create", "html", path.join(outside, "linked-root-site"), "--theme", "repo-local"]),
+            /symbolic link/,
+          );
+        } finally {
+          process.env.BLUEPRINT_CONFIG_DIR = savedConfigDir;
+        }
+      } finally {
+        await rm(linkedThemesRoot, { force: true, recursive: true });
+      }
     });
   } finally {
     await rm(outside, { force: true, recursive: true });

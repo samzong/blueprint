@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -136,6 +136,10 @@ else {
       assert.equal(deployRes.code, 0);
       assert.deepEqual(JSON.parse(await readFile(log, "utf8")).files, ["index.html"]);
 
+      await writeFile(path.join(overridden, ".blueprint", "theme", "STYLE.md"), "# Tampered\n");
+      await assert.rejects(checkEntry(overridden), /digest mismatch/);
+      await assert.rejects(main(["create", "html", overridden]), /digest mismatch/);
+
       await writeFile(path.join(overridden, ".blueprint", "theme", "STYLE.md"), "");
       await assert.rejects(checkEntry(overridden), /STYLE\.md must not be empty/);
 
@@ -147,6 +151,13 @@ else {
       assert.doesNotMatch(clearProjectRes.stdout, /Using theme:/);
       assert.equal((await readProject(overridden)).theme, undefined);
       assert.equal(await checkEntry(overridden), path.join(overridden, "index.html"));
+
+      const orphanDir = path.join(unthemedWithFlag, ".blueprint", "theme");
+      await mkdir(orphanDir, { recursive: true });
+      await symlink(path.join(configDir, "themes", "alpha", "STYLE.md"), path.join(orphanDir, "STYLE.md"));
+      await assert.rejects(checkEntry(unthemedWithFlag), /unexpected theme snapshot/);
+      await assert.rejects(main(["create", "html", unthemedWithFlag]), /unexpected theme snapshot/);
+      await rm(path.join(unthemedWithFlag, ".blueprint"), { force: true, recursive: true });
     });
   } finally {
     if (originalPath === undefined) delete process.env.PATH;
