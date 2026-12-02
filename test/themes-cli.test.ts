@@ -245,3 +245,36 @@ test("parses theme CLI flags and rejects invalid preset combinations", async () 
     assert.match(failRun.stdout, /^FAIL cli-bad/);
   });
 });
+
+test("adopting existing HTML ignores the global default theme unless --theme is explicit", async () => {
+  const workspace = await mkdtemp(path.join(os.tmpdir(), "blueprint-adopt-default-theme-"));
+  const plainSite = path.join(workspace, "plain-existing");
+  const themedSite = path.join(workspace, "explicit-existing");
+
+  try {
+    await withConfigDir(async (configDir) => {
+      await writeTheme(configDir, "brand-default", { "STYLE.md": "# Brand Default\n" });
+      assert.equal(await main(["theme", "use", "brand-default"]), 0);
+
+      await mkdir(plainSite);
+      await writeFile(path.join(plainSite, "index.html"), "<!doctype html><title>Existing</title><p>{{slot}}</p>");
+      assert.equal(await main(["create", "html", plainSite]), 0);
+      assert.equal((await readProject(plainSite)).theme, undefined);
+      await assert.rejects(
+        readFile(path.join(plainSite, ".blueprint", "theme", "STYLE.md"), "utf8"),
+        { code: "ENOENT" },
+      );
+
+      await mkdir(themedSite);
+      await writeFile(path.join(themedSite, "index.html"), "<!doctype html><title>Explicit</title><p>{{slot}}</p>");
+      assert.equal(await main(["create", "html", themedSite, "--theme", "brand-default"]), 0);
+      assert.equal((await readProject(themedSite)).theme?.id, "brand-default");
+      assert.equal(
+        await readFile(path.join(themedSite, ".blueprint", "theme", "STYLE.md"), "utf8"),
+        "# Brand Default\n",
+      );
+    });
+  } finally {
+    await rm(workspace, { force: true, recursive: true });
+  }
+});
