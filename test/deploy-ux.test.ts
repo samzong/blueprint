@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -33,10 +33,10 @@ if (args[0] === "--version") {
 }
 `;
 
-async function capture(action: () => Promise<unknown>): Promise<string> {
-  const write = process.stdout.write;
+async function capture(action: () => Promise<unknown>, stream: NodeJS.WriteStream = process.stdout): Promise<string> {
+  const write = stream.write;
   let output = "";
-  process.stdout.write = ((chunk: string | Uint8Array) => {
+  stream.write = ((chunk: string | Uint8Array) => {
     output += chunk.toString();
     return true;
   }) as typeof write;
@@ -44,7 +44,7 @@ async function capture(action: () => Promise<unknown>): Promise<string> {
     await action();
     return output;
   } finally {
-    process.stdout.write = write;
+    stream.write = write;
   }
 }
 
@@ -121,6 +121,26 @@ test("deployment UX at the CLI and Wrangler boundaries", async (t) => {
     }
   });
 
+  await t.test("retains protection for untracked files and directories until explicit --public", async () => {
+    const entry = path.join(directory, "private.html");
+    const folder = path.join(directory, "private-folder");
+    await writeFile(entry, html);
+    await mkdir(folder);
+    await writeFile(path.join(folder, "index.html"), html);
+    for (const [target, name, flags] of [[entry, "private", []], [folder, "private-folder", ["--no-track"]]] as const) {
+      await capture(() => main(["deploy", target, ...flags, "--protect"]));
+      const stored = await readDeploymentCredentials("test-account", name);
+      assert.ok(stored);
+      const repeated = await capture(() => main(["deploy", target, ...flags]));
+      assert.ok(JSON.parse(await readFile(process.env.BLUEPRINT_TEST_PACKAGE!, "utf8")).config);
+      assert.deepEqual(await readDeploymentCredentials("test-account", name), stored);
+      assert.equal(repeated.includes(stored.password), false);
+      await capture(() => main(["deploy", target, ...flags, "--public"]));
+      assert.equal(JSON.parse(await readFile(process.env.BLUEPRINT_TEST_PACKAGE!, "utf8")).config, null);
+      assert.equal(await readDeploymentCredentials("test-account", name), undefined);
+    }
+  });
+
   await t.test("refuses an implicit single discovered Artifact outside a project in a non-TTY", async () => {
     const workspace = path.join(directory, "workspace");
     const artifact = path.join(workspace, ".local", "demo");
@@ -152,6 +172,14 @@ test("deployment UX at the CLI and Wrangler boundaries", async (t) => {
         await assert.rejects(resolveDeployPlan(target, {}), (error: Error) => error.message.includes(build));
       }
       const dist = path.join(project, "dist");
+      const outside = path.join(directory, `${preset}-outside`);
+      await mkdir(outside);
+      await writeFile(path.join(outside, "index.html"), html);
+      await symlink(outside, dist, "dir");
+      for (const target of [project, entry, dist]) {
+        await assert.rejects(resolveDeployPlan(target, {}), /symbolic links/);
+      }
+      await rm(dist);
       await mkdir(dist);
       const distEntry = path.join(dist, "index.html");
       await writeFile(distEntry, html);
@@ -200,8 +228,11 @@ test("deployment UX at the CLI and Wrangler boundaries", async (t) => {
   await t.test("preserves deploy diagnostics and points missing subdomains to Workers onboarding", async () => {
     for (const fault of ["subdomain", "10063"]) {
       process.env.BLUEPRINT_TEST_FAULT = fault;
-      await assert.rejects(main(["deploy", site]), (error: Error) =>
-        error.message.includes("https://dash.cloudflare.com/?to=/:account/workers-and-pages") && error.message.includes("workers.dev subdomain"));
+      const diagnostics = await capture(async () => {
+        await assert.rejects(main(["deploy", site]), (error: Error) =>
+          error.message.includes("https://dash.cloudflare.com/?to=/:account/workers-and-pages") && error.message.includes("workers.dev subdomain"));
+      }, process.stderr);
+      assert.ok(diagnostics.includes(fault === "subdomain" ? "Register a workers.dev subdomain" : "API error [code: 10063]"));
     }
     process.env.BLUEPRINT_TEST_FAULT = "deploy-other";
     await assert.rejects(main(["deploy", site]), /wrangler exited with 1/);
@@ -212,6 +243,7 @@ test("deployment UX at the CLI and Wrangler boundaries", async (t) => {
     const workspace = path.join(directory, "local-wrangler");
     const nested = path.join(workspace, "nested");
     await mkdir(nested, { recursive: true });
+    await writeFile(path.join(workspace, "package.json"), "{}");
     const local = path.join(workspace, "node_modules", ".bin", "wrangler");
     await installWrangler(local);
     await writeFile(local, fakeWrangler.replace('"4.105.0"', '"3.99.0"'));
@@ -227,6 +259,38 @@ test("deployment UX at the CLI and Wrangler boundaries", async (t) => {
       await installWrangler();
     } finally {
       process.chdir(originalCwd);
+    }
+  });
+
+  await t.test("does not execute an ancestor fallback outside the project or with unsafe write permissions", async () => {
+    const shared = path.join(directory, "shared");
+    const project = path.join(shared, "victim");
+    const nested = path.join(project, "nested");
+    await mkdir(nested, { recursive: true });
+    await writeFile(path.join(project, "package.json"), "{}");
+    const planted = path.join(shared, "node_modules", ".bin", "wrangler");
+    await installWrangler(planted);
+    await chmod(shared, 0o777);
+    await rm(executable);
+    const before = await readFile(process.env.BLUEPRINT_TEST_CALLS!, "utf8");
+    process.chdir(nested);
+    try {
+      await assert.rejects(main(["deploy", site]), /Wrangler 4\+/);
+      assert.equal(await readFile(process.env.BLUEPRINT_TEST_CALLS!, "utf8"), before);
+      const local = path.join(project, "node_modules", ".bin", "wrangler");
+      await installWrangler(local);
+      await chmod(path.dirname(local), 0o777);
+      await assert.rejects(main(["deploy", site]), /Wrangler 4\+/);
+      assert.equal(await readFile(process.env.BLUEPRINT_TEST_CALLS!, "utf8"), before);
+      await chmod(path.dirname(local), 0o755);
+      await chmod(local, 0o777);
+      await assert.rejects(main(["deploy", site]), /Wrangler 4\+/);
+      assert.equal(await readFile(process.env.BLUEPRINT_TEST_CALLS!, "utf8"), before);
+      await chmod(local, 0o755);
+      await capture(() => main(["deploy", site]));
+    } finally {
+      process.chdir(originalCwd);
+      await chmod(shared, 0o755);
     }
   });
 });

@@ -1,6 +1,7 @@
 import { execFile, spawn } from "node:child_process";
 import { constants } from "node:fs";
-import { access, stat } from "node:fs/promises";
+import { access, realpath, stat } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { chooseOne } from "./interactive.ts";
@@ -39,6 +40,25 @@ async function assertVersion(command: WranglerCommand): Promise<void> {
   if (!Number.isInteger(major) || major < 4) throw new Error(installGuidance);
 }
 
+async function trustedLocalFile(filename: string, boundary: string): Promise<boolean> {
+  if (!(await isFile(filename))) return false;
+  const root = await realpath(boundary);
+  const resolved = await realpath(filename);
+  const relative = path.relative(root, resolved);
+  if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) return false;
+  if (process.platform === "win32") return true;
+  for (const start of [filename, resolved]) {
+    let current = start;
+    for (;;) {
+      const info = await stat(current);
+      if (info.uid !== process.getuid?.() || (info.mode & 0o022) !== 0) return false;
+      if (current === boundary || current === root) break;
+      current = path.dirname(current);
+    }
+  }
+  return true;
+}
+
 export async function resolveWrangler(): Promise<WranglerCommand> {
   const names = process.platform === "win32" ? ["wrangler.exe", "wrangler.cmd"] : ["wrangler"];
   for (const directory of (process.env.PATH ?? (process.platform === "win32" ? "" : "/usr/bin:/bin")).split(path.delimiter)) {
@@ -62,21 +82,31 @@ export async function resolveWrangler(): Promise<WranglerCommand> {
   }
 
   const seen = new Set<string>();
+  const temporary = await realpath(os.tmpdir());
   for (const start of [process.cwd(), import.meta.dirname]) {
-    let directory = start;
+    let boundary = await realpath(start);
+    for (;;) {
+      const parent = path.dirname(boundary);
+      if (parent === boundary || temporary === boundary || temporary.startsWith(`${boundary}${path.sep}`)) break;
+      if (await isFile(path.join(boundary, "package.json")) || await isFile(path.join(boundary, ".git")) ||
+        await isFile(path.join(boundary, ".git", "HEAD"))) break;
+      boundary = parent;
+    }
+    if (path.dirname(boundary) === boundary || temporary === boundary || temporary.startsWith(`${boundary}${path.sep}`)) continue;
+    let directory = await realpath(start);
     for (;;) {
       const filename = path.join(directory, "node_modules", ".bin", process.platform === "win32" ? "wrangler.cmd" : "wrangler");
       if (!seen.has(filename)) {
         seen.add(filename);
-        if (await isFile(filename)) {
+        if (await trustedLocalFile(filename, boundary)) {
           const command = await commandFor(filename);
+          if (!(await trustedLocalFile(command.prefix[0] ?? command.file, boundary))) continue;
           await assertVersion(command);
           return command;
         }
       }
-      const parent = path.dirname(directory);
-      if (parent === directory) break;
-      directory = parent;
+      if (directory === boundary) break;
+      directory = path.dirname(directory);
     }
   }
   throw new Error(installGuidance);

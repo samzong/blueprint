@@ -97,6 +97,10 @@ async function builtProjectPlan(
   if (!hasBuild) {
     throw new Error(`${project.manifest.preset}: build the Artifact first. Run pnpm --dir ${project.root} install && pnpm --dir ${project.root} build`);
   }
+  if ((await lstat(target)).isSymbolicLink()) {
+    throw new Error(`${target}: symbolic links are not publishable site assets`);
+  }
+  await assertSafeSiteDirectory(target);
   checkDocumentBasics(entry, await readFile(entry, "utf8"));
   const name = options.name ?? project.manifest.deployment?.workerName ??
     await deriveWorkerName(project.root, project.manifest.name, true);
@@ -316,7 +320,7 @@ export async function runDeployCommand(target: string, args: DeployCommandOption
         );
       }
 
-      if (!protect) return undefined;
+      if (args.public) return undefined;
       if (args.rotateCredentials) return undefined;
 
       const stored = await readDeploymentCredentials(account.id, plan.name);
@@ -336,14 +340,14 @@ export async function runDeployCommand(target: string, args: DeployCommandOption
 
   if (result.credentials) {
     await saveDeploymentCredentials(result.accountId, plan.name, result.credentials);
-  } else {
+  } else if (args.public) {
     await deleteDeploymentCredentials(result.accountId, plan.name);
   }
 
   if (plan.kind === "managed") {
     await recordDeployment(plan.project.root, {
       account: result.account,
-      protected: protect,
+      protected: Boolean(result.credentials),
       provider: "cloudflare-workers",
       url: result.url,
       workerName: plan.name,
@@ -352,7 +356,7 @@ export async function runDeployCommand(target: string, args: DeployCommandOption
     await recordProject(plan.target, "html", plan.entry, await packageVersion());
     await recordDeployment(plan.target, {
       account: result.account,
-      protected: protect,
+      protected: Boolean(result.credentials),
       provider: "cloudflare-workers",
       url: result.url,
       workerName: plan.name,

@@ -282,7 +282,7 @@ export async function deployWorker(
     };
 
     let credentials: DeployCredentials | undefined;
-    if (options.protect) {
+    if (options.protect || preparedCredentials) {
       credentials = preparedCredentials ?? { username: "viewer", password: randomBytes(16).toString("hex") };
       await writeFile(path.join(temporary, "worker.js"), gateWorkerSource);
       await writeFile(
