@@ -1,0 +1,290 @@
+import { spawn } from "node:child_process";
+import { rmSync } from "node:fs";
+import { copyFile, mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { createServer } from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { checkDocumentBasics, checkExternalHtml, checkPresetOutput } from "./presets/check.ts";
+import { chooseOne, type Choice } from "./interactive.ts";
+import { findProjectOrNull, listProjects, type ProjectPreset } from "./project.ts";
+import { checkProjectThemeSnapshot } from "./themes.ts";
+
+export async function resolveEntry(target: string): Promise<string> {
+  const absoluteTarget = path.resolve(target);
+  const targetStat = await stat(absoluteTarget);
+  if (!targetStat.isDirectory()) return absoluteTarget;
+
+  const project = await findProjectOrNull(absoluteTarget);
+  return project?.root === absoluteTarget
+    ? path.resolve(project.root, project.manifest.entry)
+    : path.join(absoluteTarget, "index.html");
+}
+
+export async function checkEntry(target: string): Promise<string> {
+  const targetProject = await findProjectOrNull(target);
+  const entry = await resolveEntry(target);
+  const html = await readFile(entry, "utf8");
+  checkDocumentBasics(entry, html);
+
+  const project = targetProject ?? (await findProjectOrNull(entry));
+  if (project && path.resolve(project.root, project.manifest.entry) === entry) {
+    await checkPresetOutput(project.manifest.preset, entry, html, project.root);
+    if (project.manifest.preset === "html") {
+      await checkProjectThemeSnapshot(project.root, project.manifest.theme ?? null);
+    }
+  }
+
+  return entry;
+}
+
+export function entryUrl(entry: string, root: string, port: number): string {
+  const relative = path.relative(root, entry);
+  if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+    throw new Error(`entry must be inside preview root: ${root}`);
+  }
+
+  const pathname = relative.split(path.sep).map(encodeURIComponent).join("/");
+  return `http://127.0.0.1:${port}/${pathname}`;
+}
+
+export async function availablePort(): Promise<number> {
+  const server = createServer();
+  server.unref();
+  return await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      if (!address || typeof address === "string") {
+        server.close();
+        reject(new Error("failed to allocate a preview port"));
+        return;
+      }
+      server.close((error) => (error ? reject(error) : resolve(address.port)));
+    });
+  });
+}
+
+export async function preview(target: string, rootOption: string | undefined, port: number, options?: { open?: boolean }): Promise<number> {
+  const resolvedTarget = path.resolve(target);
+  const targetStat = await stat(resolvedTarget);
+  const targetProject = await findProjectOrNull(resolvedTarget);
+  const entry = await resolveEntry(resolvedTarget);
+  const entryProject = targetProject ?? (await findProjectOrNull(entry));
+  const isManagedEntry = Boolean(
+    entryProject && path.resolve(entryProject.root, entryProject.manifest.entry) === entry,
+  );
+  const viteProject =
+    isManagedEntry &&
+    entryProject &&
+    (entryProject.manifest.preset === "prototype-full" || entryProject.manifest.preset === "dossier")
+      ? entryProject
+      : null;
+  if (viteProject && rootOption) throw new Error(`${viteProject.manifest.preset}: --root is not supported`);
+
+  const html = await readFile(entry, "utf8");
+  let localAssets: string[] = [];
+  if (isManagedEntry && entryProject && entryProject.manifest.preset !== "html") {
+    checkDocumentBasics(entry, html);
+    await checkPresetOutput(entryProject.manifest.preset, entry, html, entryProject.root);
+  } else {
+    localAssets = checkExternalHtml(entry, html, { allowLocalAssets: true });
+  }
+
+  let isolatedRoot: string | undefined;
+  let serveEntry = entry;
+  let root: string;
+  if (viteProject) {
+    root = viteProject.root;
+  } else if (rootOption) {
+    root = path.resolve(rootOption);
+  } else if (targetStat.isFile() && !isManagedEntry) {
+    if (localAssets.length > 0) {
+      process.stderr.write(
+        `Single-file preview isolates ${path.basename(entry)} in a temporary directory, so sibling local assets (${localAssets.join(", ")}) will not load. Preview the containing directory or pass --root ${JSON.stringify(path.dirname(entry))} to load local assets.\n`,
+      );
+    }
+    isolatedRoot = await mkdtemp(path.join(os.tmpdir(), "blueprint-preview-"));
+    root = isolatedRoot;
+  } else if (isManagedEntry && entryProject) {
+    const relativeToProject = path.relative(entryProject.root, entry);
+    const insideProject =
+      relativeToProject !== ".." &&
+      !relativeToProject.startsWith(`..${path.sep}`) &&
+      !path.isAbsolute(relativeToProject);
+    root = insideProject ? entryProject.root : path.dirname(entry);
+  } else {
+    root = path.dirname(entry);
+  }
+
+  const removeIsolatedSync = () => {
+    if (isolatedRoot) rmSync(isolatedRoot, { force: true, recursive: true });
+  };
+  if (isolatedRoot) process.once("exit", removeIsolatedSync);
+
+  try {
+    if (isolatedRoot) {
+      serveEntry = path.join(isolatedRoot, path.basename(entry));
+      await copyFile(entry, serveEntry);
+    }
+
+    const rootStat = await stat(root);
+    if (!rootStat.isDirectory()) throw new Error(`preview root is not a directory: ${root}`);
+
+    if (viteProject) {
+      try {
+        await stat(path.join(root, "node_modules", "vite"));
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+          throw new Error(
+            `${viteProject.manifest.preset}: dependencies are missing; run pnpm install --ignore-workspace in ${root}`,
+          );
+        }
+        throw error;
+      }
+    }
+
+    port ||= await availablePort();
+    const url = entryUrl(serveEntry, root, port);
+    const child = viteProject
+      ? spawn("pnpm", ["--reporter=silent", "--ignore-workspace", "dev", "--port", String(port), "--strictPort"], {
+          cwd: root,
+          stdio: "inherit",
+        })
+      : spawn("gofs", ["--host", "127.0.0.1", "--port", String(port), "-d", `/:${root}:ro:blueprint`], {
+          stdio: "inherit",
+        });
+
+    return await new Promise((resolve, reject) => {
+      let interrupted = false;
+      const stop = (signal: NodeJS.Signals) => {
+        interrupted = true;
+        if (!child.killed) child.kill(signal);
+      };
+      const stopOnInterrupt = () => stop("SIGINT");
+      const stopOnTerminate = () => stop("SIGTERM");
+      const cleanup = () => {
+        process.off("SIGINT", stopOnInterrupt);
+        process.off("SIGTERM", stopOnTerminate);
+      };
+
+      process.once("SIGINT", stopOnInterrupt);
+      process.once("SIGTERM", stopOnTerminate);
+      if (!viteProject) child.once("spawn", () => process.stdout.write(`Open ${url}\n`));
+      child.once("error", (error) => {
+        cleanup();
+        reject(
+          (error as NodeJS.ErrnoException).code === "ENOENT"
+            ? new Error(
+                viteProject
+                  ? `pnpm is required to preview ${viteProject.manifest.preset} projects`
+                  : "gofs is required; install with brew install gofs",
+              )
+            : error,
+        );
+      });
+      child.once("exit", (code, signal) => {
+        cleanup();
+        if (interrupted || signal === "SIGINT" || signal === "SIGTERM") return resolve(0);
+        if (signal) return resolve(128);
+        resolve(code ?? 1);
+      });
+    });
+  } finally {
+    if (isolatedRoot) {
+      process.off("exit", removeIsolatedSync);
+      await rm(isolatedRoot, { force: true, recursive: true });
+    }
+  }
+}
+
+
+type ManagedCommand = "check" | "deploy" | "export" | "preview";
+
+async function targetForProject(root: string, preset: ProjectPreset, command: ManagedCommand): Promise<string> {
+  if (command !== "deploy" || (preset !== "prototype-full" && preset !== "dossier")) return root;
+
+  const target = path.join(root, "dist");
+  try {
+    if (!(await stat(path.join(target, "index.html"))).isFile()) throw new Error("not a file");
+  } catch {
+    throw new Error(`${preset}: run pnpm build and deploy ${target}`);
+  }
+  return target;
+}
+
+export async function resolveArtifactTarget(
+  command: ManagedCommand,
+  target: string | undefined,
+  preferredName: string | undefined,
+): Promise<string> {
+  if (!target || preferredName) return await selectManagedTarget(command, preferredName);
+
+  try {
+    await stat(target);
+    return target;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT" || path.basename(target) !== target) throw error;
+  }
+  return await selectManagedTarget(command, target);
+}
+
+async function selectManagedTarget(command: ManagedCommand, preferredName?: string): Promise<string> {
+  if (!preferredName) {
+    const current = await findProjectOrNull(".");
+    if (current) return await targetForProject(current.root, current.manifest.preset, command);
+  }
+
+  const projects = (await listProjects(".")).sort(
+    (left, right) => (left.name ?? left.path).localeCompare(right.name ?? right.path) || left.path.localeCompare(right.path),
+  );
+  if (projects.length === 0) {
+    throw new Error(`no Artifacts found under ${path.resolve(".")}; pass a target path`);
+  }
+
+  const rows = await Promise.all(
+    projects.map(async (project) => {
+      let disabled = project.error;
+      let target = project.path;
+      if (!disabled && project.name && project.preset) {
+        try {
+          target = await targetForProject(project.path, project.preset, command);
+        } catch (error) {
+          disabled = error instanceof Error ? error.message : String(error);
+        }
+      } else if (!disabled) {
+        disabled = "invalid project manifest";
+      }
+
+      const relative = path.relative(process.cwd(), project.path) || ".";
+      const choice: Choice<string> = {
+        description: `${project.preset ?? "invalid"} | ${relative}`,
+        disabled,
+        name: project.name ?? path.basename(project.path),
+        value: target,
+      };
+      return { choice, project, target };
+    }),
+  );
+  const candidates = preferredName ? rows.filter((row) => row.project.name === preferredName) : rows;
+  if (preferredName && candidates.length === 0) {
+    throw new Error(`no Artifact named ${preferredName} under ${path.resolve(".")}`);
+  }
+  const available = candidates.filter((row) => !row.choice.disabled);
+  const unavailable = candidates.filter((row) => row.choice.disabled);
+  if (available.length === 1) return available[0].target;
+  if (available.length === 0) {
+    throw new Error(
+      `no usable Artifacts found under ${path.resolve(".")}: ${candidates
+        .map((row) => `${row.choice.name}: ${row.choice.disabled}`)
+        .join("; ")}`,
+    );
+  }
+
+  return await chooseOne(
+    `Select an Artifact to ${command}`,
+    [...available, ...unavailable].map((row) => row.choice),
+    `multiple Artifacts available; pass an Artifact name, target path, or --project <name>: ${available
+      .map((row) => `${row.choice.name} (${row.project.path})`)
+      .join(", ")}`,
+  );
+}

@@ -16,7 +16,7 @@ flowchart TB
     Skill["Bundled Agent Skill<br/>preset selection · research · direct composition<br/>upgrade merge · existing HTML passthrough · visual judgment"]:::skill
     Refs["Skill references + probes<br/>preset-*.md · architecture-diagrams.md<br/>theme-*.md guidance recipes · design-system.md<br/>html-workbench*.md · chart-method.md · chart-verification.md · rendered-acceptance.md · scripts/"]:::skill
 
-    subgraph CLI["blueprint CLI"]
+    subgraph CLI["blueprint / bp CLI"]
         direction TB
         Commands["Commands<br/>create · check · preview (isolated single-file)<br/>export · deploy (unmanaged + --protect/--rotate/--no-track)<br/>list · theme · palette check · skill install"]:::cli
         Compiler["Presets + compiler / scaffold<br/>src/presets · shared chrome · SVG wrapper"]:::cli
