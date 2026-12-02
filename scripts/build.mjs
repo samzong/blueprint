@@ -12,6 +12,7 @@ const assets = [
   "presets/pitch.css",
   "presets/progress.css",
   "presets/slides-dify-x.css",
+  "presets/slides-paper-mint.css",
   "shared/deck.css",
   "shared/deck.js",
   "shared/tokens.css",

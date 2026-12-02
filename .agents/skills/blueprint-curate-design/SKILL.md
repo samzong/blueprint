@@ -130,7 +130,7 @@ Change the shallowest correct owner:
 
 - Reference example or one-off composition: public example or Artifact source.
 - Topic-specific geometry: Artifact CSS.
-- Reusable visual language for one Preset: its Theme contract and actual visual implementation owner.
+- Reusable visual language for one Preset: its Theme contract and actual visual implementation owner. Keep built-in Theme CSS to screened tokens, chrome styling, and low-specificity (`:where(...)`) starter primitives with no content `!important`, and put reusable layouts into `theme-*.md` as adaptable composition recipes rather than closed class allowlists.
 - Preset source, runtime, validation, build, or deployment behavior: Preset contract plus the owning implementation and proportionate tests.
 - Cross-Preset foundation: shared design system and each affected implementation owner.
 

@@ -532,6 +532,44 @@ test("adds optional brand chrome and portable language switching", async () => {
   );
 });
 
+test("creates portable Reveal slides with the paper-mint theme and appends author style after theme CSS", async () => {
+  const fixture = fileURLToPath(new URL("fixtures/slides", import.meta.url));
+  const directory = await mkdtemp(path.join(os.tmpdir(), "blueprint-slides-paper-mint-"));
+  await cp(fixture, directory, { recursive: true });
+  const configPath = path.join(directory, "src", "slides.json");
+  const config = JSON.parse(await readFile(configPath, "utf8"));
+  config.theme = "paper-mint";
+  await writeFile(configPath, JSON.stringify(config));
+  await writeFile(
+    path.join(directory, "src", "style.css"),
+    ".custom-paper-mint-hook { color: var(--ink-deep); }\n",
+  );
+
+  const entry = await createSlides(directory);
+  await recordProject(directory, "slides", entry, "0.2.0");
+  assert.equal(await checkEntry(entry), entry);
+
+  const generated = await readFile(entry, "utf8");
+  assert.match(generated, /data-blueprint-preset="slides"/);
+  assert.match(generated, /data-blueprint-theme="paper-mint"/);
+  assert.match(generated, /--marker:\s*#bff2d2/);
+
+  const themeIndex = generated.indexOf("--marker: #bff2d2");
+  const authorIndex = generated.indexOf(".custom-paper-mint-hook");
+  assert.ok(themeIndex > 0 && authorIndex > themeIndex);
+});
+
+test("slides theme stylesheets avoid !important outside reduced-motion rules", async () => {
+  for (const file of ["../src/presets/slides-paper-mint.css", "../src/presets/slides-dify-x.css"]) {
+    const css = await readFile(new URL(file, import.meta.url), "utf8");
+    const withoutReducedMotion = css.replace(
+      /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*?\}\s*\}/gu,
+      "",
+    );
+    assert.doesNotMatch(withoutReducedMotion, /!important/i, `${file} contains content !important`);
+  }
+});
+
 test("rejects invalid slides themes, wrappers, and local CSS assets", async () => {
   const fixture = fileURLToPath(new URL("fixtures/slides", import.meta.url));
   const directory = await mkdtemp(path.join(os.tmpdir(), "blueprint-slides-invalid-"));
@@ -1043,6 +1081,21 @@ test("slides capacity rejects a fourth row of fixed-height metrics", () => {
   assert.doesNotThrow(() => checkSlidesOutput(render(12), "metrics.html"));
   assert.throws(
     () => checkSlidesOutput(render(16), "metrics.html"),
+    /slide 1 exceeds the viewport content budget .* and is likely to be clipped/,
+  );
+});
+
+test("slides capacity ignores inline svg subtrees while keeping prose word-wall rejection", () => {
+  const svgLabels = Array.from(
+    { length: 48 },
+    (_, index) => `<text x="10" y="${20 + index * 12}">Architecture node ${index + 1} latency throughput budget</text>`,
+  ).join("");
+  const diagramSlide = `<html data-blueprint-preset="slides" data-blueprint-theme="dify-x"><body><div class="reveal"><div class="slides"><section><div class="slide-shell"><div class="slide-header"><h2>Runtime topology</h2></div><svg viewBox="0 0 800 400"><title>Detailed runtime system topology overview diagram</title><desc>Multi-stage pipeline connecting ingress routers workers queues storage caches and metrics collectors</desc>${svgLabels}</svg><p>Caption for the runtime topology.</p></div></section></div></div><script>Reveal.initialize({plugins:[RevealNotes]})</script></body></html>`;
+  const proseWallSlide = `<html data-blueprint-preset="slides" data-blueprint-theme="dify-x"><body><div class="reveal"><div class="slides"><section><div class="slide-shell"><div class="slide-header"><h2>Prose wall</h2></div><p>${"Dense paragraph prose ".repeat(110)}</p></div></section></div></div><script>Reveal.initialize({plugins:[RevealNotes]})</script></body></html>`;
+
+  assert.doesNotThrow(() => checkSlidesOutput(diagramSlide, "diagram.html"));
+  assert.throws(
+    () => checkSlidesOutput(proseWallSlide, "prose-wall.html"),
     /slide 1 exceeds the viewport content budget .* and is likely to be clipped/,
   );
 });

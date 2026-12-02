@@ -16,7 +16,7 @@ The versioned Artifact contract: intended delivery form, semantic source shape, 
 
 ### Theme
 
-A reusable visual-system contract scoped to a Preset. It may define tokens, typography, surfaces, visual states, component vocabulary, composition, and responsive visual rules. It does not define business content, source schema, runtime behavior, validation, or deployment. Built-in Themes can be fixed by a Preset or explicitly selected within that Preset. User-defined local Themes are scoped to `html` and stored under `$BLUEPRINT_CONFIG_DIR/themes/<id>/` (default `~/.config/blueprint/themes/<id>/`), with `STYLE.md` as the only required file and optional `theme.json` or local brand assets.
+A reusable visual-system contract scoped to a Preset. It may define tokens, typography, surfaces, visual states, component vocabulary, composition, and responsive visual rules. It does not define business content, source schema, runtime behavior, validation, or deployment. Built-in Themes can be fixed by a Preset or explicitly selected within that Preset. Built-in Theme stylesheets stay thin and low-specificity (screened CSS custom properties, chrome styling, and starter primitives without content `!important`), while `theme-*.md` documents visual invariants and adaptable composition recipes rather than closed component allowlists. User-defined local Themes are scoped to `html` and stored under `$BLUEPRINT_CONFIG_DIR/themes/<id>/` (default `~/.config/blueprint/themes/<id>/`), with `STYLE.md` as the only required file and optional `theme.json` or local brand assets.
 
 ### Visual direction
 
@@ -55,6 +55,7 @@ Blueprint's reusable product catalog consists primarily of Presets and Preset-sc
 - Add a Theme within an existing Preset when the Artifact contract stays the same and a visual system recurs across independent Artifacts.
 - Keep one-off visual requests as Artifact-specific visual direction or CSS. Do not add them to the catalog.
 - Promote foundations shared by multiple Presets into the design system rather than duplicating them across Themes.
+- Prefer guidance-first Markdown specifications and adaptable composition recipes paired with thin token CSS over restrictive CSS class locks, so host models retain layout and diagram agency.
 - Scope every Theme to a Preset. Do not introduce a universal cross-Preset Theme without a proven shared contract. User-defined local Themes currently support only `html` and snapshot into `<projectRoot>/.blueprint/theme/`.
 
 ## Sources of truth

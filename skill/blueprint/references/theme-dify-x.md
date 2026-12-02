@@ -80,8 +80,8 @@ Add `dark` to a section for the supported dark surface. Theme components and opt
 - Put compact sources on the slide when they support a visible claim; keep longer caveats in speaker notes.
 - Credit external visual assets on a `.credits` slide.
 
-## Topic-specific CSS
+## Custom composition and CSS
 
-Use `src/style.css` for one-off grid spans, connectors, image crops, Trust Center views, security boundaries, protocol maps, or upgrade boards. It must not redefine core colors, typography, deck chrome, Reveal controls, progress, slide numbering, runtime behavior, or the layout vocabulary above.
+Treat the layout classes above as starter recipes, not a closed allowlist. Author custom grids, diagrams, connectors, image crops, security boundaries, protocol maps, or comparison boards in `src/style.css` and inline `<svg>` bound to theme CSS custom properties (`var(--ink)`, `var(--muted)`, `var(--dify-blue)`, `var(--line)`) whenever the story benefits. Leave Reveal runtime mechanics, deck chrome, controls, progress, and slide numbering to the compiler and theme.
 
-Promote a topic-specific layout into the theme only after it recurs across independent decks.
+Promote a custom layout into the theme only after it recurs across independent decks.

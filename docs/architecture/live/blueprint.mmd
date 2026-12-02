@@ -14,7 +14,7 @@ flowchart TB
     Agent["Host coding agent"]:::actor
 
     Skill["Bundled Agent Skill<br/>preset selection · research · direct composition<br/>upgrade merge · existing HTML passthrough · visual judgment"]:::skill
-    Refs["Skill references + probes<br/>preset-*.md · architecture-diagrams.md<br/>theme-*.md · design-system.md<br/>html-workbench*.md · chart-method.md · chart-verification.md · rendered-acceptance.md · scripts/"]:::skill
+    Refs["Skill references + probes<br/>preset-*.md · architecture-diagrams.md<br/>theme-*.md guidance recipes · design-system.md<br/>html-workbench*.md · chart-method.md · chart-verification.md · rendered-acceptance.md · scripts/"]:::skill
 
     subgraph CLI["blueprint CLI"]
         direction TB
@@ -32,7 +32,7 @@ flowchart TB
         Commands -->|"reads / writes"| Manifest
     end
 
-    Catalog["Product catalog<br/>Presets · Preset-scoped Themes<br/>cross-Preset design system"]:::catalog
+    Catalog["Product catalog<br/>Presets · Preset-scoped Themes (tokens + recipes)<br/>cross-Preset design system"]:::catalog
     ThemeStore["Trusted user theme store<br/>$BLUEPRINT_CONFIG_DIR or ~/.config/blueprint<br/>themes/{id}/STYLE.md · optional theme.json · config.json"]:::external
 
     Sources["Agent-authored sources<br/>diagram.svg · semantic content"]:::artifact
