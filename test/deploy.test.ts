@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { chmod, cp, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, cp, mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
 import { checkEntry, main } from "../src/cli.ts";
+import { credentialsPath } from "../src/credentials.ts";
 import { deployWorker } from "../src/deploy.ts";
 import { createArchive } from "../src/presets/archive.ts";
 import { createPitch } from "../src/presets/pitch.ts";
@@ -69,12 +70,14 @@ if (args[0] === "--version") {
   const originalPath = process.env.PATH;
   const originalAccounts = process.env.BLUEPRINT_TEST_ACCOUNTS;
   const originalCloudflareAccountId = process.env.CLOUDFLARE_ACCOUNT_ID;
+  const originalStateDir = process.env.BLUEPRINT_STATE_DIR;
   const originalLog = process.env.BLUEPRINT_TEST_LOG;
   const originalSecrets = process.env.BLUEPRINT_TEST_SECRETS;
   const originalTargets = process.env.BLUEPRINT_TEST_TARGETS;
   const originalFetch = globalThis.fetch;
   process.env.PATH = `${bin}${path.delimiter}${originalPath}`;
   process.env.BLUEPRINT_TEST_ACCOUNTS = JSON.stringify([{ id: "account-id", name: "personal" }]);
+  process.env.BLUEPRINT_STATE_DIR = path.join(directory, "state");
   process.env.BLUEPRINT_TEST_LOG = log;
   process.env.BLUEPRINT_TEST_SECRETS = path.join(directory, "secrets.log");
   delete process.env.CLOUDFLARE_ACCOUNT_ID;
@@ -229,11 +232,20 @@ if (args[0] === "--version") {
     assert.equal(await main(["deploy", project, "--protect"]), 0);
     globalThis.fetch = async () => new Response("ok", { status: 200 });
     const gateManifest: {
-      deployment: { credentials: { username: string; password: string }; protected: boolean };
+      deployment: { credentials?: unknown; protected: boolean; workerName: string };
     } = JSON.parse(await readFile(path.join(project, ".blueprint.json"), "utf8"));
     assert.equal(gateManifest.deployment.protected, true);
-    assert.equal(gateManifest.deployment.credentials.username, "viewer");
-    assert.match(gateManifest.deployment.credentials.password, /^[0-9a-f]{32}$/);
+    assert.equal("credentials" in gateManifest.deployment, false);
+    const stateFile = credentialsPath();
+    assert.equal((await stat(path.dirname(stateFile))).mode & 0o777, 0o700);
+    assert.equal((await stat(stateFile)).mode & 0o777, 0o600);
+    const storedCredentials = JSON.parse(await readFile(stateFile, "utf8")) as Record<
+      string,
+      { password: string; updatedAt: string; username: string }
+    >;
+    assert.equal(storedCredentials["account-id:managed"].username, "viewer");
+    assert.match(storedCredentials["account-id:managed"].password, /^[0-9a-f]{32}$/);
+    assert.ok(storedCredentials["account-id:managed"].updatedAt.length > 0);
 
     const originalCwd = process.cwd();
     process.chdir(directory);
@@ -242,6 +254,8 @@ if (args[0] === "--version") {
     } finally {
       process.chdir(originalCwd);
     }
+    const afterPublic = JSON.parse(await readFile(stateFile, "utf8")) as Record<string, unknown>;
+    assert.equal("account-id:managed" in afterPublic, false);
 
     const slidesProject = path.join(directory, "nested", "slides");
     await mkdir(path.dirname(slidesProject), { recursive: true });
@@ -340,6 +354,8 @@ if (args[0] === "--version") {
     else process.env.BLUEPRINT_TEST_ACCOUNTS = originalAccounts;
     if (originalCloudflareAccountId === undefined) delete process.env.CLOUDFLARE_ACCOUNT_ID;
     else process.env.CLOUDFLARE_ACCOUNT_ID = originalCloudflareAccountId;
+    if (originalStateDir === undefined) delete process.env.BLUEPRINT_STATE_DIR;
+    else process.env.BLUEPRINT_STATE_DIR = originalStateDir;
     if (originalLog === undefined) delete process.env.BLUEPRINT_TEST_LOG;
     else process.env.BLUEPRINT_TEST_LOG = originalLog;
     if (originalSecrets === undefined) delete process.env.BLUEPRINT_TEST_SECRETS;

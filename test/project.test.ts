@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -184,4 +184,34 @@ test("formats project lists without forcing long fields onto one line", () => {
       "  ├─ local    /Users/x/git/lg/ai-gateway/.local/tokener-demo-day-blueprint\n" +
       "  └─ remote   https://ai-gateway-tokener-demo-day.samzong.workers.dev\n",
   );
+});
+
+test("recordDeployment strips credentials while readProject parses legacy credentials", async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "blueprint-project-creds-"));
+  const entry = path.join(directory, "index.html");
+  await writeFile(entry, "<html><head></head><body>demo</body></html>");
+
+  try {
+    await recordProject(directory, "html", entry, "0.2.0");
+    await recordDeployment(directory, {
+      account: "personal",
+      credentials: { password: "legacy-secret", username: "viewer" },
+      protected: true,
+      provider: "cloudflare-workers",
+      url: "https://demo.example.workers.dev",
+      workerName: "demo",
+    });
+    const written = JSON.parse(await readFile(path.join(directory, ".blueprint.json"), "utf8")) as {
+      deployment: Record<string, unknown>;
+    };
+    assert.equal(written.deployment.protected, true);
+    assert.equal("credentials" in written.deployment, false);
+
+    written.deployment.credentials = { password: "old-password", username: "viewer" };
+    await writeFile(path.join(directory, ".blueprint.json"), `${JSON.stringify(written, null, 2)}\n`);
+    const legacy = await readProject(directory);
+    assert.deepEqual(legacy.deployment?.credentials, { password: "old-password", username: "viewer" });
+  } finally {
+    await rm(directory, { force: true, recursive: true });
+  }
 });
