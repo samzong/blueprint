@@ -64,7 +64,7 @@ function capacityElements(element: HtmlElement, ignoredClasses: ReadonlySet<stri
   const elements: HtmlElement[] = [];
   const pending: HtmlNode[] = [...element.childNodes];
   for (const node of pending) {
-    if (!isElement(node) || hasAnyClass(node, ignoredClasses)) continue;
+    if (!isElement(node) || node.tagName === "svg" || hasAnyClass(node, ignoredClasses)) continue;
     elements.push(node);
     pending.push(...node.childNodes);
     if ("content" in node) pending.push(...node.content.childNodes);
@@ -74,7 +74,9 @@ function capacityElements(element: HtmlElement, ignoredClasses: ReadonlySet<stri
 
 function capacityText(node: HtmlNode, ignoredClasses: ReadonlySet<string> | undefined): string {
   if ("value" in node) return node.value;
-  if (!("childNodes" in node) || (isElement(node) && hasAnyClass(node, ignoredClasses))) return "";
+  if (!("childNodes" in node) || (isElement(node) && (node.tagName === "svg" || hasAnyClass(node, ignoredClasses)))) {
+    return "";
+  }
   return node.childNodes.map((child) => capacityText(child, ignoredClasses)).join(" ");
 }
 

@@ -16,7 +16,7 @@ Use this contract for stage presentations, conference talks, speaker decks, PPT-
     assets/                 # optional local images and logos
 ```
 
-`slides.json` requires `title` and `theme`; `lang` is optional and defaults to `en`. The only supported theme is `dify-x`.
+`slides.json` requires `title` and `theme`; `lang` is optional and defaults to `en`. Supported themes are `dify-x` and `paper-mint`.
 
 ```json
 {
@@ -76,7 +76,7 @@ Local JPEG, PNG, SVG, WebP, GIF, and AVIF images referenced by `<img>`, `poster`
 
 Do not use Reveal's ambiguous `data-background` shortcut. Use `data-background-color`, `data-background-gradient`, or `data-background-image`; gradient values must remain self-contained CSS.
 
-Use `src/style.css` only for topic-specific geometry, connectors, image crops, or layouts that do not recur across decks. Reuse the selected theme vocabulary first.
+Treat starter classes in `theme-paper-mint.md` and `theme-dify-x.md` as adaptable recipes, not a closed allowlist. Author custom layouts in `src/style.css` and inline `<svg>` diagrams bound to the theme CSS custom properties whenever the narrative benefits, while keeping portable CSS rules, Reveal runtime behavior, and deck chrome intact.
 
 ## Content rules
 

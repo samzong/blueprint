@@ -327,12 +327,12 @@ html[lang^="zh"] .reveal li {
   content: "";
 }
 
-.lede {
+.reveal .lede {
   max-width: 1040px;
-  margin-top: 20px !important;
-  color: var(--muted) !important;
-  font-size: 31px !important;
-  line-height: 1.42 !important;
+  margin-top: 20px;
+  color: var(--muted);
+  font-size: 31px;
+  line-height: 1.42;
 }
 
 .kicker {
@@ -885,10 +885,10 @@ html[lang^="zh"] .reveal li {
   font-size: 86px;
 }
 
-.closing .lede {
+.reveal .closing :where(.lede) {
   max-width: 900px;
-  margin-right: auto !important;
-  margin-left: auto !important;
+  margin-right: auto;
+  margin-left: auto;
 }
 
 .closing-mark {
@@ -916,10 +916,8 @@ html[lang^="zh"] .reveal li {
   color: #fff;
 }
 
-.reveal section.dark p,
-.reveal section.dark li,
-.reveal section.dark .lede {
-  color: rgba(255, 255, 255, 0.7) !important;
+.reveal section.dark :where(p, li, .lede) {
+  color: rgba(255, 255, 255, 0.7);
 }
 
 .reveal section.dark .panel,

@@ -35,7 +35,7 @@ Include exactly one `.slide.cover`, at least three content slides, and `.slide-t
 
 The compiler assigns positional IDs such as `slide-01` when a slide has no `id`. Add a concise explicit ID when its shared URL must remain stable as slides are reordered. Generated briefings keep the current slide in the URL hash and open directly to a valid slide hash.
 
-Use `src/style.css` only for topic-specific layout. Reuse the page types and component vocabulary in `theme-briefing.md`; do not copy theme CSS or runtime.
+Treat the page types and classes in `theme-briefing.md` as starter recipes, not a closed allowlist. Author custom layouts in `src/style.css` and inline `<svg>` diagrams bound to theme tokens whenever the topic benefits; do not copy theme chrome or runtime scripts.
 
 ## Content rules
 

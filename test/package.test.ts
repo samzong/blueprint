@@ -90,6 +90,16 @@ test("installs a runnable package with every preset and the bundled skill", { ti
     ["architecture", "archive", "briefing", "dossier", "html", "pitch", "progress", "prototype-full", "prototype-lite", "slides"],
   );
 
+  const paperMintProject = path.join(scratch, "slides-paper-mint");
+  await cp(path.join(repository, "test", "fixtures", "slides"), paperMintProject, { recursive: true });
+  const paperMintConfigPath = path.join(paperMintProject, "src", "slides.json");
+  const paperMintConfig = JSON.parse(await readFile(paperMintConfigPath, "utf8"));
+  paperMintConfig.theme = "paper-mint";
+  await writeFile(paperMintConfigPath, JSON.stringify(paperMintConfig));
+  await exec(executable, ["create", "slides", paperMintProject], { cwd: scratch });
+  await exec(executable, ["check", paperMintProject], { cwd: scratch });
+  assert.match(await readFile(path.join(paperMintProject, "index.html"), "utf8"), /data-blueprint-theme="paper-mint"/);
+
   const installHome = path.join(scratch, "home");
   const installEnv = { ...process.env, HOME: installHome };
   await exec(
@@ -99,6 +109,7 @@ test("installs a runnable package with every preset and the bundled skill", { ti
   );
   const installedSkill = path.join(installHome, ".agents", "skills", "blueprint");
   assert.match(await readFile(path.join(installedSkill, "SKILL.md"), "utf8"), /^# blueprint$/m);
+  assert.match(await readFile(path.join(installedSkill, "references", "theme-paper-mint.md"), "utf8"), /^# Theme: paper-mint$/m);
   assert.match(await readFile(path.join(installedSkill, ".kitup.json"), "utf8"), /"appId": "blueprint"/);
   await exec(
     executable,

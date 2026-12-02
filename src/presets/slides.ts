@@ -6,7 +6,6 @@ import { parse, parseFragment, serialize } from "parse5";
 
 import {
   assertPortableCss,
-  escapeHtml,
   hasClass,
   type HtmlElement as Element,
   type HtmlNode as Node,
@@ -22,6 +21,7 @@ import {
   validateFragment,
   validatePresentationCapacity,
 } from "./shared.ts";
+import { renderSlidesDocument, type SlidesBrand, type SlidesLocale } from "./slides-document.ts";
 
 const nodeRequire = createRequire(import.meta.url);
 const externalBase = "https://blueprint.invalid/";
@@ -29,6 +29,7 @@ const revealUrlAttributes = new Set(["data-background-image", "data-background-v
 const unsupportedRevealAttributes = new Set(["data-src", "data-preview-image", "data-preview-video", "data-preview-link", "data-notes"]);
 const themes = {
   "dify-x": new URL("./slides-dify-x.css", import.meta.url),
+  "paper-mint": new URL("./slides-paper-mint.css", import.meta.url),
 } as const;
 const slidesCapacityProfile = {
   budget: 240,
@@ -39,6 +40,7 @@ const slidesCapacityProfile = {
     "card",
     "evidence-verdict",
     "flow-step",
+    "ledger-row",
     "panel",
     "timeline-item",
   ]),
@@ -47,16 +49,6 @@ const slidesCapacityProfile = {
 } as const;
 
 type SlidesTheme = keyof typeof themes;
-type SlidesBrand = {
-  label?: string;
-  logos: Array<{ alt: string; src: string }>;
-};
-type SlidesLocale = {
-  label: string;
-  lang: string;
-  source: string;
-  title: string;
-};
 type SlidesConfig = {
   brand?: SlidesBrand;
   lang: string;
@@ -407,40 +399,6 @@ async function inlineBrand(
   };
 }
 
-function renderSlidesChrome(brand: SlidesBrand | undefined, locales: SlidesLocale[], defaultLang: string): string {
-  const brandMarkup = brand
-    ? `<div class="deck-brand" aria-label="${escapeHtml(
-        [...brand.logos.map((logo) => logo.alt), brand.label].filter(Boolean).join(", "),
-      )}">
-      ${
-        brand.logos.length > 0
-          ? `<div class="deck-brand-logos">${brand.logos
-              .map((logo) => `<img src="${escapeHtml(logo.src)}" alt="${escapeHtml(logo.alt)}">`)
-              .join("")}</div>`
-          : ""
-      }
-      ${brand.label ? `<span class="deck-brand-label">${escapeHtml(brand.label)}</span>` : ""}
-    </div>`
-    : "";
-  const localeMarkup =
-    locales.length > 1
-      ? `<nav class="slides-locales" aria-label="Presentation language">${locales
-          .map(
-            (locale) =>
-              `<button type="button" lang="${escapeHtml(locale.lang)}" data-slides-lang-link="${escapeHtml(locale.lang)}"${
-                locale.lang === defaultLang ? ' class="active" aria-pressed="true"' : ' aria-pressed="false"'
-              }>${escapeHtml(locale.label)}</button>`,
-          )
-          .join('<span aria-hidden="true">/</span>')}</nav>`
-      : "";
-  if (!brandMarkup && !localeMarkup) return "";
-  return `<header class="slides-chrome">${brandMarkup}${localeMarkup}</header>`;
-}
-
-function scriptJson(value: unknown): string {
-  return JSON.stringify(value).replaceAll("<", "\\u003c");
-}
-
 export async function createSlides(project: string, output?: string): Promise<string> {
   const projectDirectory = path.resolve(project);
   const sourceDirectory = path.join(projectDirectory, "src");
@@ -473,126 +431,19 @@ export async function createSlides(project: string, output?: string): Promise<st
   assertMatchingTopologies(locales, configFile);
   assertPortableCss(customCss, customCssFile);
 
-  const primary = locales.find((locale) => locale.lang === config.lang)!;
-  const localeTemplates = locales
-    .filter((locale) => locale.lang !== config.lang)
-    .map(
-      (locale) =>
-        `<template data-slides-lang="${escapeHtml(locale.lang)}">\n${locale.html.trim()}\n</template>`,
-    )
-    .join("\n");
-  const chrome = renderSlidesChrome(brand, config.locales, config.lang);
-  const localeMetadata = locales.map(({ lang, title }) => ({ lang, title }));
   const outputFile = path.resolve(output ?? path.join(projectDirectory, "index.html"));
-
-  const document = `<!DOCTYPE html>
-<html lang="${escapeHtml(config.lang)}" data-blueprint-preset="slides" data-blueprint-theme="${escapeHtml(config.theme)}">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>${escapeHtml(primary.title)}</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;family=Noto+Sans+SC:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
-<style>
-${resetCss.trim()}
-${revealCss.trim()}
-${themeCss.trim()}
-${customCss.trim()}
-</style>
-</head>
-<body>
-${chrome}
-<div class="reveal">
-  <div class="slides">
-${primary.html.trim()}
-  </div>
-  <div class="slides-shortcuts" aria-label="Keyboard shortcuts">
-    <span><kbd>F</kbd> Fullscreen</span>
-    <span><kbd>S</kbd> Notes</span>
-    <span><kbd>?</kbd> Help</span>
-  </div>
-</div>
-${localeTemplates}
-<script>
-${revealRuntime.trim()}
-${notesRuntime.trim()}
-const blueprintSlideLocales = ${scriptJson(localeMetadata)};
-const blueprintRequestedLanguage = new URL(window.location.href).searchParams.get("lang");
-const blueprintActiveLocale =
-  blueprintSlideLocales.find((locale) => locale.lang === blueprintRequestedLanguage) ||
-  blueprintSlideLocales.find((locale) => locale.lang === ${scriptJson(config.lang)});
-if (blueprintActiveLocale.lang !== ${scriptJson(config.lang)}) {
-  const template = [...document.querySelectorAll("template[data-slides-lang]")].find(
-    (candidate) => candidate.dataset.slidesLang === blueprintActiveLocale.lang,
-  );
-  if (template) document.querySelector(".reveal .slides").replaceChildren(template.content.cloneNode(true));
-}
-document.documentElement.lang = blueprintActiveLocale.lang;
-document.title = blueprintActiveLocale.title;
-document.body.dataset.slidesLang = blueprintActiveLocale.lang;
-for (const link of document.querySelectorAll("[data-slides-lang-link]")) {
-  const active = link.dataset.slidesLangLink === blueprintActiveLocale.lang;
-  link.classList.toggle("active", active);
-  link.setAttribute("aria-pressed", String(active));
-  link.addEventListener("click", (event) => {
-    event.preventDefault();
-    const url = new URL(window.location.href);
-    url.searchParams.set("lang", link.dataset.slidesLangLink);
-    window.location.assign(url);
+  const document = renderSlidesDocument({
+    brand,
+    customCss,
+    lang: config.lang,
+    locales,
+    notesRuntime,
+    resetCss,
+    revealCss,
+    revealRuntime,
+    theme: config.theme,
+    themeCss,
   });
-}
-function toggleFullscreen() {
-  const activeElement =
-    document.fullscreenElement ||
-    document.webkitFullscreenElement ||
-    document.webkitCurrentFullScreenElement ||
-    document.mozFullScreenElement ||
-    document.msFullscreenElement;
-  const owner = activeElement ? document : document.documentElement;
-  const method = activeElement
-    ? document.exitFullscreen ||
-      document.webkitExitFullscreen ||
-      document.webkitCancelFullScreen ||
-      document.mozCancelFullScreen ||
-      document.msExitFullscreen
-    : document.documentElement.requestFullscreen ||
-      document.documentElement.webkitRequestFullscreen ||
-      document.documentElement.webkitRequestFullScreen ||
-      document.documentElement.mozRequestFullScreen ||
-      document.documentElement.msRequestFullscreen;
-  if (method) Promise.resolve(method.call(owner)).catch(() => {});
-}
-
-Reveal.initialize({
-  width: 1920,
-  height: 1080,
-  margin: 0.015,
-  minScale: 0.2,
-  maxScale: 2,
-  controls: true,
-  controlsTutorial: false,
-  progress: true,
-  slideNumber: "c/t",
-  hash: true,
-  history: true,
-  keyboard: {
-    70: toggleFullscreen
-  },
-  overview: true,
-  center: false,
-  touch: true,
-  transition: "fade",
-  backgroundTransition: "fade",
-  navigationMode: "default",
-  plugins: [RevealNotes]
-}).then(() => {
-  Reveal.registerKeyboardShortcut("F", "Enter / exit fullscreen");
-});
-</script>
-</body>
-</html>
-`;
 
   checkSlidesOutput(document, outputFile);
   await mkdir(path.dirname(outputFile), { recursive: true });

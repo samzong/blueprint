@@ -58,7 +58,7 @@ Ask for the audience or delivery form only when multiple rows or none match.
 
 Use `architecture` for any diagram request; inspect the project, choose the layout, and draw the complete SVG without asking for visual parameters. When embedding a diagram in another Preset, build and review it in `architecture` first, then embed the exported SVG.
 
-Use `slides` for slides, PPT, Reveal.js, or stage delivery; use `dify-x` without asking while it is the sole `slides` Theme. Use `prototype-lite` for a single page and review flow (including failure and recovery), and `prototype-full` for multiple views or ongoing work; default to `prototype-lite`. `briefing` and `archive` use fixed Themes.
+Use `slides` for slides, PPT, Reveal.js, or stage delivery; choose `paper-mint` (warm-paper editorial, campus, workshop, or CJK sharing talks) or `dify-x` (cobalt technical grids and enterprise architecture) from the brief without asking unless comparing themes; honor explicit Theme IDs. Use `prototype-lite` for a single page and review flow (including failure and recovery), and `prototype-full` for multiple views or ongoing work; default to `prototype-lite`. `briefing` and `archive` use fixed Themes.
 
 For `slides`, verify organization, product, partner, event, and language requirements from sources. Add brand chrome only from verified local assets, add extra locales only when sourced (keeping slide topology aligned and phrasing natural per language), and never invent logos, partners, presenters, translations, citations, or credits.
 
@@ -84,7 +84,7 @@ When rebuilding a legacy page or time-sensitive product story:
 | `architecture` | [diagram direction](references/architecture-diagrams.md), [architecture contract](references/preset-architecture.md) |
 | `pitch` | [design system](references/design-system.md), [pitch contract](references/preset-pitch.md) |
 | `briefing` | [design system](references/design-system.md), [briefing theme](references/theme-briefing.md), [briefing contract](references/preset-briefing.md) |
-| `slides` | [design system](references/design-system.md), [Dify-X theme](references/theme-dify-x.md), [slides contract](references/preset-slides.md) |
+| `slides` | [design system](references/design-system.md), [paper-mint theme](references/theme-paper-mint.md) or [Dify-X theme](references/theme-dify-x.md), [slides contract](references/preset-slides.md) |
 | `archive` | [win98-web theme](references/theme-win98-web.md), [archive contract](references/preset-archive.md) |
 | `prototype-lite`, `prototype-full` | [design system](references/design-system.md), [prototype contract](references/preset-prototype.md), [rendered acceptance](references/rendered-acceptance.md) |
 | `dossier` | [design system](references/design-system.md), [dossier contract](references/preset-dossier.md) |
