@@ -36,5 +36,5 @@ const translations = {
 } as const;
 
 export function progressLabels(lang: string) {
-  return lang.toLowerCase() === "zh-cn" ? translations["zh-CN"] : translations.en;
+  return lang.toLowerCase().startsWith("zh") ? translations["zh-CN"] : translations.en;
 }

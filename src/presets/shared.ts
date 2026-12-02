@@ -66,18 +66,42 @@ function capacityElements(element: HtmlElement, ignoredClasses: ReadonlySet<stri
   for (const node of pending) {
     if (!isElement(node) || node.tagName === "svg" || hasAnyClass(node, ignoredClasses)) continue;
     elements.push(node);
+    if (node.tagName === "pre") continue;
     pending.push(...node.childNodes);
     if ("content" in node) pending.push(...node.content.childNodes);
   }
   return elements;
 }
 
-function capacityText(node: HtmlNode, ignoredClasses: ReadonlySet<string> | undefined): string {
+function capacityText(
+  node: HtmlNode,
+  ignoredClasses: ReadonlySet<string> | undefined,
+  skipPre = false,
+): string {
+  if ("value" in node) return node.value;
+  if (
+    !("childNodes" in node) ||
+    (isElement(node) && (node.tagName === "svg" || (skipPre && node.tagName === "pre") || hasAnyClass(node, ignoredClasses)))
+  ) {
+    return "";
+  }
+  return node.childNodes.map((child) => capacityText(child, ignoredClasses, skipPre)).join(" ");
+}
+
+function preCapacityText(node: HtmlNode, ignoredClasses: ReadonlySet<string> | undefined): string {
   if ("value" in node) return node.value;
   if (!("childNodes" in node) || (isElement(node) && (node.tagName === "svg" || hasAnyClass(node, ignoredClasses)))) {
     return "";
   }
-  return node.childNodes.map((child) => capacityText(child, ignoredClasses)).join(" ");
+  if (isElement(node) && node.tagName === "br") return "\n";
+  return node.childNodes.map((child) => preCapacityText(child, ignoredClasses)).join("");
+}
+
+function preCapacityCost(pre: HtmlElement, ignoredClasses: ReadonlySet<string> | undefined): number {
+  const text = preCapacityText(pre, ignoredClasses);
+  const trimmed = text.replace(/^(?:[ \t]*\r?\n)+|(?:\r?\n[ \t]*)+$/g, "");
+  const lines = trimmed === "" ? 0 : trimmed.split(/\r?\n/).length;
+  return Math.ceil(Math.max(contentTokens(text) * 0.35, lines * 5.5));
 }
 
 function contentTokens(value: string): number {
@@ -115,9 +139,13 @@ function presentationCapacityCost(section: HtmlElement, profile: PresentationCap
     return total + (repeated ? 4 : 0);
   }, 0);
   const forcedBreaks = elements.filter((element) => element.tagName === "br").length;
+  const codeCost = elements
+    .filter((element) => element.tagName === "pre")
+    .reduce((total, element) => total + preCapacityCost(element, profile.ignoredClasses), 0);
 
   return (
-    contentTokens(capacityText(section, profile.ignoredClasses)) +
+    contentTokens(capacityText(section, profile.ignoredClasses, true)) +
+    codeCost +
     headingLength +
     directBlocks * 10 +
     repeatedItemCost +

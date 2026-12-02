@@ -10,6 +10,7 @@ Open the live Artifact links below to explore selected Preset outputs.
 
 | Pitch | Briefing | Archive (Win 98) |
 | --- | --- | --- |
+| [![Lathe pitch](docs/showcase/pitch.png)](https://lathe-ai-native-pitch.samzong.workers.dev/) | [![Blueprint briefing](docs/showcase/briefing.png)](https://blueprint-session-briefing.samzong.workers.dev/) | [![Mosoo archive](docs/showcase/archive.png)](https://mosoo-product-inquiry.samzong.workers.dev/) |
 | [Lathe pitch](https://lathe-ai-native-pitch.samzong.workers.dev/) | [Blueprint briefing](https://blueprint-session-briefing.samzong.workers.dev/) | [Mosoo archive](https://mosoo-product-inquiry.samzong.workers.dev/) |
 | [Lathe](https://github.com/lathe-cli/lathe) · `pitch` | [Blueprint](https://github.com/samzong/blueprint) · `briefing` | [Mosoo](https://github.com/langgenius/mosoo) · `archive` |
 
@@ -42,6 +43,7 @@ blueprint --help
 
 The installer detects supported agents and protects unmanaged files from overwrite.
 If it cannot select an agent, pass `--agent <id>`. Run `blueprint skill install --help` for scope, dry-run, and force options.
+If your host loads skills at startup, start a new agent session after installation.
 You can also paste this installation prompt into your coding agent:
 
 ```text
@@ -86,7 +88,7 @@ Source-compiled Presets need agent-authored files before `create` can compile an
 | `architecture` | `src/diagram.svg` |
 | `pitch` | `src/pitch.json`, `src/sections.html` |
 | `briefing` | `src/briefing.json`, `src/slides.html` |
-| `slides` | `src/slides.json` |
+| `slides` | `src/slides.json`, `src/slides.html` (or configured locale HTML) |
 | `archive` | `src/archive.json`, `src/docs/` |
 
 In an empty directory, these commands explain which sources to write and point to the Skill.

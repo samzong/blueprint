@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { rmSync } from "node:fs";
-import { copyFile, mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { copyFile, mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
 import { connect, createServer } from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -101,7 +101,7 @@ export async function preview(target: string, rootOption: string | undefined, po
   const targetStat = await stat(resolvedTarget);
   const targetProject = await findProjectOrNull(resolvedTarget);
   const entry = await resolveEntry(resolvedTarget);
-  const entryProject = targetProject ?? (await findProjectOrNull(entry));
+  const entryProject = targetStat.isDirectory() ? targetProject : (targetProject ?? (await findProjectOrNull(entry)));
   const isManagedEntry = Boolean(
     entryProject && path.resolve(entryProject.root, entryProject.manifest.entry) === entry,
   );
@@ -112,8 +112,34 @@ export async function preview(target: string, rootOption: string | undefined, po
       ? entryProject
       : null;
   if (viteProject && rootOption) throw new Error(`${viteProject.manifest.preset}: --root is not supported`);
+  if (!viteProject && !rootOption && targetStat.isDirectory() && !isManagedEntry) {
+    await assertSafeSiteDirectory(resolvedTarget);
+  }
 
-  const html = await readFile(entry, "utf8");
+  let html: string;
+  try {
+    html = await readFile(entry, "utf8");
+  } catch (error) {
+    if (
+      (error as NodeJS.ErrnoException).code === "ENOENT" &&
+      targetStat.isDirectory() &&
+      !isManagedEntry
+    ) {
+      const entries = await readdir(resolvedTarget, { withFileTypes: true });
+      const htmlFiles = entries
+        .filter((item) => item.isFile() && /\.html?$/i.test(item.name))
+        .map((item) => item.name)
+        .sort();
+      if (htmlFiles.length > 0) {
+        const exampleFile = path.join(resolvedTarget, htmlFiles[0]);
+        throw new Error(
+          `${resolvedTarget}: directory preview requires index.html. Found HTML files: ${htmlFiles.join(", ")}. Run blueprint preview <file> --root ${JSON.stringify(resolvedTarget)} (for example, blueprint preview ${JSON.stringify(exampleFile)} --root ${JSON.stringify(resolvedTarget)}).`,
+        );
+      }
+      throw new Error(`${resolvedTarget}: directory preview requires index.html.`);
+    }
+    throw error;
+  }
   let localAssets: string[] = [];
   if (isManagedEntry && entryProject && entryProject.manifest.preset !== "html") {
     checkDocumentBasics(entry, html);
@@ -133,14 +159,21 @@ export async function preview(target: string, rootOption: string | undefined, po
   } else if (targetStat.isFile() && !isManagedEntry) {
     if (localAssets.length > 0) {
       let guidance: string;
+      const entryName = path.basename(entry);
       try {
         await assertSafeSiteDirectory(path.dirname(entry));
-        guidance = `Preview the containing directory or pass --root ${JSON.stringify(path.dirname(entry))} to load local assets.`;
+        guidance =
+          entryName === "index.html"
+            ? `Preview the containing directory or pass --root ${JSON.stringify(path.dirname(entry))} to load local assets.`
+            : `Pass --root ${JSON.stringify(path.dirname(entry))} to load local assets, or move the files into a dedicated folder and rename ${entryName} to index.html.`;
       } catch {
-        guidance = "Move the HTML file and its local assets into a dedicated folder, then preview that folder.";
+        guidance =
+          entryName === "index.html"
+            ? "Move index.html and its local assets into a dedicated folder, then preview that folder."
+            : `Move ${entryName} and its local assets into a dedicated folder, rename it to index.html, and preview that folder.`;
       }
       process.stderr.write(
-        `Single-file preview isolates ${path.basename(entry)} in a temporary directory. Sibling local assets (${localAssets.join(", ")}) will not load. ${guidance}\n`,
+        `Single-file preview isolates ${entryName} in a temporary directory. Sibling local assets (${localAssets.join(", ")}) will not load. ${guidance}\n`,
       );
     }
     isolatedRoot = await mkdtemp(path.join(os.tmpdir(), "blueprint-preview-"));
@@ -154,6 +187,7 @@ export async function preview(target: string, rootOption: string | undefined, po
     root = insideProject ? entryProject.root : path.dirname(entry);
   } else {
     root = path.dirname(entry);
+    await assertSafeSiteDirectory(root);
   }
 
   const removeIsolatedSync = () => {
@@ -252,7 +286,7 @@ async function targetForProject(root: string, preset: ProjectPreset, command: Ma
   try {
     if (!(await stat(path.join(target, "index.html"))).isFile()) throw new Error("not a file");
   } catch {
-    throw new Error(`${preset}: run pnpm build and deploy ${target}`);
+    throw new Error(`${preset}: build the Artifact first. Run pnpm --dir ${root} install && pnpm --dir ${root} build`);
   }
   return target;
 }
@@ -261,8 +295,9 @@ export async function resolveArtifactTarget(
   command: ManagedCommand,
   target: string | undefined,
   preferredName: string | undefined,
+  prompt: typeof chooseOne<string> = chooseOne,
 ): Promise<string> {
-  if (!target || preferredName) return await selectManagedTarget(command, preferredName);
+  if (!target || preferredName) return await selectManagedTarget(command, preferredName, prompt);
 
   try {
     await stat(target);
@@ -270,10 +305,14 @@ export async function resolveArtifactTarget(
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT" || path.basename(target) !== target) throw error;
   }
-  return await selectManagedTarget(command, target);
+  return await selectManagedTarget(command, target, prompt);
 }
 
-async function selectManagedTarget(command: ManagedCommand, preferredName?: string): Promise<string> {
+async function selectManagedTarget(
+  command: ManagedCommand,
+  preferredName?: string,
+  prompt: typeof chooseOne<string> = chooseOne,
+): Promise<string> {
   if (!preferredName) {
     const current = await findProjectOrNull(".");
     if (current) return await targetForProject(current.root, current.manifest.preset, command);
@@ -316,7 +355,6 @@ async function selectManagedTarget(command: ManagedCommand, preferredName?: stri
   }
   const available = candidates.filter((row) => !row.choice.disabled);
   const unavailable = candidates.filter((row) => row.choice.disabled);
-  if (available.length === 1) return available[0].target;
   if (available.length === 0) {
     throw new Error(
       `no usable Artifacts found under ${path.resolve(".")}: ${candidates
@@ -324,12 +362,20 @@ async function selectManagedTarget(command: ManagedCommand, preferredName?: stri
         .join("; ")}`,
     );
   }
+  if (available.length === 1 && (preferredName || command !== "deploy")) {
+    return available[0].target;
+  }
 
-  return await chooseOne(
+  const nonInteractiveMessage =
+    command === "deploy" && available.length === 1
+      ? "outside a project directory, pass a target path or --project <name>"
+      : `multiple Artifacts available; pass an Artifact name, target path, or --project <name>: ${available
+          .map((row) => `${row.choice.name} (${row.project.path})`)
+          .join(", ")}`;
+
+  return await prompt(
     `Select an Artifact to ${command}`,
     [...available, ...unavailable].map((row) => row.choice),
-    `multiple Artifacts available; pass an Artifact name, target path, or --project <name>: ${available
-      .map((row) => `${row.choice.name} (${row.project.path})`)
-      .join(", ")}`,
+    nonInteractiveMessage,
   );
 }

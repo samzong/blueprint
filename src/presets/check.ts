@@ -206,7 +206,7 @@ export function checkExternalHtml(
   if (hasFileUrl) throw new Error(`${entry}: contains file:// URLs`);
   if (!options.allowLocalAssets && localAssets.length > 0) {
     throw new Error(
-      `${entry}: local relative assets cannot upload with a single file (${localAssets.join(", ")}). Deploy the containing directory instead.`,
+      `${entry}: local relative assets (${localAssets.join(", ")}) cannot upload with a single HTML file. Move the HTML file (renamed to index.html) and its relative assets into a dedicated folder, then run blueprint deploy <folder>.`,
     );
   }
   return localAssets;

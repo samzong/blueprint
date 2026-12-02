@@ -1,19 +1,23 @@
 import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-import { parse } from "parse5";
+import { parse, parseFragment, serialize } from "parse5";
 
 import { deckLabels } from "../shared/i18n/deck.ts";
 import { checkDocumentBasics } from "./check.ts";
 import {
+  assertPortableCss,
+  assertSafeUrl,
   escapeHtml as html,
   type HtmlElement,
   type HtmlNode,
   isElement,
   language,
+  localReference,
   optionalFile,
   parseObject,
   requiredString,
+  urlAttributes,
   validateFragment,
   validatePresentationCapacity,
 } from "./shared.ts";
@@ -73,26 +77,79 @@ function optionalHttpUrl(config: Record<string, unknown>, field: string, filenam
   return value;
 }
 
+const pitchImageMimeTypes = new Map([
+  [".jpeg", "image/jpeg"],
+  [".jpg", "image/jpeg"],
+  [".png", "image/png"],
+  [".svg", "image/svg+xml"],
+  [".webp", "image/webp"],
+]);
+
+function insideDirectory(root: string, target: string): boolean {
+  const relative = path.relative(root, target);
+  return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+}
+
 async function inlineBrandLogo(sourceDirectory: string, filename: string): Promise<string> {
-  const mime = new Map([
-    [".jpeg", "image/jpeg"],
-    [".jpg", "image/jpeg"],
-    [".png", "image/png"],
-    [".svg", "image/svg+xml"],
-    [".webp", "image/webp"],
-  ]).get(path.extname(filename).toLowerCase());
+  const mime = pitchImageMimeTypes.get(path.extname(filename).toLowerCase());
   if (!mime) throw new Error(`${filename}: brandLogo must be a JPEG, PNG, SVG, or WebP image`);
 
   const [sourceRoot, logoFile] = await Promise.all([
     realpath(sourceDirectory),
     realpath(path.resolve(sourceDirectory, filename)),
   ]);
-  const relative = path.relative(sourceRoot, logoFile);
-  if (relative.startsWith("..") || path.isAbsolute(relative)) {
+  if (!insideDirectory(sourceRoot, logoFile)) {
     throw new Error(`${filename}: brandLogo must stay inside the project src directory`);
   }
   const data = await readFile(logoFile);
   return `<img class="brand-logo" src="data:${mime};base64,${data.toString("base64")}" alt="">`;
+}
+
+async function inlineSectionImage(
+  projectRoot: string,
+  sourceRoot: string,
+  value: string,
+  filename: string,
+): Promise<string> {
+  const rawPath = value.trim().split(/[?#]/, 1)[0] ?? "";
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(rawPath);
+  } catch {
+    throw new Error(`${filename}: unsafe URL in src`);
+  }
+  if (!decoded || decoded.startsWith("/") || path.isAbsolute(decoded)) {
+    throw new Error(`${filename}: local image ${JSON.stringify(value)} must stay inside the project directory`);
+  }
+
+  const candidates: Array<[string, string]> = [
+    [sourceRoot, "the project src directory"],
+    [projectRoot, "the project directory"],
+  ];
+  for (const [root, label] of candidates) {
+    const candidate = path.resolve(root, decoded);
+    if (!insideDirectory(root, candidate)) {
+      throw new Error(`${filename}: local image ${JSON.stringify(value)} must stay inside the project directory`);
+    }
+    let assetFile: string;
+    try {
+      assetFile = await realpath(candidate);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+      throw error;
+    }
+    if (!insideDirectory(root, assetFile)) {
+      throw new Error(`${filename}: local image ${JSON.stringify(value)} must stay inside ${label}`);
+    }
+    const mime = pitchImageMimeTypes.get(path.extname(assetFile).toLowerCase());
+    if (!mime) {
+      throw new Error(`${filename}: local image ${JSON.stringify(value)} must be a PNG, JPEG, SVG, or WebP file`);
+    }
+    const data = await readFile(assetFile);
+    return `data:${mime};base64,${data.toString("base64")}`;
+  }
+
+  throw new Error(`${filename}: missing local image ${JSON.stringify(value)} in ${projectRoot}`);
 }
 
 function parseConfig(raw: string, filename: string): PitchConfig {
@@ -116,17 +173,16 @@ export function validatePitchSections(content: string, filename: string): void {
   }
 }
 
-function validatePitchSectionCapacity(html: string, filename: string): void {
-  const document = parse(html);
-  const pending: HtmlNode[] = [...document.childNodes];
-  const sections: HtmlElement[] = [];
+function collectElements(rootNodes: HtmlNode[]): HtmlElement[] {
+  const elements: HtmlElement[] = [];
+  const pending: HtmlNode[] = [...rootNodes];
   for (const node of pending) {
     if (!isElement(node)) continue;
+    elements.push(node);
     pending.push(...node.childNodes);
     if ("content" in node) pending.push(...node.content.childNodes);
-    if (node.tagName === "section") sections.push(node);
   }
-  validatePresentationCapacity(sections, filename, pitchCapacityProfile);
+  return elements;
 }
 
 export function checkPitchOutput(html: string, filename: string): void {
@@ -134,12 +190,71 @@ export function checkPitchOutput(html: string, filename: string): void {
   if (!/\bdata-deck-selector=(["'])section\1/i.test(html)) {
     throw new Error(`${filename}: missing data-deck-selector="section"`);
   }
-  validatePitchSectionCapacity(html, filename);
+  const elements = collectElements(parse(html).childNodes);
+  validatePresentationCapacity(
+    elements.filter((element) => element.tagName === "section"),
+    filename,
+    pitchCapacityProfile,
+  );
+  for (const element of elements) {
+    if (element.tagName === "style") {
+      assertPortableCss(
+        element.childNodes.map((child) => ("value" in child ? child.value : "")).join(""),
+        filename,
+      );
+    }
+    for (const attribute of element.attrs) {
+      if (attribute.name === "srcset" || attribute.name === "imagesrcset") {
+        throw new Error(`${filename}: ${attribute.name} is not supported in portable pitches`);
+      }
+      if (attribute.name === "style") assertPortableCss(attribute.value, filename);
+      if (urlAttributes.includes(attribute.name)) {
+        assertSafeUrl(element, attribute, filename);
+        if (localReference(attribute.value)) {
+          throw new Error(`${filename}: local URL in ${attribute.name} is not portable`);
+        }
+      }
+    }
+  }
 }
 
-function validateContent(content: string, filename: string): void {
+async function compileSections(
+  content: string,
+  projectDirectory: string,
+  sourceDirectory: string,
+  filename: string,
+): Promise<string> {
   validateFragment(content, filename);
   validatePitchSections(content, filename);
+  const fragment = parseFragment(content);
+  const [projectRoot, sourceRoot] = await Promise.all([
+    realpath(projectDirectory),
+    realpath(sourceDirectory),
+  ]);
+  const replacements: Promise<void>[] = [];
+  for (const element of collectElements(fragment.childNodes)) {
+    for (const attribute of element.attrs) {
+      if (attribute.name === "srcset" || attribute.name === "imagesrcset") {
+        throw new Error(`${filename}: ${attribute.name} is not supported in portable pitches`);
+      }
+      if (attribute.name === "style") assertPortableCss(attribute.value, filename);
+      if (!urlAttributes.includes(attribute.name) || !localReference(attribute.value)) continue;
+      const inlineable =
+        (attribute.name === "src" && element.tagName === "img") ||
+        (attribute.name === "poster" && element.tagName === "video") ||
+        ((attribute.name === "href" || attribute.name === "xlink:href") && element.tagName === "image");
+      if (!inlineable) {
+        throw new Error(`${filename}: local URL in ${attribute.name} is not portable`);
+      }
+      replacements.push(
+        inlineSectionImage(projectRoot, sourceRoot, attribute.value, filename).then((value) => {
+          attribute.value = value;
+        }),
+      );
+    }
+  }
+  await Promise.all(replacements);
+  return serialize(fragment);
 }
 
 export async function createPitch(project: string, output?: string): Promise<string> {
@@ -159,7 +274,7 @@ export async function createPitch(project: string, output?: string): Promise<str
   ]);
 
   const config = parseConfig(configRaw, configFile);
-  validateContent(sections, sectionsFile);
+  const compiledSections = await compileSections(sections, projectDirectory, sourceDirectory, sectionsFile);
   if (/<\/style/i.test(customCss)) throw new Error(`${customCssFile}: contains </style`);
   const logo = config.brandLogo ? await inlineBrandLogo(sourceDirectory, config.brandLogo) : "";
   const brandContent =
@@ -196,7 +311,7 @@ ${customCss.trim()}
     <div class="meta-tag">${html(config.date)}</div>
   </div>
 </nav>
-${sections.trim()}
+${compiledSections.trim()}
 <footer>
   <span class="mono">${html(config.footer)}</span>
 </footer>

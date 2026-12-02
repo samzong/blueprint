@@ -4,8 +4,7 @@ import path from "node:path";
 import { credentialsPath, deleteDeploymentCredentials, readDeploymentCredentials, saveDeploymentCredentials } from "./credentials.ts";
 import { assertSafeSiteDirectory, deployWorker, maxWorkerNameLength, type DeployAccount, type DeployPackageMode } from "./deploy.ts";
 import { checkDocumentBasics, checkExternalHtml } from "./presets/check.ts";
-import { findProjectOrNull, listProjects, projectFilename, readProject, recordDeployment, recordProject, type ProjectManifest } from "./project.ts";
-import { chooseOne } from "./interactive.ts";
+import { findProjectOrNull, projectFilename, readProject, recordDeployment, recordProject, type ProjectManifest } from "./project.ts";
 import { checkEntry } from "./preview.ts";
 import { packageVersion } from "./create-project.ts";
 
@@ -241,15 +240,15 @@ export async function resolveDeployPlan(
     (project.manifest.preset === "prototype-full" || project.manifest.preset === "dossier") &&
     path.dirname(resolvedTarget) === path.join(project.root, "dist")
   ) {
-    throw new Error(`${project.manifest.preset}: run pnpm build and deploy ${path.join(project.root, "dist")}`);
+    if (path.basename(resolvedTarget) === "index.html") {
+      return await builtProjectPlan(project, options);
+    }
+    throw new Error(
+      `${resolvedTarget}: not the built entry of the project at ${project.root}. Deploy ${path.join(project.root, "dist")} or the project directory.`,
+    );
   }
 
-  try {
-    checkExternalHtml(resolvedTarget, await readFile(resolvedTarget, "utf8"), { allowLocalAssets: false });
-  } catch (error) {
-    if (!(error instanceof Error) || !error.message.includes("local relative assets cannot upload")) throw error;
-    throw new Error(`${error.message}. Move the HTML file and its relative assets into a dedicated folder. Rename the HTML file to index.html if needed, then run blueprint deploy <folder>.`);
-  }
+  checkExternalHtml(resolvedTarget, await readFile(resolvedTarget, "utf8"), { allowLocalAssets: false });
   const fileStem = path.basename(resolvedTarget, path.extname(resolvedTarget)) || path.basename(resolvedTarget);
   const name = options.name ?? (await deriveWorkerName(path.dirname(resolvedTarget), fileStem, false));
   return {
@@ -262,27 +261,6 @@ export async function resolveDeployPlan(
 }
 
 export async function runDeployCommand(target: string, args: DeployCommandOptions): Promise<number> {
-  if (args.command === "deploy" && !args.target && !args.project && !(await findProjectOrNull("."))) {
-    const projects = await listProjects(".");
-    const available: Array<{ name: string; description: string; value: string }> = [];
-    for (const project of projects) {
-      if (project.error || !project.name || !project.preset) continue;
-      let resolved = project.path;
-      if (project.preset === "dossier" || project.preset === "prototype-full") {
-        resolved = path.join(project.path, "dist");
-        try {
-          if (!(await stat(path.join(resolved, "index.html"))).isFile()) continue;
-        } catch {
-          continue;
-        }
-      }
-      available.push({ name: project.name, description: path.relative(process.cwd(), project.path), value: resolved });
-    }
-    if (available.length === 1) {
-      await chooseOne("Select an Artifact to deploy", available,
-        "outside a project directory, pass a target path or --project <name>");
-    }
-  }
   const plan = await resolveDeployPlan(target, {
     allowRepo: args.allowRepo,
     name: args.name,

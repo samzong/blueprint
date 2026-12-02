@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
-import { chmod, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { main } from "../src/cli.ts";
 import { credentialsPath, readDeploymentCredentials } from "../src/credentials.ts";
 import { resolveDeployPlan, runDeployCommand } from "../src/deploy-plan.ts";
+import { type Choice } from "../src/interactive.ts";
+import { resolveArtifactTarget } from "../src/preview.ts";
 import { recordProject } from "../src/project.ts";
 
 const html = "<!doctype html><html><head><title>Site</title></head><body>Ready</body></html>";
@@ -147,11 +149,27 @@ test("deployment UX at the CLI and Wrangler boundaries", async (t) => {
     await mkdir(artifact, { recursive: true });
     await writeFile(path.join(artifact, "index.html"), html);
     await recordProject(artifact, "html", path.join(artifact, "index.html"), "0.2.0");
+    const unbuiltDossier = path.join(workspace, ".local", "research");
+    await mkdir(unbuiltDossier, { recursive: true });
+    await writeFile(path.join(unbuiltDossier, "index.html"), html);
+    await recordProject(unbuiltDossier, "dossier", path.join(unbuiltDossier, "index.html"), "0.2.0");
     process.chdir(workspace);
     try {
       const before = await readFile(process.env.BLUEPRINT_TEST_CALLS!, "utf8");
       await assert.rejects(main(["deploy"]), /outside a project directory, pass a target path or --project <name>/);
       assert.equal(await readFile(process.env.BLUEPRINT_TEST_CALLS!, "utf8"), before);
+      let prompted: Choice<string>[] | undefined;
+      const selected = await resolveArtifactTarget("deploy", undefined, undefined, async (_message, choices) => {
+        prompted = choices;
+        return choices[0].value;
+      });
+      assert.equal(selected, await realpath(artifact));
+      assert.equal(prompted?.length, 2);
+      assert.equal(prompted?.find((choice) => choice.name === "demo")?.disabled, undefined);
+      assert.match(
+        String(prompted?.find((choice) => choice.name === "research")?.disabled),
+        /dossier: build the Artifact first\. Run pnpm --dir .* install && pnpm --dir .* build/,
+      );
       await capture(() => main(["deploy", "--project", "demo"]));
       await capture(() => main(["deploy", artifact]));
       await capture(() => runDeployCommand(artifact, {}));
@@ -183,7 +201,7 @@ test("deployment UX at the CLI and Wrangler boundaries", async (t) => {
       await mkdir(dist);
       const distEntry = path.join(dist, "index.html");
       await writeFile(distEntry, html);
-      for (const target of [project, entry, dist]) {
+      for (const target of [project, entry, dist, distEntry]) {
         const plan = await resolveDeployPlan(target, {});
         assert.equal(plan.kind, "managed");
         assert.equal(plan.mode, "static-directory");
@@ -192,6 +210,20 @@ test("deployment UX at the CLI and Wrangler boundaries", async (t) => {
         assert.equal(plan.kind === "managed" && plan.project.root, project);
         await capture(() => main(["deploy", target]));
         assert.equal(JSON.parse(await readFile(path.join(project, ".blueprint.json"), "utf8")).deployment.workerName, preset);
+      }
+      await writeFile(path.join(dist, "other.html"), html);
+      await assert.rejects(resolveDeployPlan(path.join(dist, "other.html"), {}), /not the built entry of the project/);
+      const isolatedDossier = path.join(directory, `${preset}-only`);
+      await mkdir(isolatedDossier);
+      await writeFile(path.join(isolatedDossier, "index.html"), html);
+      await recordProject(isolatedDossier, preset, path.join(isolatedDossier, "index.html"), "0.2.0");
+      const isolatedRoot = await realpath(isolatedDossier);
+      process.chdir(isolatedDossier);
+      try {
+        await assert.rejects(resolveArtifactTarget("deploy", undefined, undefined), (error: Error) =>
+          error.message.includes(`pnpm --dir ${isolatedRoot} install && pnpm --dir ${isolatedRoot} build`));
+      } finally {
+        process.chdir(originalCwd);
       }
       await writeFile(distEntry, html.replace("Ready", '<img src="file:///private/photo.png">'));
       await assert.rejects(resolveDeployPlan(project, {}), /file:\/\//);
