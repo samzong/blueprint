@@ -18,9 +18,9 @@ flowchart TB
 
     subgraph CLI["blueprint / bp CLI"]
         direction TB
-        Commands["Commands<br/>create · check · preview (isolated single-file)<br/>export · deploy (unmanaged + --protect/--rotate/--no-track)<br/>list · theme · palette check · skill install"]:::cli
+        Commands["Commands<br/>create · check · preview (--open · isolated single-file)<br/>export · deploy (--protect inherited · --public · built root dist)<br/>list · theme · palette check · skill install"]:::cli
         Compiler["Presets + compiler / scaffold<br/>src/presets · shared chrome · SVG wrapper"]:::cli
-        Validator["Validator<br/>check + preset contracts<br/>external HTML check"]:::cli
+        Validator["Validator<br/>check + preset contracts<br/>progress marker + JSON schema · no compilation<br/>external HTML check"]:::cli
         Palette["Palette screening<br/>OKLCH · Machado CVD · WCAG contrast<br/>numeric policy · no Artifact inspection"]:::cli
         Themes["User theme manager<br/>src/themes.ts · STYLE.md + optional theme.json<br/>contrast + CSS drift check · snapshot copy"]:::cli
         Commands --> Palette
@@ -41,9 +41,10 @@ flowchart TB
     Creds["Local credential store<br/>credentials.json (0600)<br/>accountId:workerName"]:::artifact
     Html["Standalone or external HTML<br/>agent-owned or user-provided HTML · assets<br/>.blueprint/theme snapshot · optional create adoption · no CLI-injected chrome"]:::artifact
     Progress["Progress Preset<br/>agent-owned progress.json · derived owner views<br/>shared tokens · fixed layout · native disclosures"]:::artifact
+    Archive["Archive runtime<br/>full-text search · relative Markdown navigation"]:::artifact
     Portable["Portable architecture exports<br/>SVG · PNG"]:::artifact
 
-    Preview["Local preview<br/>gofs (isolated single-file or dir) or Vite"]:::external
+    Preview["Local preview<br/>gofs or built-in 127.0.0.1 HTTP server · Vite"]:::external
     Browser["Host browser automation<br/>html + prototypes · wide / narrow screenshots<br/>controls · keyboard · console · recovery"]:::external
     Wrangler["Cloudflare Workers<br/>staged site/ assets (<=25 MiB) · optional basic-auth gate"]:::external
 
@@ -68,7 +69,10 @@ flowchart TB
     Compiler -->|"wraps / compiles"| Artifact
     Skill -->|"writes JSON only"| Progress
     Commands -->|"create reads JSON · check validates without compiling"| Progress
+    Validator -->|"data-blueprint-preset + src/progress.json"| Progress
     Progress -->|"portable HTML"| Artifact
+    Compiler -->|"archive"| Archive
+    Archive -->|"compiled reader"| Artifact
     Artifact -->|"export"| Portable
     Validator --> Artifact
     Manifest --> ProjectMeta

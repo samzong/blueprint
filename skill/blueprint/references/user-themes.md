@@ -12,6 +12,49 @@ Store user themes only under `$BLUEPRINT_CONFIG_DIR/themes/<id>/`, or `~/.config
 
 A directory containing only `STYLE.md` is a complete valid `html` theme.
 
+## theme.json schema
+
+Write `"preset": "html"` explicitly in new files. The parser also accepts an omitted `preset` and defaults it to `html`.
+Other Preset values and unknown fields are rejected. `theme.json` is optional, but when present it must be a UTF-8 JSON object, at most 256 KiB.
+
+| Field | Value |
+| --- | --- |
+| `preset` | `"html"` (explicit in authored files, defaulted when omitted) |
+| `mode` | Optional `"light"`, `"dark"`, or `"both"` |
+| `description` | Optional non-empty string |
+| `brand` | Optional object with `name`, `tagline`, and `logo`, each an optional non-empty string |
+| `palettes` | Optional object with `light`, `dark`, or both. At least one mode is required when present. |
+
+`brand.logo` must name a non-empty local image inside the theme directory. Use a visible relative path without hidden segments or symbolic links.
+Each mode palette requires non-empty `surfaces` and `text` objects. The `marks` object is optional and can be empty.
+Each group maps token names to 3- or 6-digit `#hex` strings. Token names start with an alphanumeric character and contain only alphanumerics, hyphens, or underscores.
+`mode` does not require or filter palette entries. Each declared palette is screened independently.
+
+```json
+{
+  "preset": "html",
+  "mode": "light",
+  "description": "Paper surfaces with dark text and blue marks",
+  "brand": { "name": "Example", "tagline": "Readable reports" },
+  "palettes": {
+    "light": {
+      "surfaces": { "canvas": "#fff", "panel": "#f4f4f4" },
+      "text": { "ink": "#222" },
+      "marks": { "accent": "#0055aa" }
+    }
+  }
+}
+```
+
+`blueprint theme check <id>` compares every `text` color with every `surfaces` color in the same mode. Each pair requires contrast >= 4.5:1.
+Every `marks` color requires contrast >= 3.0:1 against every surface in that mode.
+Palette screening does not prove rendered accessibility.
+
+The checker reads hex CSS custom properties from fenced `css` blocks in `STYLE.md`.
+Matching `--<token>` declarations for that mode, or default declarations such as `:root`, must match the normalized value in `theme.json`.
+A mode-specific declaration takes precedence over a default declaration. Short hex expands to six digits, and comparisons ignore hex letter case.
+Conflicting declarations within a CSS mode fail. Missing CSS declarations do not fail this parity check.
+
 ## Create or extract a user theme
 
 1. Inspect existing themes with `blueprint theme list --json`.

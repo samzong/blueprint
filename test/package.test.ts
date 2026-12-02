@@ -111,7 +111,25 @@ test("installs a runnable package with every preset and the bundled skill", { ti
     { cwd: scratch, env: installEnv },
   );
   const installedSkill = path.join(installHome, ".agents", "skills", "blueprint");
-  assert.match(await readFile(path.join(installedSkill, "SKILL.md"), "utf8"), /^# blueprint$/m);
+  const installedSkillText = await readFile(path.join(installedSkill, "SKILL.md"), "utf8");
+  assert.match(installedSkillText, /^# blueprint$/m);
+  assert.doesNotMatch(installedSkillText, /use Chinese with the user/i);
+  assert.doesNotMatch(installedSkillText, /\/Volumes\/git\/scratch/);
+  assert.match(installedSkillText, /\bbp\b/);
+  assert.match(installedSkillText, /--public\b/);
+  assert.match(installedSkillText, /--open\b/);
+  const installedDifyTheme = await readFile(path.join(installedSkill, "references", "theme-dify-x.md"), "utf8");
+  assert.doesNotMatch(installedDifyTheme, /Trust Center/);
+  const installedUserThemes = await readFile(path.join(installedSkill, "references", "user-themes.md"), "utf8");
+  for (const token of ["palettes", "surfaces", "text", "marks"]) {
+    assert.match(installedUserThemes, new RegExp(`\\b${token}\\b`));
+  }
+  for (const filename of ["README.md", "README.zh-CN.md"]) {
+    const readme = await readFile(path.join(repository, filename), "utf8");
+    assert.match(readme, /@samzong\/blueprint/);
+    assert.match(readme, /blueprint skill install --yes/);
+    if (filename === "README.md") assert.doesNotMatch(readme, /\p{Script=Han}/u);
+  }
   assert.match(await readFile(path.join(installedSkill, "references", "theme-paper-mint.md"), "utf8"), /^# Theme: paper-mint$/m);
   assert.match(await readFile(path.join(installedSkill, ".kitup.json"), "utf8"), /"appId": "blueprint"/);
   await exec(

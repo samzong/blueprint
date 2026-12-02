@@ -10,11 +10,11 @@ description: >
   non-architecture image outputs.
 ---
 
-**Reply language**: use Chinese with the user. Use English for code, comments, filenames, and Git text.
+**Reply language**: Match the user's language in conversation replies. Use English for code, filenames, and Git text.
 
 # blueprint
 
-Use the `blueprint` CLI for deterministic scaffolding, compilation, validation, preview, discovery, and deployment. Handle intent, content, and visual judgment in the Skill.
+Use the `blueprint` CLI for deterministic scaffolding, compilation, validation, preview, discovery, and deployment. The installer also provides `bp` as a shorthand alias. Keep `blueprint` canonical in examples, `--version`, and `--help`. Handle intent, content, and visual judgment in the Skill.
 
 When present, use the repository `CONTEXT.md` as the canonical terminology source. A Preset selects an Artifact contract, a Theme is reusable visual language within that contract, and CSS is an implementation mechanism. When a user informally says "CSS", "theme", "skin", "look", or "style", treat it as a visual direction unless they explicitly request stylesheet work or name a supported Theme.
 
@@ -35,7 +35,7 @@ When present, use the repository `CONTEXT.md` as the canonical terminology sourc
 Ask at most one blocking question and only for missing information that changes the output:
 
 1. **Topic**: what the page must communicate.
-2. **Output directory**: default Artifacts the owner inspects to `.local/<slug>` in the repository. Ask only for standalone-project locations. Put disposable scratch outside the repository and `.local/` (`mktemp -d /Volumes/git/scratch/<task>-XXXXXX` when `/Volumes/git` exists, else `mktemp -d`), and delete it when finished.
+2. **Output directory**: default Artifacts the owner inspects to `.local/<slug>` in the repository. Ask only for standalone-project locations. Put disposable scratch outside the repository and `.local/` in a temporary directory (`mktemp -d`), and delete it when finished.
 3. **Preset**: infer it when exactly one row matches.
 
 | Intent | Preset |
@@ -131,12 +131,14 @@ Treat an upgrade as a preservation-first semantic merge, not regeneration:
 - Discover under another root: `blueprint list --root <path>`
 - Discover only deployed projects: `blueprint list --deployed`
 - Request machine-readable discovery output: append `--json`
-- Preview: `blueprint preview <target>`; for `prototype-full` or `dossier`, run `pnpm install` first when dependencies are absent.
+- Preview and open the default browser: `blueprint preview <target> --open`. For `prototype-full` or `dossier`, install missing dependencies with `pnpm --dir <output> install`.
 - Export an architecture SVG: `blueprint export <target> --format svg`
 - Export an architecture PNG: `blueprint export <target> --format png`
 - List local user themes: `blueprint theme list` (append `--json` for machine-readable output)
 - Check one or all user themes: `blueprint theme check [id]` (append `--json` for machine-readable output)
 - Set or clear the default `html` user theme: `blueprint theme use <id>` or `blueprint theme use --clear`
+
+Static preview uses `gofs` when available, with an automatic built-in read-only `127.0.0.1` HTTP server fallback. `--root <dir>` rejects broad directories such as `$HOME`, `/`, and `~/Downloads`. Preview stays in the foreground until `SIGINT` or `SIGTERM`. During acceptance, launch it in the background and stop that process afterward.
 
 Use paths returned by discovery; do not store absolute paths in `.blueprint.json`. Treat `deployed` as a record of a previously verified publish, not proof that the remote still exists.
 
@@ -146,7 +148,7 @@ Use this workflow for an existing local `.html` file or static directory.
 
 1. Do not load [HTML workbench](references/html-workbench.md), [design system](references/design-system.md), or any `theme-*.md` file.
 2. Do not rewrite, restyle, reformat, or inject chrome into the user's HTML, CSS, or JavaScript files.
-3. Run `blueprint preview <target>`. For an unmanaged single `.html` file without `--root`, the CLI isolates only that file in a temporary directory so `gofs` hides sibling files.
+3. Run `blueprint preview <target> --open`. Without `--root`, an unmanaged single `.html` file is isolated in a temporary directory. Both static servers hide sibling files. Follow the background-process lifecycle in **Operate a project**.
 4. If stderr reports local relative assets, verify directory safety before you preview the directory or pass `--root <dir>`.
 5. On checks or browser acceptance, report findings only and never modify source files unless the user asks for an edit.
 6. To deploy one `.html` file without `create`, run `blueprint deploy <file.html>`. It writes no `.blueprint.json`, blocks `file://` URLs, and stops if local relative assets are referenced.
@@ -161,12 +163,17 @@ Deploy only after the user has reviewed the preview and explicitly requested pub
 - Unmanaged single HTML file: `blueprint deploy <file.html>`
 - Unmanaged directory with `index.html`: `blueprint deploy <dir>` (pass `--no-track` to omit `.blueprint.json`, or `--allow-repo` when `.git` is present)
 - Managed project by name: `blueprint deploy --project <project-name>`
-- `prototype-full` or `dossier`: run `pnpm install && pnpm build`, then deploy `<output>/dist`
+- `prototype-full` or `dossier`: run `pnpm --dir <output> install && pnpm --dir <output> build`. Then run `blueprint deploy <output>` to publish the built `dist/index.html`.
 - Password-protect with `--protect`: stores generated `viewer` credentials in `$BLUEPRINT_STATE_DIR/credentials.json` or `${XDG_STATE_HOME:-~/.local/state}/blueprint/credentials.json` (`0600`), keyed by `${accountId}:${workerName}`. `.blueprint.json` stores `protected: true` only.
 - Legacy `.blueprint.json` `deployment.credentials` migrate to the `0600` store on deploy and are stripped from `.blueprint.json`.
-- If `.blueprint.json` has `protected: true` and local credentials are missing, `deploy --protect` errors instead of locking out visitors. Pass `--protect --rotate-credentials` to generate a new password.
+- Redeploy inherits `deployment.protected: true` or credentials in the local store. It reuses stored credentials without printing the password again.
+- If a recorded protected deployment lacks local credentials, deploy stops. Pass `--protect --rotate-credentials` to generate a new password.
+- Pass `--public` to remove HTTP basic auth and delete stored local credentials. Do not combine it with `--protect` or `--rotate-credentials`.
+- Untracked targets inherit protection only with credentials in the same local state directory. On a new machine without those credentials, pass `--protect` again.
 
-Redeploying without `--protect` publishes openly and clears the recorded protection and local stored credential.
+Outside a project directory, bare `blueprint deploy` prompts in an interactive TTY. In non-interactive shells, pass a target path or `--project <name>`.
+
+Deployment requires Wrangler 4+ (`npm install -g wrangler`). Run `wrangler login` for browser login. For non-interactive or agent environments, set `CLOUDFLARE_API_TOKEN`. New Cloudflare accounts also require one-time `workers.dev` subdomain registration in the Cloudflare dashboard.
 
 `--name` is only the Worker name. Do not use it to pick a managed project.
 
