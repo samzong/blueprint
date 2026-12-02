@@ -18,11 +18,14 @@ flowchart TB
 
     subgraph CLI["blueprint CLI"]
         direction TB
-        Commands["Commands<br/>create · check · preview · export<br/>deploy · list · palette check · skill install"]:::cli
+        Commands["Commands<br/>create · check · preview · export<br/>deploy · list · theme · palette check · skill install"]:::cli
         Compiler["Presets + compiler / scaffold<br/>src/presets · shared chrome · SVG wrapper"]:::cli
         Validator["Validator<br/>check + preset contracts"]:::cli
         Palette["Palette screening<br/>OKLCH · Machado CVD · WCAG contrast<br/>numeric policy · no Artifact inspection"]:::cli
+        Themes["User theme manager<br/>src/themes.ts · STYLE.md + optional theme.json<br/>contrast + CSS drift check · snapshot copy"]:::cli
         Commands --> Palette
+        Commands --> Themes
+        Themes --> Palette
         Manifest["Project manifest owner<br/>.blueprint.json schema"]:::cli
         Commands --> Compiler
         Commands --> Validator
@@ -30,11 +33,12 @@ flowchart TB
     end
 
     Catalog["Product catalog<br/>Presets · Preset-scoped Themes<br/>cross-Preset design system"]:::catalog
+    ThemeStore["Trusted user theme store<br/>$BLUEPRINT_CONFIG_DIR or ~/.config/blueprint<br/>themes/{id}/STYLE.md · optional theme.json · config.json"]:::external
 
     Sources["Agent-authored sources<br/>diagram.svg · semantic content"]:::artifact
     Artifact["Managed Artifact<br/>entry · inline SVG · chrome/runtime"]:::artifact
-    ProjectMeta[".blueprint.json<br/>identity · preset · createdWith<br/>deployment record · protection"]:::artifact
-    Html["Standalone html Artifact<br/>agent-owned HTML · CSS · JS · local assets<br/>existing lifecycle · no CLI-injected chrome"]:::artifact
+    ProjectMeta[".blueprint.json<br/>identity · preset · createdWith<br/>optional html theme · deployment record · protection"]:::artifact
+    Html["Standalone html Artifact<br/>agent-owned HTML · CSS · JS · local assets<br/>.blueprint/theme snapshot · no CLI-injected chrome"]:::artifact
     Progress["Progress Preset<br/>agent-owned progress.json · derived owner views<br/>shared tokens · fixed layout · native disclosures"]:::artifact
     Portable["Portable architecture exports<br/>SVG · PNG"]:::artifact
 
@@ -46,8 +50,12 @@ flowchart TB
     Agent --> Skill
     Skill -->|"preset / theme / workbench · chart method"| Refs
     Skill -->|"invokes"| Commands
+    Skill -->|"writes after confirmation"| ThemeStore
     Skill -->|"writes"| Sources
-    Skill -->|"direct authoring · html-workbench baseline"| Html
+    Skill -->|"direct authoring · snapshot STYLE.md or html-workbench"| Html
+    Themes -->|"reads trusted themes only"| ThemeStore
+    Themes -->|"copies .blueprint/theme snapshot · never injects CSS"| Html
+    Validator -->|"checks snapshot"| Html
     Commands -->|"minimal create · preserve on repeat"| Html
     Validator -->|"document basics"| Html
     Html --> Preview

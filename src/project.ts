@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
+import { isValidThemeId } from "./themes.ts";
+
 export const projectFilename = ".blueprint.json";
 
 export type ProjectPreset =
@@ -25,6 +27,11 @@ export type ProjectDeployment = {
   workerName: string;
 };
 
+export type ProjectTheme = {
+  id: string;
+  sha256: string;
+};
+
 export type ProjectManifest = {
   createdWith: string;
   deployment: ProjectDeployment | null;
@@ -33,6 +40,7 @@ export type ProjectManifest = {
   preset: ProjectPreset;
   projectId: string;
   schemaVersion: 1;
+  theme?: ProjectTheme | null;
 };
 
 export type ProjectSummary = {
@@ -111,6 +119,31 @@ function parseDeployment(value: unknown, filename: string): ProjectDeployment | 
   };
 }
 
+function parseTheme(
+  value: unknown,
+  preset: ProjectPreset,
+  filename: string,
+): ProjectTheme | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  if (preset !== "html") {
+    throw new Error(`${filename}: theme metadata is only supported for html projects`);
+  }
+  if (
+    !object(value) ||
+    !nonEmpty(value.id) ||
+    !isValidThemeId(value.id) ||
+    typeof value.sha256 !== "string" ||
+    !/^[a-f0-9]{64}$/.test(value.sha256)
+  ) {
+    throw new Error(`${filename}: invalid theme metadata`);
+  }
+  return {
+    id: value.id,
+    sha256: value.sha256,
+  };
+}
+
 function parseManifest(value: unknown, filename: string): ProjectManifest {
   if (
     !object(value) ||
@@ -126,14 +159,18 @@ function parseManifest(value: unknown, filename: string): ProjectManifest {
     throw new Error(`${filename}: invalid blueprint project metadata`);
   }
 
+  const preset = value.preset as ProjectPreset;
+  const theme = "theme" in value ? parseTheme(value.theme, preset, filename) : undefined;
+
   return {
     createdWith: value.createdWith,
     deployment: parseDeployment(value.deployment, filename),
     entry: value.entry,
     name: value.name,
-    preset: value.preset as ProjectPreset,
+    preset,
     projectId: value.projectId,
     schemaVersion: 1,
+    ...(theme !== undefined ? { theme } : {}),
   };
 }
 
@@ -194,22 +231,34 @@ export async function recordProject(
   preset: ProjectPreset,
   entry: string,
   createdWith: string,
+  options: { theme?: ProjectTheme | null } = {},
 ): Promise<ProjectManifest> {
   const root = path.resolve(projectRoot);
   const relativeEntry = path.relative(root, path.resolve(entry)).split(path.sep).join("/") || ".";
   const existing = await readCompatibleProject(root, preset);
+  const nextTheme = options.theme === undefined ? existing?.theme : options.theme === null ? undefined : options.theme;
 
-  const manifest: ProjectManifest = existing
-    ? { ...existing, entry: relativeEntry }
-    : {
-        createdWith,
-        deployment: null,
-        entry: relativeEntry,
-        name: path.basename(root),
-        preset,
-        projectId: randomUUID(),
-        schemaVersion: 1,
-      };
+  let manifest: ProjectManifest;
+  if (existing) {
+    const rest = { ...existing };
+    delete rest.theme;
+    manifest = {
+      ...rest,
+      entry: relativeEntry,
+      ...(nextTheme !== undefined ? { theme: nextTheme } : {}),
+    };
+  } else {
+    manifest = {
+      createdWith,
+      deployment: null,
+      entry: relativeEntry,
+      name: path.basename(root),
+      preset,
+      projectId: randomUUID(),
+      schemaVersion: 1,
+      ...(nextTheme !== undefined ? { theme: nextTheme } : {}),
+    };
+  }
   await writeManifest(root, manifest);
   return manifest;
 }

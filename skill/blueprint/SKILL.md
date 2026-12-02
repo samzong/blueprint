@@ -20,6 +20,7 @@ When present, use the repository `CONTEXT.md` as the canonical terminology sourc
 ## Route the request
 
 - For a new project or content rebuild, follow **Create or rebuild**.
+- For saving or extracting a reusable `html` visual style, follow **Create or extract a user theme**.
 - For an existing project that should adopt current preset capabilities, follow **Upgrade an Artifact**.
 - For validation, preview, or discovery, follow **Operate a project**.
 - For publication, follow **Deploy**.
@@ -49,7 +50,7 @@ Ask at most one blocking question and only for missing information that changes 
 
 Create a `progress` Artifact only when the owner explicitly requests that page. Do not create one by default for every task.
 
-Route ordinary agent-authored standalone HTML to `html`. Load [HTML workbench](references/html-workbench.md) as the default visual baseline unless the user requests another visual direction or layout reference. Do not load `design-system.md` or other Presets' `theme-*.md` references for `html`. Preserve the existing Preset and styling for managed Artifacts.
+Route ordinary agent-authored standalone HTML to `html`. When `.blueprint.json` records `theme` and `<output>/.blueprint/theme/STYLE.md` passes `blueprint check`, or when `--theme` or a default user theme applies, load that snapshot `STYLE.md` and any snapshot `theme.json` instead of [HTML workbench](references/html-workbench.md). Otherwise load [HTML workbench](references/html-workbench.md) as the default visual baseline unless the user requests another visual direction or layout reference. Do not load `design-system.md` or other Presets' `theme-*.md` references for `html`. Preserve the existing Preset and styling for managed Artifacts.
 
 Ask for the primary audience or delivery form only when multiple rows or none match.
 
@@ -76,7 +77,7 @@ When rebuilding a legacy page or time-sensitive product story:
 
 | Preset | References |
 |---|---|
-| `html` | [HTML workbench](references/html-workbench.md), [rendered acceptance](references/rendered-acceptance.md) |
+| `html` | `<output>/.blueprint/theme/STYLE.md` ([user themes](references/user-themes.md)) when active, otherwise [HTML workbench](references/html-workbench.md); plus [rendered acceptance](references/rendered-acceptance.md) |
 | `progress` | [design system](references/design-system.md), [progress contract](references/preset-progress.md) |
 | `architecture` | [diagram direction](references/architecture-diagrams.md), [architecture contract](references/preset-architecture.md) |
 | `pitch` | [design system](references/design-system.md), [pitch contract](references/preset-pitch.md) |
@@ -86,7 +87,7 @@ When rebuilding a legacy page or time-sensitive product story:
 | `prototype-lite`, `prototype-full` | [design system](references/design-system.md), [prototype contract](references/preset-prototype.md), [rendered acceptance](references/rendered-acceptance.md) |
 | `dossier` | [design system](references/design-system.md), [dossier contract](references/preset-dossier.md) |
 
-When an Artifact contains charts, read [chart method](references/chart-method.md) and [chart verification](references/chart-verification.md) before authoring or revising them. Within Blueprint Artifacts these references govern chart method, even when another chart Skill is available. Apply the form and encoding rules before drawing and complete the chart acceptance steps before delivery. For `html`, keep the outer shell and card borders from [HTML workbench](references/html-workbench.md) and apply the chart guides to palettes, plot canvases, bar tracks, scales, and accessible data tables. Bind chart colors through CSS custom properties, and make sure that light -> dark -> filter -> light keeps working when both modes exist. They supply copyable defaults for plot surfaces and rendered acceptance steps. They do not add a CLI Theme or alter the `html` scaffold. Keep the dossier entity-slot contract.
+When an Artifact contains charts, read [chart method](references/chart-method.md) and [chart verification](references/chart-verification.md) before authoring or revising them. Within Blueprint Artifacts these references govern chart method, even when another chart Skill is available. Apply the form and encoding rules before drawing and complete the chart acceptance steps before delivery. For `html`, keep the outer shell and card borders from the active theme `STYLE.md` or [HTML workbench](references/html-workbench.md) and apply the chart guides to palettes, plot canvases, bar tracks, scales, and accessible data tables. If a user theme sets custom chart surface colors, run `blueprint palette check` with `--surface <hex>` against those actual colors. Bind chart colors through CSS custom properties, and make sure that light -> dark -> filter -> light keeps working when both modes exist. If a user theme declares only a single light or dark mode, do not force a three-mode theme switch. They supply copyable defaults for plot surfaces and rendered acceptance steps. They do not add a CLI Theme or alter the `html` scaffold. Keep the dossier entity-slot contract.
 
 ### Generate
 
@@ -99,7 +100,7 @@ When an Artifact contains charts, read [chart method](references/chart-method.md
    blueprint check <output>/index.html
    ```
 
-4. For `html`, run `blueprint create html <output>` first. Apply [HTML workbench](references/html-workbench.md) by default when no other visual direction is requested, directly author `<output>/index.html` and local assets, then run `blueprint check <output>`. Keep the stable directory and CLI-owned manifest. Author local images, CSS, JavaScript, and data in any layout under the Artifact directory. No framework bootstrap is required. Keep private working notes under `.local/` or outside the Artifact. Dotfiles and hidden directories are not published, and symbolic links are rejected. Repeating create preserves existing HTML.
+4. For `html`, run `blueprint create html <output>` first (pass `--theme <id>` or `--no-theme` when requested). Only when `.blueprint.json` records `theme` and `<output>/.blueprint/theme/STYLE.md` passes `blueprint check`, load that snapshot `STYLE.md` (and optional `theme.json`) instead of [HTML workbench](references/html-workbench.md) and follow [user themes](references/user-themes.md). Otherwise apply [HTML workbench](references/html-workbench.md) by default when no other visual direction is requested. Directly author `<output>/index.html` and local assets, then run `blueprint check <output>`. Keep the stable directory and CLI-owned manifest. Author local images, CSS, JavaScript, and data in any layout under the Artifact directory. No framework bootstrap is required. Keep private working notes under `.local/` or outside the Artifact. Dotfiles and hidden directories are not published, and symbolic links are rejected. Repeating create preserves existing HTML and any recorded project theme unless `--theme` or `--no-theme` is passed. Preset contracts, `blueprint check`, [chart method](references/chart-method.md), [rendered acceptance](references/rendered-acceptance.md), and deploy authorization always override `STYLE.md`.
 5. For `progress`, run `blueprint create progress <output>`, then edit only `src/progress.json`. After every item status change or new owner decision, update the JSON and `updated_at`, then rerun `blueprint create progress <output>` and `blueprint check <output>`. The repeated create reads the JSON and preserves project identity. `check` validates but does not compile the page. If check fails, fix the JSON and repeat both commands.
 6. For `prototype-lite`, `prototype-full`, or `dossier`, run `blueprint create <preset> <output>` before filling topic-specific content.
 7. For `html`, `prototype-lite`, and `prototype-full`, complete [rendered acceptance](references/rendered-acceptance.md) before delivery. Run `check` on the final content and start the required local preview. Follow the host environment's browser instructions and use its browser automation at wide and narrow widths. Open and inspect screenshots, exercise controls and keyboard paths, inspect console events, and fix visual or functional defects. For prototypes, finish the reviewed flow through failure and recovery. Return the path and acceptance evidence. If a required capability is unavailable, report the exact unverified scope instead of claiming completion.
@@ -107,13 +108,17 @@ When an Artifact contains charts, read [chart method](references/chart-method.md
 
 Let `blueprint create` own the `.blueprint.json` schema and initial manifest. Never create, copy, delete, add, remove, or rename manifest fields. During a verified upgrade, the Agent may update only the existing `createdWith` value.
 
+## Create or extract a user theme
+
+Load [user themes](references/user-themes.md) when the user asks to save or extract a reusable `html` theme from an HTML page, reference page, or style description. Draft `STYLE.md` as the only required file, show the proposed files or diff for explicit confirmation before writing under `~/.config/blueprint/themes/<id>/`, then run `blueprint theme check <id>` and optional `blueprint theme use <id>`. Never copy third-party logos or auto-discover themes from project repositories.
+
 ## Upgrade an Artifact
 
 Treat an upgrade as a preservation-first semantic merge, not regeneration.
 
 1. Run `blueprint list --json` and `blueprint --version`. Use the discovered `preset` to select the current references. Treat the discovered `createdWith` as the single version marker for the latest Blueprint preset contract successfully applied to the Artifact.
 2. Inspect the current sources, output, and Git diff or history when available before writing. Treat content, branding, customized themes, custom CSS, and layout as user-owned even when they began as preset defaults.
-3. For `html`, preserve the complete entry, CSS, and JavaScript. Apply only required delivery-contract corrections in place. Never inject a Theme, design system, chrome, or framework, and do not retrofit [HTML workbench](references/html-workbench.md) unless the user asks for it. If the existing content conflicts with the current HTML delivery contract, report the concrete conflict instead of overwriting it.
+3. For `html`, preserve the complete entry, CSS, JavaScript, and any `<output>/.blueprint/theme/` snapshot and recorded `.blueprint.json` theme metadata. Only when `.blueprint.json` records `theme` and `blueprint check` passes, use `<output>/.blueprint/theme/STYLE.md` as the project visual reference unless the user runs `blueprint create html <output> --theme <id>` or `--no-theme`. Apply only required delivery-contract corrections in place. Never inject a Theme, design system, chrome, or framework, and do not retrofit [HTML workbench](references/html-workbench.md) unless the user asks for it. If the existing content conflicts with the current HTML delivery contract, report the concrete conflict instead of overwriting it.
 4. Compare the Artifact with the current preset references. Apply missing Blueprint-owned runtime, compiler chrome, validation, accessibility, and required structural improvements with the smallest patch. Do not retrofit new default styling unless the user asks for it.
 5. Preserve user-owned changes. When a required Blueprint change overlaps them, merge around the customization when safe; otherwise stop and report the conflict instead of overwriting it.
 6. Do not copy a fresh preset over the project or begin by rerunning `blueprint create`. For compiled presets, regenerate compiler-owned output only after preserving any output-only customization in semantic sources. For scaffold presets, patch the existing source in place.
@@ -130,6 +135,9 @@ Treat an upgrade as a preservation-first semantic merge, not regeneration.
 - Preview: `blueprint preview <target>`; for `prototype-full` or `dossier`, run `pnpm install` first when dependencies are absent.
 - Export an architecture SVG: `blueprint export <target> --format svg`
 - Export an architecture PNG: `blueprint export <target> --format png`
+- List local user themes: `blueprint theme list` (append `--json` for machine-readable output)
+- Check one or all user themes: `blueprint theme check [id]` (append `--json` for machine-readable output)
+- Set or clear the default `html` user theme: `blueprint theme use <id>` or `blueprint theme use --clear`
 
 Use paths returned by discovery; do not store absolute paths in `.blueprint.json`. Treat `deployed` as a record of a previously verified publish, not proof that the remote still exists.
 
