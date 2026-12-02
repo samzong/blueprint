@@ -1,5 +1,8 @@
+import type { Dirent } from "node:fs";
+import { homedir } from "node:os";
+import type { ResvgRenderOptions } from "@resvg/resvg-js";
 import { randomUUID } from "node:crypto";
-import { lstat, mkdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { createRequire } from "node:module";
@@ -249,11 +252,65 @@ export async function createArchitecture(project: string, output?: string): Prom
   return outputFile;
 }
 
+type FontEntry = Pick<Dirent, "name" | "isDirectory" | "isFile">;
+
+type ExportOptions = {
+  platform?: NodeJS.Platform;
+  homeDirectory?: string;
+  readDirectory?: (directory: string) => Promise<FontEntry[]>;
+  renderPng?: (svg: string, options: ResvgRenderOptions) => Uint8Array;
+  warn?: (message: string) => void;
+};
+
+async function pngFontOptions(svg: string, options: ExportOptions): Promise<ResvgRenderOptions> {
+  const readDirectory = options.readDirectory ?? ((directory) => readdir(directory, { withFileTypes: true }));
+  async function entries(directory: string): Promise<FontEntry[] | null> {
+    try {
+      return await readDirectory(directory);
+    } catch (error) {
+      if (["ENOENT", "ENOTDIR", "EACCES"].includes((error as NodeJS.ErrnoException).code ?? "")) return null;
+      throw error;
+    }
+  }
+  async function hasFonts(directory: string): Promise<boolean> {
+    for (const entry of await entries(directory) ?? []) {
+      if (entry.isFile() && /\.(ttf|otf|ttc)$/i.test(entry.name)) return true;
+      if (entry.isDirectory() && await hasFonts(path.join(directory, entry.name))) return true;
+    }
+    return false;
+  }
+  const windowsFonts = "/mnt/c/Windows/Fonts";
+  const font: NonNullable<ResvgRenderOptions["font"]> = { loadSystemFonts: true };
+  if (await entries(windowsFonts)) font.fontDirs = [windowsFonts];
+  if ((options.platform ?? process.platform) === "linux") {
+    const nodes: HtmlNode[] = [...parseFragment(svg).childNodes];
+    let hasText = false;
+    for (const node of nodes) {
+      if (!isElement(node)) continue;
+      if (node.tagName === "text" && textContent(node).trim()) hasText = true;
+      nodes.push(...node.childNodes);
+    }
+    if (hasText) {
+      const home = options.homeDirectory ?? homedir();
+      const directories = [windowsFonts, "/usr/share/fonts", "/usr/local/share/fonts", path.join(home, ".local/share/fonts"), path.join(home, ".fonts")];
+      let found = false;
+      for (const directory of directories) {
+        if (await hasFonts(directory)) { found = true; break; }
+      }
+      if (!found) (options.warn ?? ((message) => process.stderr.write(message + "\n")))(
+        "No system fonts found for PNG text. Install fonts-noto-cjk or fonts-dejavu, or export with --format svg.",
+      );
+    }
+  }
+  return { fitTo: { mode: "original" }, font };
+}
+
 export async function exportArchitecture(
   entry: string,
   format: "png" | "svg",
   output?: string,
   sourceFile?: string,
+  options: ExportOptions = {},
 ): Promise<string> {
   const absoluteEntry = path.resolve(entry);
   const html = await readFile(absoluteEntry, "utf8");
@@ -266,8 +323,12 @@ export async function exportArchitecture(
   const outputFile = path.resolve(output ?? path.join(path.dirname(absoluteEntry), `architecture.${format}`));
   let contents: string | Uint8Array = `<?xml version="1.0" encoding="UTF-8"?>\n${source.svg}\n`;
   if (format === "png") {
-    const { Resvg } = await import("@resvg/resvg-js");
-    contents = new Resvg(source.svg, { fitTo: { mode: "original" } }).render().asPng();
+    const renderOptions = await pngFontOptions(source.svg, options);
+    if (options.renderPng) contents = options.renderPng(source.svg, renderOptions);
+    else {
+      const { Resvg } = await import("@resvg/resvg-js");
+      contents = new Resvg(source.svg, renderOptions).render().asPng();
+    }
   }
   const protectedInputs = [{ file: absoluteEntry, label: "HTML entry" }];
   if (canonicalFile) protectedInputs.push({ file: canonicalFile, label: "architecture source" });

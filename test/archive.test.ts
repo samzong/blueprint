@@ -123,3 +123,78 @@ test("archive builds and prunes nested navigation without losing collapsed group
     afterStaleEventOpen: false,
   });
 });
+
+test("archive searches document content and accepts missing content", async () => {
+  const runtime = await readFile(new URL("../src/presets/archive-runtime.js", import.meta.url), "utf8");
+  const run = new Function(`${runtime.slice(runtime.indexOf("function buildTree("), runtime.indexOf("function renderTree("))}
+    const tree = buildTree([
+      { path: "guide.md", title: "Guide", content: "Unique body phrase" },
+      { path: "old.md", title: "Old" }
+    ]);
+    return { body: pruneTree(tree, "body").map(node => node.document.path), missing: pruneTree(tree, "undefined") };`);
+  assert.deepEqual(run(), { body: ["guide.md"], missing: [] });
+});
+
+async function renderMarkdown(markdown: string, activePath = "guides/nested/start.md") {
+  const runtime = await readFile(new URL("../src/presets/archive-runtime.js", import.meta.url), "utf8");
+  return new Function("markdown", "activePath", `
+    const documents = ["README.md", "guides/nested/next.md", "guides/intro.md", "my docs/start.md", "my docs/next.md",
+      "%E6%8C%87%E5%8D%97/start.md", "%E6%8C%87%E5%8D%97/next.md", "start.md"].map(path => ({path: decodeURIComponent(path)}));
+    const documentsByPath = new Map(documents.map(doc => [doc.path, doc]));
+    ${runtime.slice(runtime.indexOf("function slugFromDocPath("), runtime.indexOf("function docPathFromLocation("))}
+    ${runtime.slice(runtime.indexOf("function escapeHtml("), runtime.indexOf("function crc32("))}
+    ${runtime.slice(runtime.indexOf("function markdownLink("), runtime.indexOf("async function renderMermaidDiagrams("))}
+    return markdownToHtml(markdown);
+  `)(markdown, activePath) as string;
+}
+
+test("archive hides leading YAML frontmatter and renders Markdown blocks", async () => {
+  for (const newline of ["\n", "\r\n"]) {
+    assert.equal(await renderMarkdown(["---", "title: Hidden", "---", "# Visible"].join(newline)), "<h1>Visible</h1>");
+  }
+  assert.equal(await renderMarkdown("Before\n---\n***\n___\n*italic* **bold** ~~gone~~\n\n* item"),
+    "<p>Before</p>\n<hr>\n<hr>\n<hr>\n<p><em>italic</em> <strong>bold</strong> <del>gone</del></p>\n<ul>\n<li>item</li>\n</ul>");
+  assert.equal(await renderMarkdown("`*literal* ~~code~~ [link](https://example.com)`"),
+    "<p><code>*literal* ~~code~~ [link](https://example.com)</code></p>");
+});
+
+test("archive resolves nested Markdown links with fragments", async () => {
+  assert.equal(await renderMarkdown("[Next](./next.md#details) [Intro](../intro.md) [Home](../../README.md)"),
+    '<p><a href="#/guides/nested/next#details">Next</a> <a href="#/guides/intro">Intro</a> <a href="#/">Home</a></p>');
+});
+
+test("archive resolves encoded paths and same-page fragments", async () => {
+  for (const folder of ["my docs", decodeURIComponent("%E6%8C%87%E5%8D%97")]) {
+    const slug = encodeURIComponent(folder);
+    assert.equal(await renderMarkdown("[Next](./next.md) [Same](start.md) [Below](#usage)", `${folder}/start.md`),
+      `<p><a href="#/${slug}/next">Next</a> <a href="#/${slug}/start">Same</a> <a href="#/${slug}/start#usage">Below</a></p>`);
+  }
+});
+
+test("archive keeps inline link labels", async () => {
+  assert.equal(await renderMarkdown("[`code`](../intro.md) [**bold**](https://example.com)"),
+    '<p><a href="#/guides/intro"><code>code</code></a> <a href="https://example.com" target="_blank" rel="noreferrer"><strong>bold</strong></a></p>');
+});
+
+test("archive preserves the body after empty frontmatter", async () => {
+  assert.equal(await renderMarkdown("---\n---\n# Title\n\nbody\n\n---\n\nafter"),
+    "<h1>Title</h1>\n<p>body</p>\n<hr>\n<p>after</p>");
+});
+
+test("archive renders malformed links as text", async () => {
+  for (const url of ["/\\", "\\\\a b", "\\\\host:99999/p"]) {
+    assert.equal(await renderMarkdown(`Before [bad](${url}) after`), "<p>Before bad after</p>");
+  }
+});
+
+test("archive renders safe images and rejects unsafe image URLs", async () => {
+  for (const url of ["https://example.com/a.png", "http://example.com/a.png", "data:image/png;base64,aGVsbG8="]) {
+    assert.equal(await renderMarkdown(`![Diagram](${url})`), `<p><img src="${url}" alt="Diagram" loading="lazy"></p>`);
+  }
+  for (const url of ["./arch.png", "javascript:alert%281%29", "data:text/html;base64,PHNjcmlwdD4=", "data:image/svg+xml;base64,PHN2Zz4=", "file:///tmp/a.png"]) {
+    assert.equal(await renderMarkdown(`![Diagram](${url})`), "<p>[Image: Diagram]</p>");
+  }
+  const escaped = await renderMarkdown('![<b>"alt](https://example.com/"onerror="bad) [bad](javascript:alert%281%29)');
+  assert.match(escaped, /alt="&lt;b&gt;&quot;alt"/);
+  assert.doesNotMatch(escaped, /src="[^"]*"onerror|<b>|<a /);
+});
