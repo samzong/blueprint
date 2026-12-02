@@ -1,17 +1,11 @@
-/**
- * @param {string} id
- * @returns {HTMLElement}
- */
+/** @param {string} id @returns {HTMLElement} */
 function requireElement(id) {
   const element = document.getElementById(id);
   if (!element) throw new Error(`archive: missing #${id}`);
   return element;
 }
 
-/**
- * @param {string} id
- * @returns {HTMLInputElement}
- */
+/** @param {string} id @returns {HTMLInputElement} */
 function requireInput(id) {
   const element = document.getElementById(id);
   if (!(element instanceof HTMLInputElement)) throw new Error(`archive: missing #${id}`);
@@ -49,19 +43,13 @@ for (let n = 0; n < crcTable.length; n += 1) {
   crcTable[n] = c >>> 0;
 }
 
-/**
- * @param {string} documentPath
- * @returns {string}
- */
+/** @param {string} documentPath @returns {string} */
 function slugFromDocPath(documentPath) {
   if (documentPath === "README.md") return "";
   return documentPath.replace(/\/README\.md$/i, "").replace(/\.md$/i, "");
 }
 
-/**
- * @param {string} slug
- * @returns {string}
- */
+/** @param {string} slug @returns {string} */
 function docPathFromSlug(slug) {
   const normalized = slug.replace(/^\/+|\/+$/g, "").replace(/\.md$/i, "");
   if (!normalized) return documents[0].path;
@@ -71,33 +59,26 @@ function docPathFromSlug(slug) {
   return documentsByPath.has(readme) ? readme : "";
 }
 
-/**
- * @returns {string}
- */
+/** @returns {string} */
 function docPathFromLocation() {
   try {
-    const slug = decodeURIComponent(location.hash.replace(/^#\/?/, ""));
+    const slug = decodeURIComponent(location.hash.replace(/^#\/?/, "").split("#")[0]);
     return docPathFromSlug(slug) || documents[0].path;
   } catch {
     return documents[0].path;
   }
 }
 
-/**
- * @param {string} documentPath
- * @param {boolean} replace
- */
+/** @param {string} documentPath @param {boolean} replace */
 function updateLocation(documentPath, replace) {
+  if (replace && location.hash.startsWith("#/") && docPathFromLocation() === documentPath) return;
   const slug = slugFromDocPath(documentPath);
   const next = slug ? `#/${encodeURIComponent(slug).replaceAll("%2F", "/")}` : "#/";
   if (location.hash === next) return;
   history[replace ? "replaceState" : "pushState"]({}, "", next);
 }
 
-/**
- * @param {string} value
- * @returns {string}
- */
+/** @param {string} value @returns {string} */
 function escapeHtml(value) {
   return value
     .replaceAll("&", "&amp;")
@@ -107,10 +88,7 @@ function escapeHtml(value) {
     .replaceAll("'", "&#39;");
 }
 
-/**
- * @param {Uint8Array} bytes
- * @returns {number}
- */
+/** @param {Uint8Array} bytes @returns {number} */
 function crc32(bytes) {
   let crc = 0xffffffff;
   for (const byte of bytes) {
@@ -119,28 +97,17 @@ function crc32(bytes) {
   return (crc ^ 0xffffffff) >>> 0;
 }
 
-/**
- * @param {DataView} view
- * @param {number} offset
- * @param {number} value
- */
+/** @param {DataView} view @param {number} offset @param {number} value */
 function writeUint16(view, offset, value) {
   view.setUint16(offset, value, true);
 }
 
-/**
- * @param {DataView} view
- * @param {number} offset
- * @param {number} value
- */
+/** @param {DataView} view @param {number} offset @param {number} value */
 function writeUint32(view, offset, value) {
   view.setUint32(offset, value, true);
 }
 
-/**
- * @param {{ content: string; name: string }[]} files
- * @returns {Blob}
- */
+/** @param {{ content: string; name: string }[]} files @returns {Blob} */
 function makeZip(files) {
   const encoder = new TextEncoder();
   const localParts = [];
@@ -232,43 +199,51 @@ function downloadAllDocs() {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/**
- * @param {string} _match
- * @param {string} label
- * @param {string} href
- * @returns {string}
- */
+/** @param {string} _match @param {string} label @param {string} href @returns {string} */
 function markdownLink(_match, label, href) {
-  const internalPath = docPathFromSlug(href);
-  if (internalPath) return `<a href="#/${slugFromDocPath(internalPath)}">${label}</a>`;
-  if (!/^(https?:|mailto:|#)/i.test(href)) return label;
-  return `<a href="${href}" target="_blank" rel="noreferrer">${label}</a>`;
+  const [target, fragment = ""] = href.split("#");
+  let relative = "";
+  if (!/^[\w+.-]+:|^\/\//.test(href)) {
+    try { relative = new URL(target, `https://archive.invalid/${activePath}`).pathname.slice(1); } catch {}
+  }
+  const internalPath = relative && (docPathFromSlug(relative) || (!/^\.\.?\//.test(target) ? docPathFromSlug(target) : ""));
+  const labelHtml = escapeHtml(label);
+  if (internalPath) {
+    const slug = encodeURIComponent(slugFromDocPath(internalPath)).replaceAll("%2F", "/");
+    return `<a href="#/${slug}${fragment ? `#${encodeURIComponent(fragment)}` : ""}">${labelHtml}</a>`;
+  }
+  if (!/^(https?:|mailto:|#)/i.test(href)) return labelHtml;
+  return `<a href="${escapeHtml(href)}" target="_blank" rel="noreferrer">${labelHtml}</a>`;
 }
 
-/**
- * @param {string} value
- * @returns {string}
- */
+/** @param {string} value @returns {string} */
 function inlineMarkdown(value) {
-  let html = escapeHtml(value);
-  html = html.replace(/`([^`]+)`/g, "<code>$1</code>");
-  html = html.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-  html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, markdownLink);
-  return html;
+  const tokens = /`([^`]+)`|(!?)\[([^\]]*)\]\(([^)]+)\)|\*\*([^*]+)\*\*|\*([^*]+)\*|~~([^~]+)~~/g;
+  let html = "", offset = 0;
+  for (const match of value.matchAll(tokens)) {
+    html += escapeHtml(value.slice(offset, match.index));
+    const [, code, image, label, href, bold, italic, deleted] = match;
+    if (code !== undefined) html += `<code>${escapeHtml(code)}</code>`;
+    else if (href !== undefined) {
+      const safe = /^(https?:\/\/|data:image\/(?:png|jpeg|gif|webp|avif);base64,[a-z0-9+/]+=*$)/i.test(href);
+      html += image ? safe
+        ? `<img src="${escapeHtml(href)}" alt="${escapeHtml(label)}" loading="lazy">`
+        : escapeHtml(`[Image: ${label}]`) : markdownLink("", label, href);
+    } else {
+      const tag = bold ? "strong" : italic ? "em" : "del";
+      html += `<${tag}>${escapeHtml(bold || italic || deleted)}</${tag}>`;
+    }
+    offset = match.index + match[0].length;
+  }
+  return html + escapeHtml(value.slice(offset));
 }
 
-/**
- * @param {string} line
- * @returns {boolean}
- */
+/** @param {string} line @returns {boolean} */
 function isTableSeparator(line) {
   return /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(line);
 }
 
-/**
- * @param {string} line
- * @returns {string[]}
- */
+/** @param {string} line @returns {string[]} */
 function splitTableRow(line) {
   return line
     .trim()
@@ -278,12 +253,9 @@ function splitTableRow(line) {
     .map((cell) => cell.trim());
 }
 
-/**
- * @param {string} markdown
- * @returns {string}
- */
+/** @param {string} markdown @returns {string} */
 function markdownToHtml(markdown) {
-  const lines = markdown.replace(/\r\n/g, "\n").split("\n");
+  const lines = markdown.replace(/\r\n/g, "\n").replace(/^---\n[\s\S]*?\n---(?:\n|$)/, "").split("\n");
   const html = [];
   /** @type {"ul" | "ol" | null} */
   let list = null;
@@ -317,6 +289,13 @@ function markdownToHtml(markdown) {
 
     if (!line.trim()) {
       flushList();
+      index += 1;
+      continue;
+    }
+
+    if (/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line)) {
+      flushList();
+      html.push("<hr>");
       index += 1;
       continue;
     }
@@ -397,6 +376,7 @@ function markdownToHtml(markdown) {
     while (
       index < lines.length &&
       lines[index].trim() &&
+      !/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(lines[index]) &&
       !/^(#{1,6})\s+/.test(lines[index]) &&
       !/^\s*[-*]\s+/.test(lines[index]) &&
       !/^\s*\d+\.\s+/.test(lines[index]) &&
@@ -446,10 +426,7 @@ function renderNav() {
   renderTree(nodes, docsEl, filtering);
 }
 
-/**
- * @param {ArchiveDocument[]} list
- * @returns {TreeNode[]}
- */
+/** @param {ArchiveDocument[]} list @returns {TreeNode[]} */
 function buildTree(list) {
   /** @type {TreeNode[]} */
   const root = [];
@@ -486,17 +463,13 @@ function buildTree(list) {
   return root;
 }
 
-/**
- * @param {TreeNode[]} nodes
- * @param {string} query
- * @returns {TreeNode[]}
- */
+/** @param {TreeNode[]} nodes @param {string} query @returns {TreeNode[]} */
 function pruneTree(nodes, query) {
   /** @type {TreeNode[]} */
   const kept = [];
   for (const node of nodes) {
     if (node.kind === "document") {
-      if (`${node.document.path} ${node.document.title}`.toLowerCase().includes(query)) kept.push(node);
+      if (`${node.document.path} ${node.document.title} ${node.document.content || ""}`.toLowerCase().includes(query)) kept.push(node);
       continue;
     }
     const children = pruneTree(node.children, query);
@@ -505,11 +478,7 @@ function pruneTree(nodes, query) {
   return kept;
 }
 
-/**
- * @param {TreeNode[]} nodes
- * @param {HTMLElement} container
- * @param {boolean} filtering
- */
+/** @param {TreeNode[]} nodes @param {HTMLElement} container @param {boolean} filtering */
 function renderTree(nodes, container, filtering) {
   for (const node of nodes) {
     if (node.kind === "document") {
@@ -545,10 +514,7 @@ function renderTree(nodes, container, filtering) {
   }
 }
 
-/**
- * @param {HTMLElement} button
- * @param {string} message
- */
+/** @param {HTMLElement} button @param {string} message */
 function flashLabel(button, message) {
   const original = button.dataset.label ?? button.textContent ?? "";
   button.dataset.label = original;
@@ -558,10 +524,7 @@ function flashLabel(button, message) {
   }, 1400);
 }
 
-/**
- * @param {string} text
- * @param {HTMLElement} button
- */
+/** @param {string} text @param {HTMLElement} button */
 async function copyText(text, button) {
   try {
     await navigator.clipboard.writeText(text);
@@ -571,10 +534,7 @@ async function copyText(text, button) {
   }
 }
 
-/**
- * @param {string} documentPath
- * @param {boolean} replaceUrl
- */
+/** @param {string} documentPath @param {boolean} replaceUrl */
 async function loadDoc(documentPath, replaceUrl) {
   const archiveDocument = documentsByPath.get(documentPath) ?? documents[0];
   activePath = archiveDocument.path;
@@ -586,9 +546,7 @@ async function loadDoc(documentPath, replaceUrl) {
   await renderMermaidDiagrams();
 }
 
-/**
- * @param {ArchiveDocument} archiveDocument
- */
+/** @param {ArchiveDocument} archiveDocument */
 function renderMeta(archiveDocument) {
   metaEl.replaceChildren();
   const pathLabel = document.createElement("span");
