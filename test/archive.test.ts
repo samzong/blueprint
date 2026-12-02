@@ -138,7 +138,8 @@ test("archive searches document content and accepts missing content", async () =
 async function renderMarkdown(markdown: string, activePath = "guides/nested/start.md") {
   const runtime = await readFile(new URL("../src/presets/archive-runtime.js", import.meta.url), "utf8");
   return new Function("markdown", "activePath", `
-    const documents = [{path:"README.md"}, {path:"guides/nested/next.md"}, {path:"guides/intro.md"}];
+    const documents = ["README.md", "guides/nested/next.md", "guides/intro.md", "my docs/start.md", "my docs/next.md",
+      "%E6%8C%87%E5%8D%97/start.md", "%E6%8C%87%E5%8D%97/next.md", "start.md"].map(path => ({path: decodeURIComponent(path)}));
     const documentsByPath = new Map(documents.map(doc => [doc.path, doc]));
     ${runtime.slice(runtime.indexOf("function slugFromDocPath("), runtime.indexOf("function docPathFromLocation("))}
     ${runtime.slice(runtime.indexOf("function escapeHtml("), runtime.indexOf("function crc32("))}
@@ -160,6 +161,24 @@ test("archive hides leading YAML frontmatter and renders Markdown blocks", async
 test("archive resolves nested Markdown links with fragments", async () => {
   assert.equal(await renderMarkdown("[Next](./next.md#details) [Intro](../intro.md) [Home](../../README.md)"),
     '<p><a href="#/guides/nested/next#details">Next</a> <a href="#/guides/intro">Intro</a> <a href="#/">Home</a></p>');
+});
+
+test("archive resolves encoded paths and same-page fragments", async () => {
+  for (const folder of ["my docs", decodeURIComponent("%E6%8C%87%E5%8D%97")]) {
+    const slug = encodeURIComponent(folder);
+    assert.equal(await renderMarkdown("[Next](./next.md) [Same](start.md) [Below](#usage)", `${folder}/start.md`),
+      `<p><a href="#/${slug}/next">Next</a> <a href="#/${slug}/start">Same</a> <a href="#/${slug}/start#usage">Below</a></p>`);
+  }
+});
+
+test("archive keeps inline link labels", async () => {
+  assert.equal(await renderMarkdown("[`code`](../intro.md) [**bold**](https://example.com)"),
+    '<p><a href="#/guides/intro"><code>code</code></a> <a href="https://example.com" target="_blank" rel="noreferrer"><strong>bold</strong></a></p>');
+});
+
+test("archive preserves the body after empty frontmatter", async () => {
+  assert.equal(await renderMarkdown("---\n---\n# Title\n\nbody\n\n---\n\nafter"),
+    "<h1>Title</h1>\n<p>body</p>\n<hr>\n<p>after</p>");
 });
 
 test("archive renders malformed links as text", async () => {

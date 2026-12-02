@@ -204,10 +204,10 @@ function markdownLink(_match, label, href) {
   const [target, fragment = ""] = href.split("#");
   let relative = "";
   if (!/^[\w+.-]+:|^\/\//.test(href)) {
-    try { relative = new URL(target, `https://archive.invalid/${activePath}`).pathname.slice(1); } catch {}
+    try { relative = decodeURIComponent(new URL(target, `https://archive.invalid/${activePath}`).pathname.slice(1)); } catch {}
   }
   const internalPath = relative && (docPathFromSlug(relative) || (!/^\.\.?\//.test(target) ? docPathFromSlug(target) : ""));
-  const labelHtml = escapeHtml(label);
+  const labelHtml = inlineMarkdown(label);
   if (internalPath) {
     const slug = encodeURIComponent(slugFromDocPath(internalPath)).replaceAll("%2F", "/");
     return `<a href="#/${slug}${fragment ? `#${encodeURIComponent(fragment)}` : ""}">${labelHtml}</a>`;
@@ -255,7 +255,7 @@ function splitTableRow(line) {
 
 /** @param {string} markdown @returns {string} */
 function markdownToHtml(markdown) {
-  const lines = markdown.replace(/\r\n/g, "\n").replace(/^---\n[\s\S]*?\n---(?:\n|$)/, "").split("\n");
+  const lines = markdown.replace(/\r\n/g, "\n").replace(/^---\n(?:[\s\S]*?\n)??---(?:\n|$)/, "").split("\n");
   const html = [];
   /** @type {"ul" | "ol" | null} */
   let list = null;
