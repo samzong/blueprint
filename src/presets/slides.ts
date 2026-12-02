@@ -28,8 +28,8 @@ const externalBase = "https://blueprint.invalid/";
 const revealUrlAttributes = new Set(["data-background-image", "data-background-video", "data-background-iframe"]);
 const unsupportedRevealAttributes = new Set(["data-src", "data-preview-image", "data-preview-video", "data-preview-link", "data-notes"]);
 const themes = {
-  "dify-x": new URL("./slides-dify-x.css", import.meta.url),
   "paper-mint": new URL("./slides-paper-mint.css", import.meta.url),
+  "dify-x": new URL("./slides-dify-x.css", import.meta.url),
 } as const;
 const slidesCapacityProfile = {
   budget: 240,
@@ -170,9 +170,13 @@ function parseLocales(value: unknown, lang: string, title: string, filename: str
 
 function parseConfig(raw: string, filename: string): SlidesConfig {
   const config = parseObject(raw, filename);
-  const theme = requiredString(config, "theme", filename);
+  const availableThemes = Object.keys(themes).join(", ");
+  if (typeof config.theme !== "string" || config.theme.trim() === "") {
+    throw new Error(`${filename}: theme must be a non-empty string; available themes: ${availableThemes}`);
+  }
+  const theme = config.theme;
   if (!Object.hasOwn(themes, theme)) {
-    throw new Error(`${filename}: unknown theme ${JSON.stringify(theme)}; available themes: ${Object.keys(themes).join(", ")}`);
+    throw new Error(`${filename}: unknown theme ${JSON.stringify(theme)}; available themes: ${availableThemes}`);
   }
   const lang = Intl.getCanonicalLocales(language(config, filename))[0]!;
   const title = requiredString(config, "title", filename);
