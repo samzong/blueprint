@@ -8,7 +8,7 @@ This procedure does not select a Theme or change the `html` scaffold.
 
 1. Run `blueprint check <output>` after authoring the final content.
 2. For `prototype-full`, install missing dependencies with `pnpm install --ignore-workspace`, then run `pnpm build` in the Artifact.
-3. Run `blueprint preview <output>` and use the exact entry URL that it prints.
+3. Launch `blueprint preview <output>` in the background and use the exact entry URL that it prints.
 4. Follow the host environment's browser instructions and use the browser automation that it provides.
 5. Keep the browser session available for screenshot inspection, corrections, and reruns.
 
@@ -16,6 +16,21 @@ Creation authorizes the local preview needed for acceptance. Stop only the previ
 Do not install or upgrade browser tools without separate authorization.
 If the preview, image viewer, or a required browser capability is unavailable, report the exact failure and unverified scope.
 Return the Artifact path for recovery, but do not call delivery or visual acceptance complete.
+
+## When host browser automation is unavailable
+
+Launch `blueprint preview <output> --open` in the background to open the page in the user's default browser.
+Keep its process ID and give the user the printed URL with this short manual checklist:
+
+- Inspect wide and narrow layouts for clipping, overlap, readability, and contrast.
+- Operate controls and links. Use Tab, Shift+Tab, Enter, and Space to inspect keyboard order and visible focus.
+- For prototypes, complete the selected flow through failure and recovery.
+
+Report rendered acceptance as `unverified (no host browser automation)`.
+A successful preview or browser launch does not prove visual acceptance.
+Keep the preview available while the user inspects it, then stop only the process that you started.
+
+## Automated browser requirements
 
 The host browser automation must provide these capabilities:
 
