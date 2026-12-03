@@ -356,6 +356,9 @@ async function selectManagedTarget(
   }
   const available = candidates.filter((row) => !row.choice.disabled);
   const unavailable = candidates.filter((row) => row.choice.disabled);
+  if (preferredName && candidates.length === 1 && unavailable.length === 1) {
+    throw new Error(String(unavailable[0].choice.disabled));
+  }
   if (available.length === 0) {
     throw new Error(
       `no usable Artifacts found under ${path.resolve(".")}: ${candidates

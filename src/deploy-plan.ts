@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { lstat, readFile, stat } from "node:fs/promises";
+import { lstat, readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { credentialsPath, deleteDeploymentCredentials, readDeploymentCredentials, saveDeploymentCredentials } from "./credentials.ts";
 import { assertSafeSiteDirectory, deployWorker, maxWorkerNameLength, type DeployAccount, type DeployPackageMode } from "./deploy.ts";
@@ -81,6 +81,24 @@ export type DeployPlan =
       target: string;
     };
 
+async function sourceMtime(filename: string): Promise<number> {
+  let info;
+  try {
+    info = await lstat(filename);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return 0;
+    throw error;
+  }
+  if (info.isFile()) return info.mtimeMs;
+  if (!info.isDirectory()) return 0;
+  let latest = 0;
+  for (const name of await readdir(filename)) {
+    if (name.startsWith(".") || name === "node_modules") continue;
+    latest = Math.max(latest, await sourceMtime(path.join(filename, name)));
+  }
+  return latest;
+}
+
 async function builtProjectPlan(
   project: { manifest: ProjectManifest; root: string },
   options: DeployCommandOptions,
@@ -98,6 +116,12 @@ async function builtProjectPlan(
   }
   if ((await lstat(target)).isSymbolicLink()) {
     throw new Error(`${target}: symbolic links are not publishable site assets`);
+  }
+  const latestSource = Math.max(...await Promise.all(
+    ["index.html", "package.json", "src"].map((name) => sourceMtime(path.join(project.root, name))),
+  ));
+  if (latestSource > (await stat(entry)).mtimeMs) {
+    throw new Error(`${project.manifest.name}: dist/ is out of date with source files. Run pnpm --dir ${project.root} build`);
   }
   await assertSafeSiteDirectory(target);
   checkDocumentBasics(entry, await readFile(entry, "utf8"));
@@ -272,12 +296,47 @@ export async function runDeployCommand(target: string, args: DeployCommandOption
   const existingDeployment = existingProject?.manifest.deployment ?? null;
   const protect = args.public ? false : Boolean(args.protect || args.rotateCredentials || existingDeployment?.protected);
   let reusedCredentials = false;
-  const result = await deployWorker(plan.target, plan.entry, {
+  await deployWorker(plan.target, plan.entry, {
     account: args.account ?? existingDeployment?.account,
     assetsRoot: plan.kind === "unmanaged-file" ? undefined : plan.assetsRoot,
     mode: plan.mode,
     name: plan.name,
     protect,
+    onPublished: async (result) => {
+      if (result.credentials) {
+        await saveDeploymentCredentials(result.accountId, plan.name, result.credentials);
+      } else if (args.public) {
+        await deleteDeploymentCredentials(result.accountId, plan.name);
+      }
+
+      if (plan.kind === "managed") {
+        await recordDeployment(plan.project.root, {
+          account: result.account,
+          protected: Boolean(result.credentials),
+          provider: "cloudflare-workers",
+          url: result.url,
+          workerName: plan.name,
+        });
+      } else if (plan.kind === "unmanaged-directory" && !args.noTrack) {
+        await recordProject(plan.target, "html", plan.entry, await packageVersion());
+        await recordDeployment(plan.target, {
+          account: result.account,
+          protected: Boolean(result.credentials),
+          provider: "cloudflare-workers",
+          url: result.url,
+          workerName: plan.name,
+        });
+      }
+
+      process.stdout.write(`Published ${result.url}\n`);
+      if (result.credentials && reusedCredentials) {
+        process.stdout.write(`Basic auth enabled (reusing stored credentials in ${credentialsPath()})\n`);
+      } else if (result.credentials) {
+        process.stdout.write(
+          `Basic auth enabled; username: ${result.credentials.username}, password: ${result.credentials.password}\n`,
+        );
+      }
+    },
     prepareCredentials: async (account: DeployAccount) => {
       if (existingProject && existingDeployment?.credentials) {
         const legacyWorkerName = existingDeployment.workerName;
@@ -316,38 +375,5 @@ export async function runDeployCommand(target: string, args: DeployCommandOption
     },
   });
 
-  if (result.credentials) {
-    await saveDeploymentCredentials(result.accountId, plan.name, result.credentials);
-  } else if (args.public) {
-    await deleteDeploymentCredentials(result.accountId, plan.name);
-  }
-
-  if (plan.kind === "managed") {
-    await recordDeployment(plan.project.root, {
-      account: result.account,
-      protected: Boolean(result.credentials),
-      provider: "cloudflare-workers",
-      url: result.url,
-      workerName: plan.name,
-    });
-  } else if (plan.kind === "unmanaged-directory" && !args.noTrack) {
-    await recordProject(plan.target, "html", plan.entry, await packageVersion());
-    await recordDeployment(plan.target, {
-      account: result.account,
-      protected: Boolean(result.credentials),
-      provider: "cloudflare-workers",
-      url: result.url,
-      workerName: plan.name,
-    });
-  }
-
-  process.stdout.write(`Published ${result.url}\n`);
-  if (result.credentials && reusedCredentials) {
-    process.stdout.write(`Basic auth enabled (reusing stored credentials in ${credentialsPath()})\n`);
-  } else if (result.credentials) {
-    process.stdout.write(
-      `Basic auth enabled; username: ${result.credentials.username}, password: ${result.credentials.password}\n`,
-    );
-  }
   return 0;
 }

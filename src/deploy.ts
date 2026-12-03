@@ -17,6 +17,8 @@ export type { DeployCredentials };
 export const maxWorkerNameLength = 54;
 export const maxStaticAssetBytes = 25 * 1024 * 1024;
 
+export type DeployResult = { account: string; accountId: string; url: string; credentials?: DeployCredentials };
+
 export type DeployPackageMode = "archive" | "single-file" | "static-directory";
 
 async function canonicalDirectory(directory: string): Promise<string> {
@@ -222,10 +224,11 @@ export async function deployWorker(
     credentials?: DeployCredentials;
     mode?: DeployPackageMode;
     name: string;
+    onPublished?: (published: DeployResult) => Promise<void>;
     prepareCredentials?: (account: DeployAccount) => Promise<DeployCredentials | undefined>;
     protect?: boolean;
   },
-): Promise<{ account: string; accountId: string; url: string; credentials?: DeployCredentials }> {
+): Promise<DeployResult> {
   if (options.name.length > maxWorkerNameLength) {
     throw new Error(
       `Worker names must be at most ${maxWorkerNameLength} characters for preview URLs; pass --name <shorter-name>`,
@@ -338,8 +341,10 @@ export async function deployWorker(
     }
 
     const url = deploymentUrl(await readFile(output, "utf8"));
+    const published = { account: account.name, accountId: account.id, url, credentials };
+    await options.onPublished?.(published);
     await verifyDeployment(url, credentials);
-    return { account: account.name, accountId: account.id, url, credentials };
+    return published;
   } finally {
     await rm(temporary, { force: true, recursive: true });
   }
