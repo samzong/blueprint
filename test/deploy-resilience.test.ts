@@ -176,7 +176,7 @@ test("deployment resilience at the CLI boundary", async (t) => {
 
 test("local Wrangler permissions allow only Linux private groups", async () => {
   const permissions: typeof wrangler.trustedLocalPermissions = (info, platform, uid, groups, users) =>
-    wrangler.trustedLocalPermissions(info, platform, uid, groups, users ?? (async () => "alice:x:1000:1000::/home/alice:/bin/sh\n"));
+    wrangler.trustedLocalPermissions(info, platform, uid, groups, users ?? (async () => "alice:x:1000:1000::/home/alice:/bin/sh\n"), undefined, async () => true);
   const info = { uid: 1000, gid: 1000, mode: 0o775 };
   assert.equal(await permissions(info, "linux", 1000, async () => "alice:x:1000:\n"), true);
   for (const [entry, platform, uid, groups] of [
@@ -193,6 +193,67 @@ test("local Wrangler permissions allow only Linux private groups", async () => {
   }
   assert.equal(await permissions(info, "linux", 1000, async () => "alice:x:1000:", async () => { throw new Error("unreadable"); }), false);
   assert.equal(await permissions(info, "linux", 1000, async () => { throw new Error("unreadable"); }), false);
+});
+
+test("Linux private groups require a path without extended POSIX ACL entries", async () => {
+  const info = { uid: 1000, gid: 1000, mode: 0o775 };
+  const groups = async () => "alice:x:1000:\n";
+  const users = async () => "alice:x:1000:1000::/home/alice:/bin/sh\n";
+  assert.equal(await wrangler.trustedLocalPermissions(info, "linux", 1000, groups, users), false);
+  for (const allowed of [false, true]) {
+    let inspected = "";
+    assert.equal(await wrangler.trustedLocalPermissions(info, "linux", 1000, groups, users, "/project/wrangler", async (target) => {
+      inspected = target ?? "";
+      return allowed;
+    }), allowed);
+    assert.equal(inspected, "/project/wrangler");
+    assert.equal(await wrangler.trustedLocalPermissions(info, "linux", 1000, groups, users, undefined, async () => allowed), allowed);
+  }
+});
+
+test("local Wrangler ACL inspection uses getfacl or GNU ls metadata", async (t) => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "blueprint-acl-"));
+  const originalPath = process.env.PATH;
+  const target = path.join(directory, "local wrangler");
+  const calls = path.join(directory, "calls");
+  const getfacl = path.join(directory, "getfacl");
+  const ls = path.join(directory, "ls");
+  const install = async (filename: string, output: string, code = 0) => {
+    await writeFile(filename, `#!${process.execPath}\nimport { appendFileSync } from "node:fs";\nappendFileSync(${JSON.stringify(calls)}, JSON.stringify([process.argv.slice(2), process.env.LC_ALL]) + "\\n");\nprocess.stdout.write(${JSON.stringify(output)});\nprocess.exit(${code});\n`);
+    await chmod(filename, 0o755);
+  };
+  const allowed = () => wrangler.trustedLocalPermissions(
+    { uid: 1000, gid: 1000, mode: 0o775 }, "linux", 1000,
+    async () => "alice:x:1000:\n", async () => "alice:x:1000:1000::/home/alice:/bin/sh\n", target,
+  );
+  process.env.PATH = directory;
+  t.after(async () => {
+    if (originalPath === undefined) delete process.env.PATH;
+    else process.env.PATH = originalPath;
+    await rm(directory, { recursive: true, force: true });
+  });
+  await install(getfacl, "\n");
+  assert.equal(await allowed(), true);
+  const initialCalls = await readFile(calls, "utf8").catch(() => "");
+  await install(getfacl, "user:1001:rwx\n");
+  assert.equal(await allowed(), false);
+  assert.deepEqual(JSON.parse(initialCalls.trim()), [["--skip-base", "--absolute-names", "--", target], "C"]);
+  await install(getfacl, "", 1);
+  assert.equal(await allowed(), false);
+  await rm(getfacl);
+  for (const mode of ["drwxrwxr-x", "-rwxrwxr-x.", "drwxrwxr-x+", "invalid"]) {
+    await writeFile(ls, `#!${process.execPath}\nimport { appendFileSync } from "node:fs";\nappendFileSync(${JSON.stringify(calls)}, JSON.stringify([process.argv.slice(2), process.env.LC_ALL]) + "\\n");\nconsole.log(process.argv[2] === "--version" ? "ls (GNU coreutils) 9.4" : ${JSON.stringify(`  ${mode} 1 alice alice 0 Jan 1 00:00 local wrangler`)});\n`);
+    await chmod(ls, 0o755);
+    assert.equal(await allowed(), ["drwxrwxr-x", "-rwxrwxr-x."].includes(mode));
+  }
+  const metadataCalls = (await readFile(calls, "utf8")).trim().split("\n").map((line) => JSON.parse(line));
+  assert.deepEqual(metadataCalls.slice(-2), [[["--version"], "C"], [["-ld", "--", target], "C"]]);
+  await install(ls, "BSD ls\n");
+  assert.equal(await allowed(), false);
+  await install(ls, "GNU coreutils", 1);
+  assert.equal(await allowed(), false);
+  await rm(ls);
+  assert.equal(await allowed(), false);
 });
 
 test("built-in preview hides private directories but serves ordinary dot paths", { timeout: 10000 }, async (t) => {

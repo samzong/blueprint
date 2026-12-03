@@ -40,12 +40,34 @@ async function assertVersion(command: WranglerCommand): Promise<void> {
   if (!Number.isInteger(major) || major < 4) throw new Error(installGuidance);
 }
 
+async function noExtendedPosixAcl(targetPath?: string): Promise<boolean> {
+  if (!targetPath) return false;
+  const options = { encoding: "utf8" as const, env: { ...process.env, LC_ALL: "C" } };
+  try {
+    const { stdout } = await execFileAsync("getfacl", ["--skip-base", "--absolute-names", "--", targetPath], options);
+    return stdout.trim() === "";
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") return false;
+  }
+  try {
+    const version = await execFileAsync("ls", ["--version"], options);
+    if (!version.stdout.includes("GNU coreutils")) return false;
+    const { stdout } = await execFileAsync("ls", ["-ld", "--", targetPath], options);
+    const modeToken = stdout.trimStart().split(/\s+/)[0] ?? "";
+    return /^[dlcbps-][rwxstST-]{9}\.?$/.test(modeToken);
+  } catch {
+    return false;
+  }
+}
+
 export async function trustedLocalPermissions(
   info: { uid: number; gid: number; mode: number },
   platform = process.platform,
   uid = process.getuid?.(),
   readGroups: () => Promise<string> = () => readFile("/etc/group", "utf8"),
   readUsers: () => Promise<string> = () => readFile("/etc/passwd", "utf8"),
+  targetPath?: string,
+  checkAcl: (targetPath?: string) => Promise<boolean> = noExtendedPosixAcl,
 ): Promise<boolean> {
   if (info.uid !== uid || (info.mode & 0o002) !== 0) return false;
   if ((info.mode & 0o020) === 0) return true;
@@ -57,7 +79,8 @@ export async function trustedLocalPermissions(
     const users = (await readUsers()).split(/\r?\n/).filter(Boolean).map((line) => line.split(":"));
     if (users.some((fields) => fields.length !== 7 || !/^\d+$/.test(fields[2]) || !/^\d+$/.test(fields[3]))) return false;
     const members = users.filter((fields) => Number(fields[3]) === info.gid);
-    return members.length === 1 && Number(members[0][2]) === uid;
+    if (members.length !== 1 || Number(members[0][2]) !== uid) return false;
+    return await checkAcl(targetPath);
   } catch {
     return false;
   }
@@ -74,7 +97,7 @@ async function trustedLocalFile(filename: string, boundary: string): Promise<boo
     let current = start;
     for (;;) {
       const info = await stat(current);
-      if (!(await trustedLocalPermissions(info))) return false;
+      if (!(await trustedLocalPermissions(info, process.platform, process.getuid?.(), undefined, undefined, current))) return false;
       if (current === boundary || current === root) break;
       current = path.dirname(current);
     }
