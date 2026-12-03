@@ -1,6 +1,6 @@
 import { execFile, spawn } from "node:child_process";
 import { constants } from "node:fs";
-import { access, realpath, stat } from "node:fs/promises";
+import { access, readFile, realpath, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -40,6 +40,24 @@ async function assertVersion(command: WranglerCommand): Promise<void> {
   if (!Number.isInteger(major) || major < 4) throw new Error(installGuidance);
 }
 
+export async function trustedLocalPermissions(
+  info: { uid: number; gid: number; mode: number },
+  platform = process.platform,
+  uid = process.getuid?.(),
+  readGroups: () => Promise<string> = () => readFile("/etc/group", "utf8"),
+): Promise<boolean> {
+  if (info.uid !== uid || (info.mode & 0o002) !== 0) return false;
+  if ((info.mode & 0o020) === 0) return true;
+  if (platform !== "linux" || info.gid !== uid) return false;
+  try {
+    const groups = (await readGroups()).split(/\r?\n/).map((line) => line.split(":"));
+    const matches = groups.filter((fields) => fields.length === 4 && fields[2] === String(info.gid));
+    return matches.length === 1 && matches[0][0] !== "" && matches[0][3] === "";
+  } catch {
+    return false;
+  }
+}
+
 async function trustedLocalFile(filename: string, boundary: string): Promise<boolean> {
   if (!(await isFile(filename))) return false;
   const root = await realpath(boundary);
@@ -51,7 +69,7 @@ async function trustedLocalFile(filename: string, boundary: string): Promise<boo
     let current = start;
     for (;;) {
       const info = await stat(current);
-      if (info.uid !== process.getuid?.() || (info.mode & 0o022) !== 0) return false;
+      if (!(await trustedLocalPermissions(info))) return false;
       if (current === boundary || current === root) break;
       current = path.dirname(current);
     }
@@ -60,6 +78,7 @@ async function trustedLocalFile(filename: string, boundary: string): Promise<boo
 }
 
 export async function resolveWrangler(): Promise<WranglerCommand> {
+  let versionError: unknown;
   const names = process.platform === "win32" ? ["wrangler.exe", "wrangler.cmd"] : ["wrangler"];
   for (const directory of (process.env.PATH ?? (process.platform === "win32" ? "" : "/usr/bin:/bin")).split(path.delimiter)) {
     for (const name of names) {
@@ -76,7 +95,7 @@ export async function resolveWrangler(): Promise<WranglerCommand> {
         await assertVersion(command);
         return command;
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") versionError = error;
       }
     }
   }
@@ -101,15 +120,19 @@ export async function resolveWrangler(): Promise<WranglerCommand> {
         if (await trustedLocalFile(filename, boundary)) {
           const command = await commandFor(filename);
           if (!(await trustedLocalFile(command.prefix[0] ?? command.file, boundary))) continue;
-          await assertVersion(command);
-          return command;
+          try {
+            await assertVersion(command);
+            return command;
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== "ENOENT") versionError = error;
+          }
         }
       }
       if (directory === boundary) break;
       directory = path.dirname(directory);
     }
   }
-  throw new Error(installGuidance);
+  throw versionError ?? new Error(installGuidance);
 }
 
 function parseAccounts(output: string): DeployAccount[] {
@@ -165,8 +188,22 @@ export async function resolveDeployAccount(requested?: string, command?: Wrangle
   let whoami: string;
   try {
     ({ stdout: whoami } = await execFileAsync(wrangler.file, [...wrangler.prefix, "whoami", "--json"], { encoding: "utf8" }));
-  } catch {
-    throw new Error(authenticationGuidance);
+  } catch (error) {
+    const failure = error as { stdout?: string; stderr?: string };
+    let loggedOut = false;
+    try {
+      loggedOut = JSON.parse(failure.stdout ?? "null")?.loggedIn === false;
+    } catch {
+      loggedOut = false;
+    }
+    let detail = loggedOut ? "" : (failure.stderr ?? "").split(/\r?\n/).find((line) => line.trim())?.trim() ?? "";
+    for (const [key, value] of Object.entries(process.env)) {
+      if (value && /token|secret|password/i.test(key)) detail = detail.split(value).join("[redacted]");
+    }
+    detail = detail
+      .replace(/\bbearer\s+(?:"[^"]*"|'[^']*'|[^\s,;"']+)/gi, "Bearer [redacted]")
+      .replace(/\b([\w-]*token[\w-]*["']?\s*(?:[:=]\s*|\s+))(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi, "$1[redacted]");
+    throw new Error(`${authenticationGuidance}${detail ? ` (${detail})` : ""}`);
   }
   return await selectAccount(parseAccounts(whoami), requested ?? process.env.CLOUDFLARE_ACCOUNT_ID);
 }
