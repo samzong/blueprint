@@ -45,6 +45,7 @@ export async function trustedLocalPermissions(
   platform = process.platform,
   uid = process.getuid?.(),
   readGroups: () => Promise<string> = () => readFile("/etc/group", "utf8"),
+  readUsers: () => Promise<string> = () => readFile("/etc/passwd", "utf8"),
 ): Promise<boolean> {
   if (info.uid !== uid || (info.mode & 0o002) !== 0) return false;
   if ((info.mode & 0o020) === 0) return true;
@@ -52,7 +53,11 @@ export async function trustedLocalPermissions(
   try {
     const groups = (await readGroups()).split(/\r?\n/).map((line) => line.split(":"));
     const matches = groups.filter((fields) => fields.length === 4 && fields[2] === String(info.gid));
-    return matches.length === 1 && matches[0][0] !== "" && matches[0][3] === "";
+    if (matches.length !== 1 || matches[0][0] === "" || matches[0][3] !== "") return false;
+    const users = (await readUsers()).split(/\r?\n/).filter(Boolean).map((line) => line.split(":"));
+    if (users.some((fields) => fields.length !== 7 || !/^\d+$/.test(fields[2]) || !/^\d+$/.test(fields[3]))) return false;
+    const members = users.filter((fields) => Number(fields[3]) === info.gid);
+    return members.length === 1 && Number(members[0][2]) === uid;
   } catch {
     return false;
   }

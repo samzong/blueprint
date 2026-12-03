@@ -36,7 +36,8 @@ async function checkedPath(root: string, target: string): Promise<string> {
   if (!isInside(root, target)) throw Object.assign(new Error("Forbidden"), { status: 403 });
   let current = root;
   for (const component of path.relative(root, target).split(path.sep).filter(Boolean)) {
-    if (component === ".blueprint" || component === ".git") {
+    const name = component.toLowerCase();
+    if (name === ".blueprint" || name === ".git") {
       throw Object.assign(new Error("Not found"), { status: 404 });
     }
     current = path.join(current, component);

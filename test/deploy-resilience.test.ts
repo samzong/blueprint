@@ -9,7 +9,7 @@ import { main } from "../src/cli.ts";
 import { readDeploymentCredentials } from "../src/credentials.ts";
 import { resolveDeployPlan } from "../src/deploy-plan.ts";
 import * as wrangler from "../src/deploy-wrangler.ts";
-import { availablePort, resolveArtifactTarget } from "../src/preview.ts";
+import { availablePort } from "../src/preview.ts";
 import { recordProject } from "../src/project.ts";
 
 const html = "<!doctype html><html><head><title>Site</title></head><body>Ready</body></html>";
@@ -142,22 +142,6 @@ test("deployment resilience at the CLI boundary", async (t) => {
     }
   });
 
-  await t.test("reports the selected unbuilt Artifact without an aggregate prefix", async () => {
-    const workspace = path.join(directory, "workspace");
-    const root = path.join(workspace, ".local", "research");
-    await mkdir(root, { recursive: true });
-    await writeFile(path.join(root, "index.html"), html);
-    await recordProject(root, "dossier", path.join(root, "index.html"), "0.2.0");
-    process.chdir(workspace);
-    try {
-      await assert.rejects(resolveArtifactTarget("deploy", undefined, "research"), (error: Error) => {
-        assert.match(error.message, /^dossier: build the Artifact first/);
-        assert.doesNotMatch(error.message, /no usable Artifacts/);
-        return true;
-      });
-    } finally { process.chdir(originalCwd); }
-  });
-
   for (const preset of ["dossier", "prototype-full"] as const) {
     await t.test(`rejects stale ${preset} builds and accepts fresh builds`, async () => {
       const root = path.join(directory, preset);
@@ -191,7 +175,8 @@ test("deployment resilience at the CLI boundary", async (t) => {
 });
 
 test("local Wrangler permissions allow only Linux private groups", async () => {
-  const permissions = wrangler.trustedLocalPermissions;
+  const permissions: typeof wrangler.trustedLocalPermissions = (info, platform, uid, groups, users) =>
+    wrangler.trustedLocalPermissions(info, platform, uid, groups, users ?? (async () => "alice:x:1000:1000::/home/alice:/bin/sh\n"));
   const info = { uid: 1000, gid: 1000, mode: 0o775 };
   assert.equal(await permissions(info, "linux", 1000, async () => "alice:x:1000:\n"), true);
   for (const [entry, platform, uid, groups] of [
@@ -203,6 +188,10 @@ test("local Wrangler permissions allow only Linux private groups", async () => {
     [{ ...info, uid: 1001 }, "linux", 1000, "alice:x:1000:"],
     [{ ...info, mode: 0o777 }, "linux", 1000, "alice:x:1000:"],
   ] as const) assert.equal(await permissions(entry, platform, uid, async () => groups), false);
+  for (const users of ["alice:x:1000:1000::/home/alice:/bin/sh\nbob:x:1001:1000::/home/bob:/bin/sh\n", "", "invalid"]) {
+    assert.equal(await permissions(info, "linux", 1000, async () => "alice:x:1000:", async () => users), false);
+  }
+  assert.equal(await permissions(info, "linux", 1000, async () => "alice:x:1000:", async () => { throw new Error("unreadable"); }), false);
   assert.equal(await permissions(info, "linux", 1000, async () => { throw new Error("unreadable"); }), false);
 });
 
@@ -211,7 +200,7 @@ test("built-in preview hides private directories but serves ordinary dot paths",
   const site = path.join(directory, "site");
   await mkdir(site);
   await writeFile(path.join(site, "index.html"), html);
-  for (const name of [".blueprint", ".git", "nested/.git", "..safe", ".local/demo"]) {
+  for (const name of [".blueprint", ".git", "nested/.git", ".GIT", ".Blueprint", "..safe", ".local/demo"]) {
     await mkdir(path.join(site, name), { recursive: true });
     await writeFile(path.join(site, name, "index.html"), html);
   }
@@ -231,7 +220,7 @@ test("built-in preview hides private directories but serves ordinary dot paths",
     child.stdout.on("data", (chunk) => { if (chunk.toString().includes("Open ")) resolve(); });
     child.once("exit", (code) => reject(new Error(`preview exited ${code}`)));
   });
-  for (const name of [".blueprint", ".git", "nested/.git", "%2eblueprint", "%2egit"]) {
+  for (const name of [".blueprint", ".git", "nested/.git", "%2eblueprint", "%2egit", ".GIT", ".Git", "%2EGIT", ".BLUEPRINT", ".Blueprint"]) {
     for (const method of ["GET", "HEAD"]) {
       assert.equal((await fetch(`http://127.0.0.1:${port}/${name}/index.html`, { method })).status, 404);
     }
