@@ -42,6 +42,7 @@ async function checkCompiledSources(preset: ProjectPreset, target: string): Prom
   if (missing.length > 0) {
     throw new Error(
       `${preset} compiles authored source files. Missing inputs in ${JSON.stringify(path.resolve(target))}: ${missing.join(", ")}.\n` +
+      (preset === "slides" ? "Slides require src/slides.json and slide HTML (src/slides.html or the configured locale HTML).\n" : "") +
       `Write the source files first, or ask your coding agent with the installed Blueprint Skill to create them.\n` +
       `Empty-directory starter presets are html, prototype-lite, prototype-full, progress, and dossier.`,
     );
@@ -134,6 +135,13 @@ export async function runCreateCommand(args: CreateCommandOptions): Promise<numb
       }
       const adoptingExternal = existingEntries.length > 0;
       if (adoptingExternal) {
+        const gitEntry = await lstat(path.join(resolvedTarget, ".git")).catch((error: NodeJS.ErrnoException) => {
+          if (error.code !== "ENOENT") throw error;
+          return undefined;
+        });
+        if (gitEntry) {
+          throw new Error(`${resolvedTarget}: refusing to adopt a Git repository root as an html Artifact; pass a dedicated subdirectory`);
+        }
         await assertSafeSiteDirectory(resolvedTarget);
         validateAsExternal = true;
       }

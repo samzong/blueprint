@@ -62,6 +62,14 @@ Choose the smallest layout that communicates the claim:
 - Attribution: `.credits`, `.credits-list`
 
 Add `dark` to a section for the supported dark surface. Theme components and optional chrome adapt automatically.
+The dark surface is `#0c1020`. Dark sections use these tokens:
+
+- `--dify-blue: #6ea8fe` and `--dify-blue-deep: #93c5fd` for brand text.
+- `--dify-blue-tint: rgba(110, 168, 254, 0.16)` for blue surfaces, also exposed as `--dify-blue-soft`.
+- `--dify-blue-ring: rgba(110, 168, 254, 0.34)` for blue borders, also exposed as `--dify-blue-line`.
+- `--positive: #7fe0ac`, `--caution: #f5c46b`, and `--danger: #ff9ca3` for status text.
+
+SVGs inherit the text color unless they declare `fill`. Keep `fill="none"` on outline SVGs.
 
 ## Composition and rhythm
 
@@ -74,7 +82,7 @@ Add `dark` to a section for the supported dark surface. Theme components and opt
 - Architecture nodes describe ownership or data flow, not decorative boxes.
 - Process arrows need an actual sequence.
 - Use a real image stage only when the image carries evidence or atmosphere.
-- Keep code below roughly 20 visible lines; extract the important region.
+- Keep code at 20 visible lines or fewer. Extract the important region. The code block allows 640px with 20px vertical padding.
 - Avoid more than four columns.
 - Avoid nested cards, oversized pill collections, emoji icons, and generic stock dashboards.
 - Put compact sources on the slide when they support a visible claim; keep longer caveats in speaker notes.

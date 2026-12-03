@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { inferCurrentAgent, runSkillCommand } from "../src/skill-install.ts";
@@ -128,4 +128,33 @@ test("lists agent IDs when no hosts are detected or an unknown host is requested
   assert.match(fixture.output().stderr, /unknown-host \(unknown-agent-id\)/);
   assert.match(fixture.output().stderr, /Pass --agent <id>/);
   assert.match(fixture.output().stderr, /Agent IDs: claude-code, codex/);
+});
+
+test("previews detected agents without confirmation in a non-TTY shell", async (t) => {
+  const fixture = await installFixture(t);
+  await mkdir(path.join(fixture.home, ".claude"));
+  assert.equal(await runSkillCommand({ dryRun: true }, fixture.runtime), 0);
+  assert.equal(fixture.output().stderr, "");
+  assert.deepEqual(await readdir(path.join(fixture.home, ".claude")), []);
+  assert.deepEqual(await readdir(fixture.cwd), []);
+});
+
+test("requires explicit confirmation for wildcard project or non-TTY installs", async (t) => {
+  const fixture = await installFixture(t);
+  for (const [isTTY, scope] of [[true, "project"], [false, "user"], [false, "project"]] as const) {
+    fixture.runtime.isTTY = isTTY;
+    fixture.clear();
+    assert.equal(await runSkillCommand({ agents: ["*"], scope, scopeSet: true, dryRun: true }, fixture.runtime), 1);
+    assert.match(fixture.output().stderr, /50\+.*host directories/);
+    assert.match(fixture.output().stderr, /--agent <id>/);
+    assert.match(fixture.output().stderr, /--yes/);
+    assert.deepEqual(await readdir(fixture.cwd), []);
+    assert.deepEqual(await readdir(fixture.home), []);
+  }
+  fixture.runtime.isTTY = false;
+  fixture.clear();
+  assert.equal(await runSkillCommand({ agents: ["*"], scope: "project", scopeSet: true, yes: true, dryRun: true }, fixture.runtime), 0);
+  assert.deepEqual(await readdir(fixture.cwd), []);
+  assert.equal(await runSkillCommand({ agents: ["codex"], scope: "project", scopeSet: true }, fixture.runtime), 0);
+  assert.match(await readFile(path.join(fixture.cwd, ".agents/skills/blueprint/SKILL.md"), "utf8"), /name: blueprint/);
 });

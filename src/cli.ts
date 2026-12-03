@@ -91,7 +91,7 @@ export function parseArgs(argv: string[]): ParsedArgs {
 
     if (value === "--output" && (command === "create" || command === "export")) {
       output = rest[++index];
-      if (!output) throw new Error("--output requires a path");
+      if (!output || (output.startsWith("-") && output !== "-")) throw new Error("--output requires a path");
       continue;
     }
 
@@ -115,7 +115,7 @@ export function parseArgs(argv: string[]): ParsedArgs {
 
     if (value === "--root" && (command === "preview" || command === "list")) {
       root = rest[++index];
-      if (!root || root.startsWith("--")) throw new Error("--root requires a path");
+      if (!root || (root.startsWith("-") && root !== "-")) throw new Error("--root requires a path");
       continue;
     }
 
@@ -196,13 +196,13 @@ export function parseArgs(argv: string[]): ParsedArgs {
     if (command === "skill") {
       if (value === "--scope") {
         scope = rest[++index];
-        if (!scope) throw new Error("--scope requires user or project");
+        if (!scope || (scope.startsWith("-") && scope !== "-")) throw new Error("--scope requires user or project");
         scopeSet = true;
         continue;
       }
       if (value === "--agent") {
         const agent = rest[++index];
-        if (!agent) throw new Error("--agent requires an id");
+        if (!agent || (agent.startsWith("-") && agent !== "-")) throw new Error("--agent requires an id");
         agents.push(agent);
         continue;
       }

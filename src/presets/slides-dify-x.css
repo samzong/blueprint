@@ -280,6 +280,16 @@ html[lang^="zh"] .reveal li {
   color: var(--dify-blue-deep);
 }
 
+:where(.reveal) svg {
+  display: block;
+  max-width: 100%;
+  font-family: var(--font-sans);
+}
+
+:where(.reveal svg:not([fill])) {
+  fill: currentColor;
+}
+
 .reveal pre {
   width: 100%;
   margin: 0;
@@ -291,13 +301,13 @@ html[lang^="zh"] .reveal li {
 
 .reveal pre code {
   display: block;
-  max-height: 560px;
-  padding: 24px 28px;
+  max-height: 640px;
+  padding: 20px 26px;
   overflow: auto;
   background: transparent;
   color: #e7eaf2;
   font-size: 20px;
-  line-height: 1.55;
+  line-height: 1.5;
 }
 
 .slide-shell {
@@ -911,6 +921,15 @@ html[lang^="zh"] .reveal li {
 }
 
 .reveal .slides section.dark {
+  --dify-blue: #6ea8fe;
+  --dify-blue-deep: #93c5fd;
+  --dify-blue-tint: rgba(110, 168, 254, 0.16);
+  --dify-blue-ring: rgba(110, 168, 254, 0.34);
+  --dify-blue-soft: var(--dify-blue-tint);
+  --dify-blue-line: var(--dify-blue-ring);
+  --positive: #7fe0ac;
+  --caution: #f5c46b;
+  --danger: #ff9ca3;
   --paper: #0c1020;
   --surface: rgba(255, 255, 255, 0.07);
   --surface-alt: rgba(255, 255, 255, 0.11);

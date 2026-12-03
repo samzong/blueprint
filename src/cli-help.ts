@@ -45,8 +45,11 @@ PASS means numeric screening only, not accessibility conformance.`,
   blueprint create <preset> [directory] [options]
 
 Presets:
-  architecture, pitch, briefing, archive, slides, progress
-    Build one HTML file from source content
+  architecture, pitch, briefing, archive, slides
+    Build one HTML file from authored source content
+  progress
+    Scaffold src/progress.json in an empty directory
+    Recompile index.html from src/progress.json on each rerun
   html
     Create a standalone HTML artifact
   prototype-lite
