@@ -47,7 +47,7 @@ export async function runSkillCommand(values: InstallFlagValues, runtime: Instal
     return 1;
   }
 
-  if (flags.agents?.includes("*") && (flags.scope === "project" || !isTTY) && !flags.yes) {
+  if (flags.agents?.includes("*") && !flags.dryRun && (flags.scope === "project" || !isTTY) && !flags.yes) {
     stderr.write(
       "--agent '*' creates 50+ host directories in the selected scope.\n" +
       "For project repositories, select a specific host with --agent <id>.\n" +
@@ -62,7 +62,7 @@ export async function runSkillCommand(values: InstallFlagValues, runtime: Instal
     scope: flags.scope,
     agents: flags.agents,
     force: flags.force,
-    yes: flags.yes || (!isTTY && flags.dryRun),
+    yes: Boolean(flags.yes || flags.dryRun),
     dryRun: flags.dryRun,
     scopeSet: flags.scopeSet,
     promptScope: isTTY,

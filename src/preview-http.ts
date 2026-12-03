@@ -32,12 +32,25 @@ function isInside(root: string, target: string): boolean {
   return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
 }
 
+function isPrivatePreviewComponent(component: string): boolean {
+  const name = component.toLowerCase();
+  return (
+    name === ".blueprint" ||
+    name === ".blueprint.json" ||
+    name === ".git" ||
+    name === ".env" ||
+    name.startsWith(".env.") ||
+    name === ".dev.vars" ||
+    name.startsWith(".dev.vars.") ||
+    name === ".npmrc"
+  );
+}
+
 async function checkedPath(root: string, target: string): Promise<string> {
   if (!isInside(root, target)) throw Object.assign(new Error("Forbidden"), { status: 403 });
   let current = root;
   for (const component of path.relative(root, target).split(path.sep).filter(Boolean)) {
-    const name = component.toLowerCase();
-    if (name === ".blueprint" || name === ".git") {
+    if (isPrivatePreviewComponent(component)) {
       throw Object.assign(new Error("Not found"), { status: 404 });
     }
     current = path.join(current, component);

@@ -265,6 +265,20 @@ test("built-in preview hides private directories but serves ordinary dot paths",
     await mkdir(path.join(site, name), { recursive: true });
     await writeFile(path.join(site, name, "index.html"), html);
   }
+  await recordProject(site, "html", path.join(site, "index.html"), "0.2.0");
+  const secretFiles = [
+    ".env",
+    ".env.local",
+    ".dev.vars",
+    ".dev.vars.production",
+    ".npmrc",
+    "nested/.env",
+    "nested/.blueprint.json",
+  ];
+  for (const file of secretFiles) {
+    await mkdir(path.dirname(path.join(site, file)), { recursive: true });
+    await writeFile(path.join(site, file), file.endsWith(".json") ? "{}\n" : "SECRET=1\n");
+  }
   const port = await availablePort();
   const child = spawn(process.execPath, [path.resolve("src/bin.ts"), "preview", site, "--port", String(port)], {
     env: { ...process.env, PATH: directory }, stdio: ["ignore", "pipe", "pipe"],
@@ -284,6 +298,11 @@ test("built-in preview hides private directories but serves ordinary dot paths",
   for (const name of [".blueprint", ".git", "nested/.git", "%2eblueprint", "%2egit", ".GIT", ".Git", "%2EGIT", ".BLUEPRINT", ".Blueprint"]) {
     for (const method of ["GET", "HEAD"]) {
       assert.equal((await fetch(`http://127.0.0.1:${port}/${name}/index.html`, { method })).status, 404);
+    }
+  }
+  for (const file of [".blueprint.json", ...secretFiles, "%2eblueprint.json", "%2eenv", ".Blueprint.JSON", ".ENV"]) {
+    for (const method of ["GET", "HEAD"]) {
+      assert.equal((await fetch(`http://127.0.0.1:${port}/${file}`, { method })).status, 404, `${method} ${file}`);
     }
   }
   for (const name of ["..safe", ".local/demo"]) {
