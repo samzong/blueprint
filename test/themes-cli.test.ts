@@ -6,7 +6,8 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { checkEntry, main, parseArgs } from "../src/cli.ts";
+import { checkEntry, main, parseArgs, preview } from "../src/cli.ts";
+import { resolveDeployPlan } from "../src/deploy-plan.ts";
 import { readProject } from "../src/project.ts";
 
 const repository = fileURLToPath(new URL("..", import.meta.url));
@@ -218,8 +219,30 @@ test("parses theme CLI flags and rejects invalid preset combinations", async () 
   });
 
   assert.throws(() => parseArgs(["create", "html", "demo", "--theme", "acme", "--no-theme"]), /cannot be combined/);
-  assert.throws(() => parseArgs(["create", "pitch", "demo", "--theme", "acme"]), /only supported for the html preset/);
-  assert.throws(() => parseArgs(["create", "slides", "demo", "--no-theme"]), /only supported for the html preset/);
+  assert.throws(
+    () => parseArgs(["create", "pitch", "demo", "--theme", "acme"]),
+    /only supported for html, prototype-lite, and prototype-full/,
+  );
+  assert.throws(
+    () => parseArgs(["create", "slides", "demo", "--no-theme"]),
+    /src\/slides\.json/,
+  );
+  assert.deepEqual(parseArgs(["create", "prototype-lite", "demo", "--theme", "acme"]), {
+    command: "create",
+    output: undefined,
+    port: 0,
+    preset: "prototype-lite",
+    target: "demo",
+    theme: "acme",
+  });
+  assert.deepEqual(parseArgs(["create", "prototype-full", "demo", "--no-theme"]), {
+    command: "create",
+    noTheme: true,
+    output: undefined,
+    port: 0,
+    preset: "prototype-full",
+    target: "demo",
+  });
   assert.throws(() => parseArgs(["theme"]), /expected theme list, theme check, or theme use/);
   assert.throws(() => parseArgs(["theme", "use"]), /expected theme use <id> or theme use --clear/);
   assert.throws(() => parseArgs(["theme", "use", "--clear", "acme"]), /--clear cannot be combined/);
@@ -272,6 +295,90 @@ test("adopting existing HTML ignores the global default theme unless --theme is 
       assert.equal(
         await readFile(path.join(themedSite, ".blueprint", "theme", "STYLE.md"), "utf8"),
         "# Brand Default\n",
+      );
+    });
+  } finally {
+    await rm(workspace, { force: true, recursive: true });
+  }
+});
+
+test("supports user theme snapshots on prototype-lite and prototype-full and catches hidden theme asset leaks on check", async () => {
+  const workspace = await mkdtemp(path.join(os.tmpdir(), "blueprint-proto-theme-"));
+  try {
+    await withConfigDir(async (configDir) => {
+      await writeTheme(configDir, "acme", {
+        "STYLE.md": "# Acme Prototype Theme\n",
+        "assets/logo.svg": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/></svg>',
+        "theme.json": JSON.stringify({ brand: { logo: "assets/logo.svg", name: "Acme" }, preset: "html" }),
+      });
+      await writeTheme(configDir, "alt", { "STYLE.md": "# Alt Theme\n" });
+      await captureMain(["theme", "use", "acme"]);
+
+      for (const preset of ["prototype-lite", "prototype-full"] as const) {
+        const dir = path.join(workspace, `${preset}-default`);
+        const res = await captureMain(["create", preset, dir]);
+        assert.equal(res.code, 0);
+        assert.match(res.stdout, /^Using theme: acme\n/);
+        assert.equal((await readProject(dir)).theme?.id, "acme");
+        assert.equal(await readFile(path.join(dir, ".blueprint", "theme", "STYLE.md"), "utf8"), "# Acme Prototype Theme\n");
+        assert.equal(await checkEntry(dir), path.join(dir, "index.html"));
+
+        const entryPath = path.join(dir, "index.html");
+        const originalHtml = await readFile(entryPath, "utf8");
+        const editedHtml = originalHtml.replace("</title>", " Custom</title>");
+        await writeFile(entryPath, editedHtml);
+
+        const switchRes = await captureMain(["create", preset, dir, "--theme", "alt"]);
+        assert.equal(switchRes.code, 0);
+        assert.match(switchRes.stdout, /^Using theme: alt\n/);
+        assert.equal((await readProject(dir)).theme?.id, "alt");
+        assert.equal(await readFile(entryPath, "utf8"), editedHtml);
+
+        const clearRes = await captureMain(["create", preset, dir, "--no-theme"]);
+        assert.equal(clearRes.code, 0);
+        assert.equal((await readProject(dir)).theme, undefined);
+        await assert.rejects(readFile(path.join(dir, ".blueprint", "theme", "STYLE.md")));
+        assert.equal(await checkEntry(dir), entryPath);
+
+        const unthemedDir = path.join(workspace, `${preset}-plain`);
+        const plainRes = await captureMain(["create", preset, unthemedDir, "--no-theme"]);
+        assert.equal(plainRes.code, 0);
+        assert.doesNotMatch(plainRes.stdout, /Using theme:/);
+        assert.equal((await readProject(unthemedDir)).theme, undefined);
+
+        const missingThemeDir = path.join(workspace, `${preset}-missing-theme`);
+        await assert.rejects(main(["create", preset, missingThemeDir, "--theme", "does-not-exist"]), /not found/);
+        await assert.rejects(readFile(path.join(missingThemeDir, "index.html")), { code: "ENOENT" });
+      }
+
+      const htmlLeaky = path.join(workspace, "html-leaky");
+      assert.equal((await captureMain(["create", "html", htmlLeaky, "--theme", "acme"])).code, 0);
+      await writeFile(
+        path.join(htmlLeaky, "index.html"),
+        '<!doctype html><html><head><title>Leaky</title></head><body><img src=".blueprint/theme/assets/logo.svg" alt="logo"></body></html>',
+      );
+      await assert.rejects(checkEntry(htmlLeaky), /hidden path.*\.blueprint\/theme\/assets\/logo\.svg/);
+
+      const protoLeaky = path.join(workspace, "proto-leaky");
+      assert.equal((await captureMain(["create", "prototype-lite", protoLeaky, "--theme", "acme"])).code, 0);
+      const protoHtml = await readFile(path.join(protoLeaky, "index.html"), "utf8");
+      await writeFile(
+        path.join(protoLeaky, "index.html"),
+        protoHtml.replace("<body>", '<body><img src=".blueprint/theme/assets/logo.svg" alt="logo">'),
+      );
+      await assert.rejects(checkEntry(protoLeaky), /hidden path.*\.blueprint\/theme\/assets\/logo\.svg/);
+      await assert.rejects(preview(protoLeaky, undefined, 0), /hidden path.*\.blueprint\/theme\/assets\/logo\.svg/);
+
+      const protoFullLeaky = path.join(workspace, "proto-full-leaky");
+      assert.equal((await captureMain(["create", "prototype-full", protoFullLeaky, "--theme", "acme"])).code, 0);
+      await mkdir(path.join(protoFullLeaky, "dist"), { recursive: true });
+      await writeFile(
+        path.join(protoFullLeaky, "dist", "index.html"),
+        '<!doctype html><html><head><title>Built</title></head><body><img src=".blueprint/theme/assets/logo.svg" alt="logo"></body></html>',
+      );
+      await assert.rejects(
+        resolveDeployPlan(protoFullLeaky, {}),
+        /hidden path.*\.blueprint\/theme\/assets\/logo\.svg/,
       );
     });
   } finally {

@@ -1,11 +1,17 @@
 import { createHash } from "node:crypto";
 import { lstat, readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
-import { credentialsPath, deleteDeploymentCredentials, readDeploymentCredentials, saveDeploymentCredentials } from "./credentials.ts";
+import {
+  credentialsPath,
+  deleteDeploymentCredentials,
+  listDeploymentCredentials,
+  readDeploymentCredentials,
+  saveDeploymentCredentials,
+} from "./credentials.ts";
 import { assertSafeSiteDirectory, deployWorker, maxWorkerNameLength, type DeployAccount, type DeployPackageMode } from "./deploy.ts";
 import { checkDocumentBasics, checkExternalHtml } from "./presets/check.ts";
 import { findProjectOrNull, projectFilename, readProject, recordDeployment, recordProject, type ProjectManifest } from "./project.ts";
-import { checkEntry } from "./preview.ts";
+import { checkEntry, resolveArtifactTarget } from "./preview.ts";
 import { packageVersion } from "./create-project.ts";
 
 export type DeployCommandOptions = {
@@ -20,6 +26,27 @@ export type DeployCommandOptions = {
   public?: boolean;
   rotateCredentials?: boolean;
 };
+
+export type CredentialsCommandOptions = {
+  account?: string;
+  json?: boolean;
+  name?: string;
+  project?: string;
+  target?: string;
+};
+
+function normalizeWorkerSegment(raw: string, fallbackPrefix: string): string {
+  const ascii = raw
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  if (ascii && !/[^\x00-\x7f]/.test(raw)) return ascii;
+  if (/[\p{L}\p{N}]/u.test(raw)) {
+    const digest = createHash("sha256").update(raw, "utf8").digest("hex").slice(0, 8);
+    return ascii ? `${ascii}-${digest}` : `${fallbackPrefix}-${digest}`;
+  }
+  return ascii;
+}
 
 export async function deriveWorkerName(projectRoot: string, projectName: string, isDirectory: boolean): Promise<string> {
   const resolvedRoot = path.resolve(projectRoot);
@@ -39,15 +66,12 @@ export async function deriveWorkerName(projectRoot: string, projectName: string,
     directory = parent;
   }
 
-  const rawName =
-    repository && !(isDirectory && directory === resolvedRoot && repository === projectName)
-      ? `${repository}-${projectName}`
-      : projectName;
-  const value = rawName
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-  if (!value) throw new Error("cannot derive a Worker name; pass --name <name>");
+  const projectSegment = normalizeWorkerSegment(projectName, "artifact");
+  if (!projectSegment) throw new Error("cannot derive a Worker name; pass --name <name>");
+
+  const includeRepo = Boolean(repository && !(isDirectory && directory === resolvedRoot && repository === projectName));
+  const repoSegment = includeRepo && repository ? normalizeWorkerSegment(repository, "repo") : "";
+  const value = repoSegment ? `${repoSegment}-${projectSegment}` : projectSegment;
   if (value.length > maxWorkerNameLength) {
     const suffix = createHash("sha256").update(value).digest("hex").slice(0, 8);
     return `${value.slice(0, maxWorkerNameLength - suffix.length - 1).replace(/-+$/g, "")}-${suffix}`;
@@ -124,7 +148,11 @@ async function builtProjectPlan(
     throw new Error(`${project.manifest.name}: dist/ is out of date with source files. Run pnpm --dir ${project.root} build`);
   }
   await assertSafeSiteDirectory(target);
-  checkDocumentBasics(entry, await readFile(entry, "utf8"));
+  const builtHtml = await readFile(entry, "utf8");
+  checkDocumentBasics(entry, builtHtml);
+  if (project.manifest.preset === "prototype-full") {
+    checkExternalHtml(entry, builtHtml, { allowLocalAssets: true });
+  }
   const name = options.name ?? project.manifest.deployment?.workerName ??
     await deriveWorkerName(project.root, project.manifest.name, true);
   return { assetsRoot: target, entry, kind: "managed", mode: "static-directory", name, project, target };
@@ -330,7 +358,9 @@ export async function runDeployCommand(target: string, args: DeployCommandOption
 
       process.stdout.write(`Published ${result.url}\n`);
       if (result.credentials && reusedCredentials) {
-        process.stdout.write(`Basic auth enabled (reusing stored credentials in ${credentialsPath()})\n`);
+        process.stdout.write(
+          `Basic auth enabled (reusing stored credentials in ${credentialsPath()}). Run blueprint credentials ${JSON.stringify(plan.target)} to view.\n`,
+        );
       } else if (result.credentials) {
         process.stdout.write(
           `Basic auth enabled; username: ${result.credentials.username}, password: ${result.credentials.password}\n`,
@@ -375,5 +405,80 @@ export async function runDeployCommand(target: string, args: DeployCommandOption
     },
   });
 
+  return 0;
+}
+
+export async function runCredentialsCommand(args: CredentialsCommandOptions): Promise<number> {
+  let workerName: string;
+  let url: string | undefined;
+
+  if (args.name && !args.target && !args.project) {
+    workerName = args.name;
+  } else {
+    const target = await resolveArtifactTarget("credentials", args.target, args.project);
+    const resolvedTarget = path.resolve(target);
+    const targetStat = await stat(resolvedTarget);
+    const project = await findProjectOrNull(resolvedTarget);
+    if (
+      project &&
+      (resolvedTarget === project.root ||
+        resolvedTarget === path.resolve(project.root, project.manifest.entry) ||
+        ((project.manifest.preset === "prototype-full" || project.manifest.preset === "dossier") &&
+          (resolvedTarget === path.join(project.root, "dist") ||
+            resolvedTarget === path.join(project.root, "dist", "index.html"))))
+    ) {
+      workerName =
+        args.name ??
+        project.manifest.deployment?.workerName ??
+        (await deriveWorkerName(project.root, project.manifest.name, true));
+      url = project.manifest.deployment?.workerName === workerName ? project.manifest.deployment.url : undefined;
+    } else if (targetStat.isDirectory()) {
+      workerName = args.name ?? (await deriveWorkerName(resolvedTarget, path.basename(resolvedTarget), true));
+    } else {
+      const stem = path.basename(resolvedTarget, path.extname(resolvedTarget)) || path.basename(resolvedTarget);
+      workerName = args.name ?? (await deriveWorkerName(path.dirname(resolvedTarget), stem, false));
+    }
+  }
+
+  const matches = await listDeploymentCredentials({ accountId: args.account, workerName });
+  if (matches.length === 0) {
+    throw new Error(
+      `No stored basic auth credentials found for Worker "${workerName}" in ${credentialsPath()}. Deploy with --protect first.`,
+    );
+  }
+  if (matches.length > 1) {
+    const accounts = matches.map((entry) => entry.accountId).join(", ");
+    throw new Error(
+      `Multiple stored credentials found for Worker "${workerName}" across accounts (${accounts}); pass --account <account-id>.`,
+    );
+  }
+
+  const match = matches[0];
+  if (args.json) {
+    process.stdout.write(
+      `${JSON.stringify(
+        {
+          accountId: match.accountId,
+          ...(url ? { url } : {}),
+          password: match.password,
+          updatedAt: match.updatedAt,
+          username: match.username,
+          workerName: match.workerName,
+        },
+        null,
+        2,
+      )}\n`,
+    );
+    return 0;
+  }
+
+  const lines = [
+    `Worker:   ${match.workerName}`,
+    `Account:  ${match.accountId}`,
+    ...(url ? [`URL:      ${url}`] : []),
+    `Username: ${match.username}`,
+    `Password: ${match.password}`,
+  ];
+  process.stdout.write(`${lines.join("\n")}\n`);
   return 0;
 }

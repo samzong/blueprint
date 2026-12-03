@@ -13,6 +13,11 @@ export type StoredCredentialRecord = DeployCredentials & {
   updatedAt: string;
 };
 
+export type StoredCredentialEntry = StoredCredentialRecord & {
+  accountId: string;
+  workerName: string;
+};
+
 type CredentialStore = Record<string, StoredCredentialRecord>;
 
 export function credentialsPath(): string {
@@ -150,6 +155,31 @@ async function writeCredentialsStore(filename: string, store: CredentialStore): 
   } finally {
     await rm(temporary, { force: true });
   }
+}
+
+export async function listDeploymentCredentials(
+  filter: { accountId?: string; workerName?: string } = {},
+): Promise<StoredCredentialEntry[]> {
+  const store = await readCredentialsStore(credentialsPath());
+  const entries: StoredCredentialEntry[] = [];
+  for (const [key, value] of Object.entries(store)) {
+    const separator = key.indexOf(":");
+    if (separator <= 0 || separator === key.length - 1) continue;
+    const accountId = key.slice(0, separator);
+    const workerName = key.slice(separator + 1);
+    if (filter.accountId !== undefined && accountId !== filter.accountId) continue;
+    if (filter.workerName !== undefined && workerName !== filter.workerName) continue;
+    entries.push({
+      accountId,
+      password: value.password,
+      updatedAt: value.updatedAt,
+      username: value.username,
+      workerName,
+    });
+  }
+  return entries.sort(
+    (left, right) => left.workerName.localeCompare(right.workerName) || left.accountId.localeCompare(right.accountId),
+  );
 }
 
 export async function readDeploymentCredentials(

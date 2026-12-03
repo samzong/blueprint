@@ -10,15 +10,18 @@ import {
   errorCode,
   evaluateThemeDirectory,
   isObject,
+  isUserThemedPreset,
   isValidThemeId,
   type ThemeCheckEntry,
   type ThemeMode,
+  type UserThemedPreset,
   type ValidatedTheme,
   validateThemeDirectory,
 } from "./theme-validation.ts";
 
 export {
   assertValidThemeId,
+  isUserThemedPreset,
   isValidThemeId,
   validateThemeDirectory,
   type ModePalette,
@@ -28,6 +31,7 @@ export {
   type ThemeContrastReport,
   type ThemeMetadata,
   type ThemeMode,
+  type UserThemedPreset,
   type ValidatedTheme,
 } from "./theme-validation.ts";
 
@@ -39,7 +43,7 @@ export type ThemeListEntry = {
   hasThemeJson: boolean;
   id: string;
   mode: ThemeMode | null;
-  preset: "html" | null;
+  preset: UserThemedPreset | null;
   sha256: string | null;
   valid: boolean;
 };

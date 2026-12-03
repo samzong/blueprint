@@ -116,8 +116,8 @@ A topic or layout alone does not create a Preset or Theme. See [CONTEXT.md](CONT
 | `slides` | Compiled Reveal.js presentation with optional brand/language controls and speaker notes | `paper-mint` or `dify-x` Theme |
 | `progress` | Compiled owner status page from JSON | Shared design system, fixed desktop layout |
 | `archive` | Compiled Markdown reader with full-text search and relative Markdown navigation | Fixed `win98-web` Theme |
-| `prototype-lite` | Single-file React prototype | Artifact-specific styling on the shared design system |
-| `prototype-full` | Vite + React + TypeScript prototype | Artifact-specific styling on the shared design system |
+| `prototype-lite` | Single-file React prototype | Optional local user Theme or the shared design system |
+| `prototype-full` | Vite + React + TypeScript prototype | Optional local user Theme or the shared design system |
 | `dossier` | Maintained Vite + React + TypeScript report | Artifact-specific styling and entity color strategy |
 
 For architecture work, the agent inspects the system and draws the complete `src/diagram.svg`.
@@ -133,16 +133,16 @@ Create `progress` only when the owner requests a status page.
 Update `src/progress.json` and `updated_at`, then rerun `create` and `check` after each status or decision change.
 `check` validates the `data-blueprint-preset="progress"` marker and JSON schema without compiling. See the [progress contract](skill/blueprint/references/preset-progress.md).
 
-### HTML and local user Themes
+### Local user Themes (`html`, `prototype-lite`, `prototype-full`)
 
 For standalone HTML, start with `blueprint create html <output>` and author `index.html` plus local assets.
 The CLI injects no Theme, font, navigation, or framework.
 The Skill uses the [HTML workbench](skill/blueprint/references/html-workbench.md) when no user Theme or other visual direction applies.
-Repeating `create` preserves content, identity, and recorded Theme unless you pass `--theme <id>` or `--no-theme`.
+Repeating `create` on `html`, `prototype-lite`, or `prototype-full` preserves content, identity, and recorded Theme unless you pass `--theme <id>` or `--no-theme`.
 On a non-empty directory with `index.html`, `blueprint create html <dir>` adopts the existing files without replacing them.
 
-Store reusable `html` Themes in `$BLUEPRINT_CONFIG_DIR/themes/<id>/` (default `~/.config/blueprint/themes/<id>/`).
-Only `STYLE.md` is required. Optional `theme.json` declares mode, description, palettes, and local brand metadata.
+Store reusable user Themes in `$BLUEPRINT_CONFIG_DIR/themes/<id>/` (default `~/.config/blueprint/themes/<id>/`).
+Only `STYLE.md` is required. Optional `theme.json` declares `preset` (`html`, `prototype-lite`, or `prototype-full`), mode, description, palettes, and local brand metadata.
 See [user Themes](skill/blueprint/references/user-themes.md) for the schema and contrast rules.
 
 ```bash
@@ -150,12 +150,13 @@ blueprint theme list
 blueprint theme check my-theme
 blueprint theme use my-theme
 blueprint create html .local/report --theme my-theme
+blueprint create prototype-lite .local/demo --theme my-theme
 blueprint create html .local/plain --no-theme
 blueprint theme use --clear
 ```
 
 Applying a Theme copies controlled files into `<output>/.blueprint/theme/` and records its ID and digest in `.blueprint.json`.
-`blueprint check` inspects that snapshot. Deployment excludes hidden `.blueprint/` files.
+`blueprint check` inspects that snapshot and rejects hidden `.blueprint/` asset references. Deployment excludes hidden `.blueprint/` files.
 Blueprint loads user Themes only from the user configuration directory, never from project repositories.
 
 ### Acceptance and chart screening
@@ -180,7 +181,7 @@ This command does not change `blueprint check`.
 
 ## Preview and discover existing Artifacts
 
-`blueprint list` discovers projects under the current directory.
+`blueprint list` discovers projects under the current directory and shows deployment protection, active user Theme, and last update time.
 Use `--root <path>` for another directory, `--deployed` for deployment records, and `--json` for machine-readable output.
 Every successful `create` writes `.blueprint.json` with identity, entry point, Preset, version marker, and any deployment record.
 Rebuilding preserves identity and deployment. The Skill advances `createdWith` only after a verified upgrade.
@@ -235,7 +236,7 @@ The file is `$BLUEPRINT_STATE_DIR/credentials.json`, or `${XDG_STATE_HOME:-~/.lo
 The manifest records only `protected: true`. Legacy manifest credentials migrate to the local store on deployment.
 
 Redeploy automatically inherits `deployment.protected: true` or credentials in that local store.
-It reuses stored credentials without printing the password again.
+It reuses stored credentials without printing the password again. Run `blueprint credentials <target>` (or `--name <worker>`) to inspect stored credentials offline.
 If a recorded protected deployment lacks local credentials, Blueprint stops. Use `--protect --rotate-credentials` to create a new password.
 Untracked single-file and `--no-track` targets inherit protection only in the same local state directory.
 On a new machine without local credentials, pass `--protect` again.

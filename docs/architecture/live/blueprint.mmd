@@ -18,9 +18,9 @@ flowchart TB
 
     subgraph CLI["blueprint / bp CLI"]
         direction TB
-        Commands["Commands<br/>create · check · preview (--open · isolated single-file)<br/>export · deploy (--protect inherited · --public · built root dist)<br/>list · theme · palette check · skill install"]:::cli
+        Commands["Commands<br/>create · check · preview (--open · isolated single-file)<br/>export · deploy (--protect inherited · --public · built root dist)<br/>credentials (offline lookup) · list (protected · theme · updated)<br/>theme · palette check · skill install"]:::cli
         Compiler["Presets + compiler / scaffold<br/>src/presets · shared chrome · SVG wrapper"]:::cli
-        Validator["Validator<br/>check + preset contracts<br/>progress marker + JSON schema · no compilation<br/>source freshness digest check<br/>external HTML check"]:::cli
+        Validator["Validator<br/>check + preset contracts<br/>progress marker + JSON schema · no compilation<br/>source freshness digest check<br/>external HTML + hidden-path check"]:::cli
         Palette["Palette screening<br/>OKLCH · Machado CVD · WCAG contrast<br/>numeric policy · no Artifact inspection"]:::cli
         Themes["User theme manager<br/>src/themes.ts · STYLE.md + optional theme.json<br/>contrast + CSS drift check · snapshot copy"]:::cli
         Commands --> Palette
@@ -37,9 +37,9 @@ flowchart TB
 
     Sources["Agent-authored sources<br/>diagram.svg · semantic content"]:::artifact
     Artifact["Managed Artifact<br/>entry · inline SVG · chrome/runtime"]:::artifact
-    ProjectMeta[".blueprint.json<br/>identity · preset · createdWith<br/>optional html theme · deployment record · protected flag (no secrets)"]:::artifact
+    ProjectMeta[".blueprint.json<br/>identity · preset · createdWith<br/>optional user theme (html · prototype-*) · deployment record · protected flag (no secrets)"]:::artifact
     Creds["Local credential store<br/>credentials.json (0600)<br/>accountId:workerName"]:::artifact
-    Html["Standalone or external HTML<br/>agent-owned or user-provided HTML · assets<br/>.blueprint/theme snapshot · optional create adoption · no CLI-injected chrome"]:::artifact
+    Html["Standalone HTML & prototype scaffolds<br/>html · prototype-lite · prototype-full · external HTML<br/>.blueprint/theme snapshot · optional html adoption · no CLI-injected chrome"]:::artifact
     Progress["Progress Preset<br/>agent-owned progress.json · derived owner views<br/>shared tokens · fixed layout · native disclosures"]:::artifact
     Archive["Archive runtime<br/>full-text search · relative Markdown navigation"]:::artifact
     Portable["Portable architecture exports<br/>SVG · PNG"]:::artifact
@@ -59,7 +59,7 @@ flowchart TB
     Themes -->|"copies .blueprint/theme snapshot · never injects CSS"| Html
     Validator -->|"checks snapshot"| Html
     Commands -->|"create / adopt html · preserve existing"| Html
-    Validator -->|"document basics / external HTML at create · preview · deploy"| Html
+    Validator -->|"document basics / external HTML / hidden paths at create · check · preview · deploy"| Html
     Html --> Preview
     Html --> Wrangler
     Refs -.->|"contracts"| Catalog

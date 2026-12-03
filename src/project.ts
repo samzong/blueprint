@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-import { isValidThemeId } from "./themes.ts";
+import { isUserThemedPreset, isValidThemeId } from "./themes.ts";
 
 export const projectFilename = ".blueprint.json";
 
@@ -52,6 +52,9 @@ export type ProjectSummary = {
   path: string;
   preset?: ProjectPreset;
   projectId?: string;
+  protected?: boolean;
+  theme?: string | null;
+  updatedAt?: string | null;
   url: string | null;
 };
 
@@ -126,8 +129,10 @@ function parseTheme(
 ): ProjectTheme | null | undefined {
   if (value === undefined) return undefined;
   if (value === null) return null;
-  if (preset !== "html") {
-    throw new Error(`${filename}: theme metadata is only supported for html projects`);
+  if (!isUserThemedPreset(preset)) {
+    throw new Error(
+      `${filename}: theme metadata is only supported for html, prototype-lite, and prototype-full projects`,
+    );
   }
   if (
     !object(value) ||
@@ -310,6 +315,19 @@ async function directoryEntries(directory: string) {
   }
 }
 
+async function projectUpdatedAt(directory: string, entry: string): Promise<string | null> {
+  for (const candidate of [path.resolve(directory, entry), path.join(directory, projectFilename)]) {
+    try {
+      const info = await stat(candidate);
+      return info.mtime.toISOString();
+    } catch (error) {
+      if (["EACCES", "ENOENT", "EPERM"].includes(errorCode(error) ?? "")) continue;
+      throw error;
+    }
+  }
+  return null;
+}
+
 export async function listProjects(
   root: string,
   options: { deployed?: boolean } = {},
@@ -329,6 +347,7 @@ export async function listProjects(
         if (entry.isFile() && entry.name === projectFilename) {
           try {
             const manifest = await readProject(directory);
+            const updatedAt = await projectUpdatedAt(directory, manifest.entry);
             projects.push({
               createdWith: manifest.createdWith,
               deployed: manifest.deployment !== null,
@@ -337,6 +356,9 @@ export async function listProjects(
               path: directory,
               preset: manifest.preset,
               projectId: manifest.projectId,
+              protected: Boolean(manifest.deployment?.protected),
+              theme: manifest.theme?.id ?? null,
+              updatedAt,
               url: manifest.deployment?.url ?? null,
             });
           } catch (error) {
@@ -359,6 +381,10 @@ export async function listProjects(
   return filtered.sort((left, right) => left.path.localeCompare(right.path));
 }
 
+function formatUpdatedAt(iso: string): string {
+  return `${iso.slice(0, 16).replace("T", " ")}Z`;
+}
+
 export function formatProjectList(
   projects: ProjectSummary[],
   color = false,
@@ -376,9 +402,22 @@ export function formatProjectList(
       if (project.error) {
         return `${paint(31, "×")} ${paint(1, "invalid")}  ${paint(31, "invalid")}\n  ├─ ${label("local")} ${project.path}\n  └─ ${label("error")} ${project.error}`;
       }
-      const status = project.deployed ? "deployed" : "local";
+      const status = project.deployed ? (project.protected ? "deployed (protected)" : "deployed") : "local";
       const statusColor = project.deployed ? 32 : 33;
-      return `${paint(statusColor, project.deployed ? "●" : "○")} ${paint(1, project.name ?? "unnamed")}  ${paint(statusColor, status)}\n  ├─ ${label("preset")} ${project.preset}\n  ├─ ${label("version")} ${project.createdWith}\n  ├─ ${label("local")} ${project.path}\n  └─ ${label("remote")} ${project.url ?? "-"}`;
+      const lines = [
+        `${paint(statusColor, project.deployed ? "●" : "○")} ${paint(1, project.name ?? "unnamed")}  ${paint(statusColor, status)}`,
+        `  ├─ ${label("preset")} ${project.preset}`,
+      ];
+      if (project.theme) {
+        lines.push(`  ├─ ${label("theme")} ${project.theme}`);
+      }
+      lines.push(`  ├─ ${label("version")} ${project.createdWith}`);
+      if (project.updatedAt) {
+        lines.push(`  ├─ ${label("updated")} ${formatUpdatedAt(project.updatedAt)}`);
+      }
+      lines.push(`  ├─ ${label("local")} ${project.path}`);
+      lines.push(`  └─ ${label("remote")} ${project.url ?? "-"}`);
+      return lines.join("\n");
     })
     .join("\n\n")}\n`;
 }

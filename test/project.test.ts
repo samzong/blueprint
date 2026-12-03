@@ -61,7 +61,10 @@ test("records project identity and its latest deployment", async () => {
     assert.equal(rebuilt.createdWith, "0.1.0");
     assert.equal(rebuilt.deployment?.workerName, "repo-demo");
 
-    assert.deepEqual(await listProjects(directory), [
+    const listed = await listProjects(directory);
+    assert.equal(listed.length, 1);
+    assert.match(listed[0].updatedAt ?? "", /^\d{4}-\d{2}-\d{2}T/);
+    assert.deepEqual(listed, [
       {
         createdWith: "0.1.0",
         deployed: true,
@@ -70,6 +73,9 @@ test("records project identity and its latest deployment", async () => {
         path: project,
         preset: "briefing",
         projectId: created.projectId,
+        protected: false,
+        theme: null,
+        updatedAt: listed[0].updatedAt,
         url: "https://repo-demo.example.workers.dev",
       },
     ]);
@@ -183,6 +189,30 @@ test("formats project lists without forcing long fields onto one line", () => {
       "  ├─ version  0.1.3\n" +
       "  ├─ local    /Users/x/git/lg/ai-gateway/.local/tokener-demo-day-blueprint\n" +
       "  └─ remote   https://ai-gateway-tokener-demo-day.samzong.workers.dev\n",
+  );
+  assert.equal(
+    formatProjectList([
+      {
+        createdWith: "0.2.0",
+        deployed: true,
+        entry: "index.html",
+        name: "pitch-deck",
+        path: "/tmp/pitch-deck",
+        preset: "prototype-lite",
+        projectId: "project-id-2",
+        protected: true,
+        theme: "acme",
+        updatedAt: "2026-12-02T22:15:09.000Z",
+        url: "https://pitch-deck.example.workers.dev",
+      },
+    ]),
+    "● pitch-deck  deployed (protected)\n" +
+      "  ├─ preset   prototype-lite\n" +
+      "  ├─ theme    acme\n" +
+      "  ├─ version  0.2.0\n" +
+      "  ├─ updated  2026-12-02 22:15Z\n" +
+      "  ├─ local    /tmp/pitch-deck\n" +
+      "  └─ remote   https://pitch-deck.example.workers.dev\n",
   );
 });
 

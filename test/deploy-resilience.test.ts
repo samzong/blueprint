@@ -290,3 +290,33 @@ test("built-in preview hides private directories but serves ordinary dot paths",
     assert.equal((await fetch(`http://127.0.0.1:${port}/${name}/index.html`)).status, 200);
   }
 });
+
+test("reports untrusted local Wrangler path and permissions when skipped", async (t) => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "blueprint-untrusted-wrangler-"));
+  const project = path.join(directory, "project");
+  const binDir = path.join(project, "node_modules", ".bin");
+  const local = path.join(binDir, "wrangler");
+  const originalPath = process.env.PATH;
+  const originalCwd = process.cwd();
+  await mkdir(binDir, { recursive: true });
+  await writeFile(path.join(project, "package.json"), "{}");
+  await writeFile(local, fakeWrangler);
+  await chmod(local, 0o777);
+  process.env.PATH = path.join(directory, "empty-bin");
+  process.chdir(project);
+  t.after(async () => {
+    process.chdir(originalCwd);
+    if (originalPath === undefined) delete process.env.PATH;
+    else process.env.PATH = originalPath;
+    await chmod(local, 0o755).catch(() => {});
+    await rm(directory, { force: true, recursive: true });
+  });
+  await assert.rejects(
+    wrangler.resolveWrangler(),
+    (error: Error) =>
+      /Wrangler 4\+/.test(error.message) &&
+      error.message.includes("Skipped untrusted local Wrangler") &&
+      error.message.includes("writable by group or others") &&
+      error.message.includes("npm install -g wrangler"),
+  );
+});

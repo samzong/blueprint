@@ -33,10 +33,11 @@ Explain any omitted behavior that limits the review question. Do not imply that 
 ## prototype-lite
 
 ```bash
-blueprint create prototype-lite <output>
+blueprint create prototype-lite <output> [--theme <id> | --no-theme]
 ```
 
 Edit `<output>/index.html`. Keep local React state and the existing scaffold.
+When `.blueprint.json` records a user `theme` and `blueprint check` passes, map `<output>/.blueprint/theme/STYLE.md` tokens and typography into `tailwind.config` and inline styles; copy or inline any rendered `brand.logo` instead of referencing `.blueprint/theme/`.
 Do not add a build chain, state library, or UI framework.
 Move to `prototype-full` when the file approaches 600 lines or needs routing.
 Failure and recovery states within one flow do not alone require `prototype-full`.
@@ -44,10 +45,11 @@ Failure and recovery states within one flow do not alone require `prototype-full
 ## prototype-full
 
 ```bash
-blueprint create prototype-full <output>
+blueprint create prototype-full <output> [--theme <id> | --no-theme]
 ```
 
 Fill `src/data/content.ts`, `src/types.ts`, `src/App.tsx`, and `src/index.css`.
+When `.blueprint.json` records a user `theme` and `blueprint check` passes, map `<output>/.blueprint/theme/STYLE.md` tokens and typography into `@theme` in `src/index.css`, and place any rendered `brand.logo` under `public/` or inline SVG instead of referencing `.blueprint/theme/`.
 The scaffold owns Vite, React, strict TypeScript, Tailwind CSS 4, and pnpm.
 Keep state local and add routing only for real multiple pages.
 
