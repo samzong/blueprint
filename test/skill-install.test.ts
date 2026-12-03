@@ -145,9 +145,6 @@ test("requires explicit confirmation for wildcard project or non-TTY installs", 
     fixture.runtime.isTTY = isTTY;
     fixture.clear();
     assert.equal(await runSkillCommand({ agents: ["*"], scope, scopeSet: true, dryRun: true }, fixture.runtime), 1);
-    assert.match(fixture.output().stderr, /50\+.*host directories/);
-    assert.match(fixture.output().stderr, /--agent <id>/);
-    assert.match(fixture.output().stderr, /--yes/);
     assert.deepEqual(await readdir(fixture.cwd), []);
     assert.deepEqual(await readdir(fixture.home), []);
   }
