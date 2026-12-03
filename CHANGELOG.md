@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.3.0] (2026-12-03)
+
+### Features
+
+* **cli:** filter blueprint list to deployed projects (#45)
+* **themes:** support STYLE.md user themes for html (#46)
+* **cli:** support unmanaged HTML preview, deploy, and 0600 credentials (#47)
+* **slides:** add paper-mint theme and guidance-first composition (#48)
+* **cli:** add bp alias and improve skill installation (#50)
+* **deploy:** preserve protection and improve Wrangler guidance (#52)
+* **preview:** add built-in server fallback and browser launch (#57)
+* **cli:** support prototype user themes and cli ergonomics (#64)
+
+### Fixes
+
+* **create:** guide source setup and validate before writing (#51)
+* **presets:** improve archive rendering and PNG fonts (#53)
+* **cli:** resolve preset, preview, deploy, and install UX seams (#59)
+* **ux:** improve dark slides and guard CLI inputs (#61)
+* **presets:** validate source freshness and archive inputs (#63)
+* **deploy:** retain credentials and improve Wrangler trust (#62)
+* **ux:** hide private preview dotfiles and allow wildcard skill dry-run (#65)
+
+### Documentation
+
+* **onboarding:** sync Skill and first-use guidance (#58)
 ## [0.2.0] (2026-11-25)
 
 ### Features
