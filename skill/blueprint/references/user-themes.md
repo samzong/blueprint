@@ -28,7 +28,8 @@ Other Preset values and unknown fields are rejected. `theme.json` is optional, b
 `brand.logo` must name a non-empty local image inside the theme directory. Use a visible relative path without hidden segments or symbolic links.
 Each mode palette requires non-empty `surfaces` and `text` objects. The `marks` object is optional and can be empty.
 Each group maps token names to 3- or 6-digit `#hex` strings. Token names start with an alphanumeric character and contain only alphanumerics, hyphens, or underscores.
-`mode` does not require or filter palette entries. Each declared palette is screened independently.
+If `palettes` is present, `mode: "both"` requires `light` and `dark`. Each single mode requires its matching palette.
+You can omit `palettes` for any mode. Each declared palette is screened independently.
 
 ```json
 {

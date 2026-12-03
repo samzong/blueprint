@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { cp, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -197,4 +197,36 @@ test("archive renders safe images and rejects unsafe image URLs", async () => {
   const escaped = await renderMarkdown('![<b>"alt](https://example.com/"onerror="bad) [bad](javascript:alert%281%29)');
   assert.match(escaped, /alt="&lt;b&gt;&quot;alt"/);
   assert.doesNotMatch(escaped, /src="[^"]*"onerror|<b>|<a /);
+});
+
+
+test("archive titles ignore frontmatter and fenced code", async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "blueprint-archive-title-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await cp(new URL("fixtures/archive", import.meta.url), root, { recursive: true });
+  const source = ["---", "# Metadata", "---", "```sh", "# Code comment", "```", "~~~python", "# More code", "~~~", "# Actual title"].join("\n");
+  await writeFile(path.join(root, "src/docs/README.md"), source);
+  await createArchive(root);
+  assert.match(await readFile(path.join(root, "llms.txt"), "utf8"), /`README.md` — Actual title/);
+});
+
+test("archive includes safe Markdown links and rejects escaping symbolic links", async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "blueprint-archive-links-"));
+  const outside = await mkdtemp(path.join(os.tmpdir(), "blueprint-archive-outside-"));
+  t.after(() => Promise.all([root, outside].map(dir => rm(dir, { recursive: true, force: true }))));
+  await cp(new URL("fixtures/archive", import.meta.url), root, { recursive: true });
+  await writeFile(path.join(root, "linked.md"), "# Linked document\n");
+  await symlink(path.join(root, "linked.md"), path.join(root, "src/docs/linked.md"));
+  await mkdir(path.join(root, "shared"));
+  await writeFile(path.join(root, "shared/start.md"), "# Shared document\n");
+  await symlink(path.join(root, "shared"), path.join(root, "src/docs/shared"));
+  await symlink(path.join(root, "src/docs"), path.join(root, "shared/loop"));
+  await createArchive(root);
+  const index = await readFile(path.join(root, "llms.txt"), "utf8");
+  assert.match(index, /`linked.md` — Linked document/);
+  assert.match(index, /`shared\/start.md` — Shared document/);
+  assert.doesNotMatch(index, /loop\//);
+  await writeFile(path.join(outside, "secret.md"), "# Outside\n");
+  await symlink(path.join(outside, "secret.md"), path.join(root, "src/docs/escape.md"));
+  await assert.rejects(createArchive(root), /symbolic link points outside the project directory/);
 });

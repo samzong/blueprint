@@ -1,5 +1,7 @@
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+
+import { computePresetSourceHash, archiveMarkdownFiles } from "./source-hash.ts";
 
 import { archiveZhCNLabels } from "./archive.zh-CN.ts";
 import { escapeHtml, language, optionalFile, parseObject, requiredString } from "./shared.ts";
@@ -44,25 +46,26 @@ function parseConfig(raw: string, filename: string, projectDirectory: string): A
   };
 }
 
-async function markdownFiles(directory: string, prefix = ""): Promise<string[]> {
-  const entries = await readdir(directory, { withFileTypes: true });
-  const files: string[] = [];
-
-  for (const entry of entries) {
-    if (entry.name.startsWith(".") || entry.name === "node_modules") continue;
-    const relativePath = prefix ? `${prefix}/${entry.name}` : entry.name;
-    const absolutePath = path.join(directory, entry.name);
-    if (entry.isDirectory()) {
-      files.push(...(await markdownFiles(absolutePath, relativePath)));
-    } else if (entry.isFile() && entry.name.endsWith(".md")) {
-      files.push(relativePath);
-    }
-  }
-  return files;
-}
-
 function documentTitle(content: string, documentPath: string): string {
-  const heading = /^#\s+(.+)$/m.exec(content)?.[1]?.trim();
+  const lines = content.replace(/^\uFEFF/, "").split(/\r?\n/);
+  if (lines[0] === "---") {
+    const end = lines.findIndex((line, index) => index > 0 && line === "---");
+    if (end >= 0) lines.splice(0, end + 1);
+  }
+  let fence: string | undefined;
+  const visible = lines.filter((line) => {
+    if (fence) {
+      if (new RegExp(`^ {0,3}${fence[0]}{${fence.length},}\\s*$`).test(line)) fence = undefined;
+      return false;
+    }
+    const opening = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+    if (opening) {
+      fence = opening[1];
+      return false;
+    }
+    return true;
+  }).join("\n");
+  const heading = /^#\s+(.+)$/m.exec(visible)?.[1]?.trim();
   if (heading) return heading;
   return path.posix
     .basename(documentPath, ".md")
@@ -157,7 +160,7 @@ export async function createArchive(project: string, output?: string): Promise<s
   const customCssFile = path.join(sourceDirectory, "style.css");
   const [configRaw, documentPaths, customCss, archiveCss, archiveRuntime] = await Promise.all([
     readFile(configFile, "utf8"),
-    markdownFiles(docsDirectory),
+    archiveMarkdownFiles(docsDirectory, projectDirectory),
     optionalFile(customCssFile),
     readFile(new URL("./archive.css", import.meta.url), "utf8"),
     readFile(new URL("./archive-runtime.js", import.meta.url), "utf8"),
@@ -193,8 +196,9 @@ export async function createArchive(project: string, output?: string): Promise<s
   const sourceNote = config.sourceUrl
     ? `<p class="brand-source"><a href="${escapeHtml(config.sourceUrl)}" target="_blank" rel="noreferrer">${labels.source} ↗</a></p>`
     : "";
+  const sourceHash = await computePresetSourceHash("archive", projectDirectory);
   const document = `<!doctype html>
-<html lang="${escapeHtml(config.lang)}">
+<html data-blueprint-source-sha256="${sourceHash}" lang="${escapeHtml(config.lang)}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">

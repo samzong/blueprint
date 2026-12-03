@@ -382,3 +382,26 @@ test("enforces theme trust boundaries, id restrictions, symlinks, UTF-8, and siz
     await rm(outside, { force: true, recursive: true });
   }
 });
+
+
+test("theme mode requires matching declared palettes", async () => {
+  const { validateThemeDirectory } = await import("../src/theme-validation.ts");
+  const palette = { surfaces: { bg: "#ffffff" }, text: { fg: "#000000" } };
+  await withConfigDir(async (configDir) => {
+    const dir = await writeTheme(configDir, "mode-test", { "STYLE.md": "# Theme" });
+    const metadata = path.join(dir, "theme.json");
+    for (const [mode, palettes] of [
+      ["both", { light: palette }], ["both", { dark: palette }],
+      ["light", { dark: palette }], ["dark", { light: palette }],
+    ]) {
+      await writeFile(metadata, JSON.stringify({ preset: "html", mode, palettes }));
+      await assert.rejects(validateThemeDirectory(dir, "mode-test"), /requires palettes\./);
+    }
+    for (const mode of ["both", "light", "dark"]) {
+      await writeFile(metadata, JSON.stringify({ preset: "html", mode }));
+      await validateThemeDirectory(dir, "mode-test");
+      await writeFile(metadata, JSON.stringify({ preset: "html", mode, palettes: { light: palette, dark: palette } }));
+      await validateThemeDirectory(dir, "mode-test");
+    }
+  });
+});

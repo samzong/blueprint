@@ -1,6 +1,8 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
+import { computePresetSourceHash, sourceNewerThanEntry } from "./source-hash.ts";
+
 import { parse, type DefaultTreeAdapterMap } from "parse5";
 
 import type { ProjectPreset } from "../project.ts";
@@ -204,6 +206,13 @@ export function checkExternalHtml(
 ): string[] {
   const { hasFileUrl, localAssets } = inspectExternalHtml(html);
   if (hasFileUrl) throw new Error(`${entry}: contains file:// URLs`);
+  for (const raw of localAssets) {
+    let pathname = raw.split(/[?#]/, 1)[0]!;
+    try { pathname = decodeURIComponent(pathname); } catch {}
+    if (pathname.replaceAll("\\", "/").split("/").some(segment => segment === ".blueprint" || segment === ".git")) {
+      throw new Error(`${entry}: hidden path "${raw}" is excluded from deployment; inline the asset or copy it into a visible folder such as assets/`);
+    }
+  }
   if (!options.allowLocalAssets && localAssets.length > 0) {
     throw new Error(
       `${entry}: local relative assets (${localAssets.join(", ")}) cannot upload with a single HTML file. Move the HTML file (renamed to index.html) and its relative assets into a dedicated folder, then run blueprint deploy <folder>.`,
@@ -273,20 +282,20 @@ export async function checkPresetOutput(
     case "architecture": {
       const sourceFile = path.join(projectRoot, "src", "diagram.svg");
       checkArchitectureOutput(html, entry, { filename: sourceFile, raw: await readFile(sourceFile, "utf8") });
-      return;
+      break;
     }
     case "pitch":
       checkPitchOutput(html, entry);
-      return;
+      break;
     case "briefing":
       checkBriefingOutput(html, entry);
-      return;
+      break;
     case "archive":
       checkArchiveOutput(html, entry);
-      return;
+      break;
     case "slides":
       checkSlidesOutput(html, entry);
-      return;
+      break;
     case "progress": {
       const root = parse(html).childNodes.find((node) => node.nodeName === "html");
       if (!root || !("attrs" in root) || !root.attrs.some((attr) => attr.name === "data-blueprint-preset" && attr.value === "progress")) {
@@ -294,12 +303,21 @@ export async function checkPresetOutput(
       }
       const sourceFile = path.join(projectRoot, "src", "progress.json");
       parseProgress(await readFile(sourceFile, "utf8"), sourceFile);
-      return;
+      break;
     }
     case "prototype-lite":
     case "prototype-full":
     case "dossier":
       await checkScaffoldOutput(html, entry, preset, projectRoot);
-      return;
+      break;
+  }
+  const sourceHash = await computePresetSourceHash(preset, projectRoot);
+  if (sourceHash === undefined) return;
+  const root = parse(html).childNodes.find(node => node.nodeName === "html");
+  const compiledHash = root && "attrs" in root
+    ? root.attrs.find(attr => attr.name === "data-blueprint-source-sha256")?.value
+    : undefined;
+  if (compiledHash !== undefined ? compiledHash !== sourceHash : await sourceNewerThanEntry(preset, projectRoot, entry)) {
+    throw new Error(`${entry}: compiled output is out of date with src/; run blueprint create ${preset} ${projectRoot}`);
   }
 }

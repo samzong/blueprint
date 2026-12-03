@@ -1,6 +1,8 @@
 import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import path from "node:path";
 
+import { computePresetSourceHash } from "./source-hash.ts";
+
 import { parse, parseFragment, serialize } from "parse5";
 
 import { deckLabels } from "../shared/i18n/deck.ts";
@@ -235,8 +237,9 @@ export async function createBriefing(project: string, output?: string): Promise<
   assertPortableCss(customCss, customCssFile);
   const labels = deckLabels(config.lang, "page");
 
+  const sourceHash = await computePresetSourceHash("briefing", projectDirectory);
   const document = `<!DOCTYPE html>
-<html lang="${escapeHtml(config.lang)}" data-blueprint-preset="briefing" data-deck-selector=".slide" data-deck-progress-host="body" data-deck-hash="true" data-deck-labels="${escapeHtml(JSON.stringify(labels))}" data-deck-next-label="${escapeHtml(labels.next)}">
+<html data-blueprint-source-sha256="${sourceHash}" lang="${escapeHtml(config.lang)}" data-blueprint-preset="briefing" data-deck-selector=".slide" data-deck-progress-host="body" data-deck-hash="true" data-deck-labels="${escapeHtml(JSON.stringify(labels))}" data-deck-next-label="${escapeHtml(labels.next)}">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
