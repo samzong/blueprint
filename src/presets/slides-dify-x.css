@@ -5,10 +5,12 @@
   --dify-blue-line: rgba(0, 51, 255, 0.22);
   --paper: #f7f8fb;
   --surface: rgba(255, 255, 255, 0.92);
+  --surface-alt: rgba(240, 243, 249, 0.92);
   --surface-strong: #ffffff;
   --ink: #10131a;
   --muted: #5f6672;
   --subtle: #7c8491;
+  --soft: #7c8491;
   --line: rgba(16, 19, 26, 0.12);
   --line-strong: rgba(16, 19, 26, 0.2);
   --positive: #087a5b;
@@ -129,19 +131,23 @@ body {
 }
 
 @media (orientation: landscape) {
-  body:has(.reveal .slides section.present.dark) .deck-brand-logos {
+  html:not(.print-pdf) body:has(.reveal:not(.overview) .slides section.present.dark) .deck-brand-logos {
     background: rgba(255, 255, 255, 0.96);
     box-shadow: var(--shadow-sm);
   }
 
-  body:has(.reveal .slides section.present.dark) .deck-brand-label,
-  body:has(.reveal .slides section.present.dark) .slides-locales,
-  body:has(.reveal .slides section.present.dark) .slides-locales button {
+  html:not(.print-pdf) body:has(.reveal:not(.overview) .slides section.present.dark) .deck-brand-label,
+  html:not(.print-pdf) body:has(.reveal:not(.overview) .slides section.present.dark) .slides-locales,
+  html:not(.print-pdf) body:has(.reveal:not(.overview) .slides section.present.dark) .slides-locales button {
     color: rgba(255, 255, 255, 0.72);
   }
 
-  body:has(.reveal .slides section.present.dark) .slides-locales button.active {
+  html:not(.print-pdf) body:has(.reveal:not(.overview) .slides section.present.dark) .slides-locales button.active {
     color: #ffffff;
+  }
+
+  html:not(.print-pdf) body:has(.reveal:not(.overview) .slides section.present.dark) .reveal .slides-shortcuts {
+    color: rgba(255, 255, 255, 0.62);
   }
 }
 
@@ -904,30 +910,43 @@ html[lang^="zh"] .reveal li {
   font: 800 34px/1 var(--font-mono);
 }
 
-.reveal section.dark {
+.reveal .slides section.dark {
+  --paper: #0c1020;
+  --surface: rgba(255, 255, 255, 0.07);
+  --surface-alt: rgba(255, 255, 255, 0.11);
+  --surface-strong: rgba(255, 255, 255, 0.14);
+  --ink: #ffffff;
+  --muted: rgba(255, 255, 255, 0.72);
+  --subtle: rgba(255, 255, 255, 0.58);
+  --soft: rgba(255, 255, 255, 0.58);
+  --line: rgba(255, 255, 255, 0.14);
+  --line-strong: rgba(255, 255, 255, 0.24);
+  --shadow-sm: none;
   background: #0c1020;
-  color: #fff;
+  color: var(--ink);
 }
 
-.reveal section.dark h1,
-.reveal section.dark h2,
-.reveal section.dark h3,
-.reveal section.dark strong {
-  color: #fff;
+.reveal .slides section.dark :where(h1, h2, h3, strong) {
+  color: var(--ink);
 }
 
-.reveal section.dark :where(p, li, .lede) {
-  color: rgba(255, 255, 255, 0.7);
+.reveal .slides section.dark :where(p, li, .lede) {
+  color: var(--muted);
 }
 
-.reveal section.dark .panel,
-.reveal section.dark .card,
-.reveal section.dark .metric,
-.reveal section.dark .flow-step,
-.reveal section.dark .architecture-node,
-.reveal section.dark .timeline-item {
-  border-color: rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.07);
+.reveal .slides section.dark a {
+  color: #93c5fd;
+  text-decoration-color: rgba(147, 197, 253, 0.35);
+}
+
+.reveal .slides section.dark :not(pre) > code {
+  background: rgba(255, 255, 255, 0.12);
+  color: #dbeafe;
+}
+
+.reveal .slides section.dark :where(.panel, .card, .metric, .flow-step, .architecture-node:not(.primary), .timeline-item) {
+  border-color: var(--line);
+  background: var(--surface);
   box-shadow: none;
 }
 

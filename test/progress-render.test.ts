@@ -6,6 +6,7 @@ import { renderProgress } from "../src/presets/progress-render.ts";
 import { parseProgress } from "../src/presets/progress-schema.ts";
 import type { ProgressConfig } from "../src/presets/progress-types.ts";
 import { isElement, type HtmlElement, type HtmlNode } from "../src/presets/shared.ts";
+import { progressLabels } from "../src/shared/i18n/progress.ts";
 
 function config(): ProgressConfig {
   return {
@@ -73,5 +74,21 @@ test("progress accepts evidence links and rejects dangerous schemes", () => {
   for (const url of ["javascript:alert(1)", "data:text/html,test", "file:///tmp/test", "ftp://example.com"]) {
     data.phases[0].items[0].links = [{ label: "Evidence", url }];
     assert.throws(() => parseProgress(JSON.stringify(data), "progress.json"));
+  }
+});
+
+test("progress localizes zh, zh-CN, and zh-Hans consistently", async () => {
+  const zhLabels = progressLabels("zh-CN");
+  assert.notEqual(zhLabels.current, progressLabels("en").current);
+  for (const lang of ["zh", "zh-CN", "zh-Hans"]) {
+    assert.deepEqual(progressLabels(lang), zhLabels);
+    const data = config();
+    data.lang = lang;
+    const html = await renderProgress(data);
+    assert.ok(html.includes(`<html lang="${lang}"`), html.slice(0, 120));
+    assert.ok(html.includes(zhLabels.current));
+    assert.ok(html.includes(zhLabels.decisions));
+    assert.ok(html.includes(zhLabels.status.blocked));
+    assert.ok(html.includes(zhLabels.updated));
   }
 });

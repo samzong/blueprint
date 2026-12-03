@@ -35,7 +35,8 @@ for (const [preset, inputs] of Object.entries(sources)) {
     assert.match(result.stderr, new RegExp(`${preset} compiles authored source files`));
     for (const input of inputs) assert.ok(result.stderr.includes(input), result.stderr);
     assert.match(result.stderr, /installed Blueprint Skill/);
-    assert.match(result.stderr, /blueprint create html/);
+    assert.doesNotMatch(result.stderr, /blueprint create html/);
+    assert.match(result.stderr, /html, prototype-lite, prototype-full, progress, and dossier/);
     assert.doesNotMatch(result.stderr, /ENOENT/);
     await assert.rejects(stat(path.join(root, ".blueprint.json")), { code: "ENOENT" });
   });
@@ -135,4 +136,43 @@ test("create warns only about unignored .local targets in a Git repository", asy
   const outside = create("progress", path.join(await temporary(t), ".local", "outside"));
   assert.equal(outside.status, 0, outside.stderr);
   assert.equal(outside.stderr, "");
+});
+
+test("slides reports missing src/slides.html or locale source without raw ENOENT", async (t) => {
+  const root = await temporary(t);
+  const srcDir = path.join(root, "src");
+  await mkdir(srcDir);
+  await writeFile(path.join(srcDir, "slides.json"), JSON.stringify({ title: "Deck", theme: "dify-x" }));
+  const missingDefault = create("slides", root);
+  assert.equal(missingDefault.status, 1);
+  assert.match(missingDefault.stderr, /missing slide source slides\.html in /);
+  assert.doesNotMatch(missingDefault.stderr, /ENOENT/);
+
+  await writeFile(
+    path.join(srcDir, "slides.json"),
+    JSON.stringify({
+      title: "Deck",
+      lang: "en",
+      theme: "dify-x",
+      locales: [{ lang: "en", label: "EN", source: "locales/en.html" }],
+    }),
+  );
+  const missingLocale = create("slides", root);
+  assert.equal(missingLocale.status, 1);
+  assert.match(missingLocale.stderr, /missing slide source locales\/en\.html in /);
+  assert.doesNotMatch(missingLocale.stderr, /ENOENT/);
+
+  await writeFile(
+    path.join(srcDir, "slides.json"),
+    JSON.stringify({
+      title: "Deck",
+      lang: "en",
+      theme: "dify-x",
+      locales: [{ lang: "en", label: "EN", source: "locales/%2e%2e%2f%2e%2e%2fmissing-outside.html" }],
+    }),
+  );
+  const encodedTraversal = create("slides", root);
+  assert.equal(encodedTraversal.status, 1);
+  assert.match(encodedTraversal.stderr, /locale source must stay inside the project src directory/);
+  assert.doesNotMatch(encodedTraversal.stderr, /missing slide source/);
 });

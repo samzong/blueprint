@@ -76,9 +76,22 @@ export async function runSkillCommand(values: InstallFlagValues, runtime: Instal
       stderr.write(`Skill installation failed: ${error.reason}${error.agent ? ` (${error.agent})` : ""}\n`);
     }
     stderr.write(`${exit.message}\n`);
+    if (
+      workflow.selection.errors.some(
+        (error) =>
+          error.reason === "no-detected-hosts" ||
+          error.reason === "unknown-host" ||
+          error.reason === "agent-selection-required",
+      )
+    ) {
+      stderr.write(`Pass --agent <id> to select an agent.\nAgent IDs: ${commonAgents}\n`);
+    }
     return 1;
   }
   const { installed, updated } = workflow.report;
+  if (!workflow.dryRun && (installed.length > 0 || updated.length > 0)) {
+    stdout.write("Start a new agent session if your host loads skills at startup.\n");
+  }
   if (installed.length === 0 && updated.length === 0 && workflow.plan.skipped.length > 0) {
     stdout.write(`Skill blueprint is already up to date (${workflow.plan.skipped.map((target) => target.targetDir).join(", ")}).\n`);
   }

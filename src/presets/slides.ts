@@ -10,6 +10,7 @@ import {
   type HtmlElement as Element,
   type HtmlNode as Node,
   inlineImage,
+  insideDirectory,
   isElement,
   isWhitespace,
   language,
@@ -359,7 +360,12 @@ function leafSlides(sections: Element[]): Element[] {
 
 
 
-async function resolveLocaleSource(sourceRoot: string, source: string, filename: string): Promise<string> {
+async function resolveLocaleSource(
+  sourceRoot: string,
+  sourceDirectory: string,
+  source: string,
+  filename: string,
+): Promise<string> {
   if (path.isAbsolute(source) || !localReference(source)) {
     throw new Error(`${filename}: locale source must be a relative HTML file inside src`);
   }
@@ -367,9 +373,26 @@ async function resolveLocaleSource(sourceRoot: string, source: string, filename:
   if (url.search || url.hash || path.extname(url.pathname).toLowerCase() !== ".html") {
     throw new Error(`${filename}: locale source must be a relative HTML file inside src`);
   }
-  const sourceFile = await realpath(path.resolve(sourceRoot, decodeURIComponent(url.pathname).replace(/^\/+/, "")));
-  const relative = path.relative(sourceRoot, sourceFile);
-  if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(url.pathname).replace(/^\/+/, "");
+  } catch {
+    throw new Error(`${filename}: locale source must be a relative HTML file inside src`);
+  }
+  const candidate = path.resolve(sourceRoot, decoded);
+  if (!insideDirectory(sourceRoot, candidate)) {
+    throw new Error(`${filename}: locale source must stay inside the project src directory`);
+  }
+  let sourceFile: string;
+  try {
+    sourceFile = await realpath(candidate);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      throw new Error(`${filename}: missing slide source ${source} in ${sourceDirectory}`);
+    }
+    throw error;
+  }
+  if (!insideDirectory(sourceRoot, sourceFile)) {
     throw new Error(`${filename}: locale source must stay inside the project src directory`);
   }
   return sourceFile;
@@ -421,7 +444,7 @@ export async function createSlides(project: string, output?: string): Promise<st
   const [locales, themeCss, brand] = await Promise.all([
     Promise.all(
       config.locales.map(async (locale) => {
-        const sourceFile = await resolveLocaleSource(sourceRoot, locale.source, configFile);
+        const sourceFile = await resolveLocaleSource(sourceRoot, sourceDirectory, locale.source, configFile);
         const source = await readFile(sourceFile, "utf8");
         return {
           ...locale,

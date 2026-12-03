@@ -143,19 +143,84 @@ test("blocks broad roots and gives a safe hint for a loose HTML file", { timeout
   await mkdir(downloads, { recursive: true });
   const entry = path.join(downloads, "index.html");
   await writeFile(entry, html.replace("</head>", '<link rel="stylesheet" href="local.css"></head>'));
-  const rejected = spawn(process.execPath, [binEntry, "preview", entry, "--root", downloads], {
-    env: { ...process.env, HOME: home, USERPROFILE: home, PATH: bin }, stdio: ["ignore", "pipe", "pipe"],
-  });
-  t.after(() => { if (rejected.exitCode === null) rejected.kill("SIGKILL"); });
-  let stderr = "";
-  rejected.stderr.on("data", (chunk) => { stderr += chunk; });
-  assert.equal((await once(rejected, "exit", { signal: AbortSignal.timeout(3000) }))[0], 1);
-  assert.match(stderr, /dedicated subdirectory/);
+  for (const args of [[entry, "--root", downloads], [downloads]]) {
+    const rejected = spawn(process.execPath, [binEntry, "preview", ...args], {
+      env: { ...process.env, HOME: home, USERPROFILE: home, PATH: bin }, stdio: ["ignore", "pipe", "pipe"],
+    });
+    t.after(() => { if (rejected.exitCode === null) rejected.kill("SIGKILL"); });
+    let stderr = "";
+    rejected.stderr.on("data", (chunk) => { stderr += chunk; });
+    assert.equal((await once(rejected, "exit", { signal: AbortSignal.timeout(3000) }))[0], 1);
+    assert.match(stderr, /broad system or personal directories/);
+  }
   const run = await start(t, [entry], { HOME: home, USERPROFILE: home, PATH: bin });
   assert.match(run.output().stderr, /dedicated folder/);
   assert.doesNotMatch(run.output().stderr, /--root/);
   assert.equal((await http(run.url, new URL(run.url).pathname)).status, 200);
   await stop(run.child, "SIGINT");
+
+  const loose = path.join(downloads, "report.html");
+  await writeFile(loose, html.replace("</head>", '<link rel="stylesheet" href="local.css"></head>'));
+  const looseRun = await start(t, [loose], { HOME: home, USERPROFILE: home, PATH: bin });
+  assert.match(looseRun.output().stderr, /dedicated folder/);
+  assert.match(looseRun.output().stderr, /rename it to index\.html/);
+  assert.doesNotMatch(looseRun.output().stderr, /--root/);
+  await stop(looseRun.child, "SIGINT");
+
+  const safeFolder = path.join(root, "safe-folder");
+  await mkdir(safeFolder);
+  const safeLoose = path.join(safeFolder, "report.html");
+  await writeFile(safeLoose, html.replace("</head>", '<link rel="stylesheet" href="local.css"></head>'));
+  const safeRun = await start(t, [safeLoose], { HOME: home, USERPROFILE: home, PATH: bin });
+  assert.match(safeRun.output().stderr, /^Single-file preview isolates report\.html.*Pass --root /);
+  assert.match(safeRun.output().stderr, /rename report\.html to index\.html/);
+  await stop(safeRun.child, "SIGINT");
+});
+
+test("reports missing index.html and lists HTML files when previewing an unmanaged directory", { timeout: 10000 }, async (t) => {
+  const { root, bin } = await fixture(t);
+  const folder = path.join(root, "bundle");
+  await mkdir(folder);
+  await writeFile(path.join(folder, ".secret.html"), html);
+  const emptyRun = spawn(process.execPath, [binEntry, "preview", folder], {
+    env: { ...process.env, PATH: bin }, stdio: ["ignore", "pipe", "pipe"],
+  });
+  t.after(() => { if (emptyRun.exitCode === null) emptyRun.kill("SIGKILL"); });
+  let emptyErr = "";
+  emptyRun.stderr.on("data", (chunk) => { emptyErr += chunk; });
+  assert.equal((await once(emptyRun, "exit", { signal: AbortSignal.timeout(3000) }))[0], 1);
+  assert.match(emptyErr, /directory preview requires index\.html/);
+  assert.doesNotMatch(emptyErr, /\.secret\.html/);
+  assert.doesNotMatch(emptyErr, /ENOENT/);
+
+  await writeFile(path.join(folder, "report.html"), html);
+  await writeFile(path.join(folder, "notes.html"), html);
+  const listRun = spawn(process.execPath, [binEntry, "preview", folder], {
+    env: { ...process.env, PATH: bin }, stdio: ["ignore", "pipe", "pipe"],
+  });
+  t.after(() => { if (listRun.exitCode === null) listRun.kill("SIGKILL"); });
+  let listErr = "";
+  listRun.stderr.on("data", (chunk) => { listErr += chunk; });
+  assert.equal((await once(listRun, "exit", { signal: AbortSignal.timeout(3000) }))[0], 1);
+  assert.match(listErr, /directory preview requires index\.html/);
+  assert.match(listErr, /notes\.html, report\.html/);
+  assert.doesNotMatch(listErr, /\.secret\.html/);
+  assert.match(listErr, /blueprint preview <file> --root/);
+  assert.doesNotMatch(listErr, /ENOENT/);
+
+  const home = path.join(root, "home");
+  const downloads = path.join(home, "Downloads");
+  await mkdir(downloads, { recursive: true });
+  await writeFile(path.join(downloads, "private.html"), html);
+  const blockedRoot = spawn(process.execPath, [binEntry, "preview", downloads, "--root", downloads], {
+    env: { ...process.env, HOME: home, USERPROFILE: home, PATH: bin }, stdio: ["ignore", "pipe", "pipe"],
+  });
+  t.after(() => { if (blockedRoot.exitCode === null) blockedRoot.kill("SIGKILL"); });
+  let blockedErr = "";
+  blockedRoot.stderr.on("data", (chunk) => { blockedErr += chunk; });
+  assert.equal((await once(blockedRoot, "exit", { signal: AbortSignal.timeout(3000) }))[0], 1);
+  assert.match(blockedErr, /broad system or personal directories/);
+  assert.doesNotMatch(blockedErr, /private\.html/);
 });
 
 async function waitFor(check: () => Promise<boolean>, message: string): Promise<void> {

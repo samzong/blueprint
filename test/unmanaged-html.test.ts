@@ -345,7 +345,9 @@ test("deploys unmanaged single HTML file without inheriting ancestor manifest or
     );
     await assert.rejects(
       main(["deploy", localRefPage]),
-      /local relative assets cannot upload with a single file \(app\.css, hero\.png, bg\.png, tokens\.css, hd\.png\)/,
+      (error: Error) =>
+        /local relative assets \(app\.css, hero\.png, bg\.png, tokens\.css, hd\.png\) cannot upload with a single HTML file\. Move the HTML file \(renamed to index\.html\) and its relative assets into a dedicated folder, then run blueprint deploy <folder>\./.test(error.message) &&
+        !error.message.includes(".."),
     );
   });
 });

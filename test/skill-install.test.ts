@@ -63,12 +63,17 @@ async function installFixture(t: test.TestContext) {
 test("installs for the inferred host without prompting for scope in a non-TTY shell", async (t) => {
   const fixture = await installFixture(t);
   fixture.runtime.env = { CODEX_CI: "1" };
+  assert.equal(await runSkillCommand({ dryRun: true }, fixture.runtime), 0);
+  assert.doesNotMatch(fixture.output().stdout, /Start a new agent session/);
+  fixture.clear();
   assert.equal(await runSkillCommand({}, fixture.runtime), 0);
   assert.match(await readFile(path.join(fixture.home, ".agents/skills/blueprint/SKILL.md"), "utf8"), /name: blueprint/);
+  assert.match(fixture.output().stdout, /Start a new agent session if your host loads skills at startup\./);
   assert.equal(fixture.output().stderr, "");
   fixture.clear();
   assert.equal(await runSkillCommand({}, fixture.runtime), 0);
   assert.match(fixture.output().stdout, /Skill blueprint is already up to date/);
+  assert.doesNotMatch(fixture.output().stdout, /Start a new agent session/);
 });
 
 test("keeps explicit agent and project scope choices over the inferred host", async (t) => {
@@ -108,4 +113,19 @@ test("reports conflict paths and reasons and replaces conflicts only with force"
   fixture.clear();
   assert.equal(await runSkillCommand({ ...flags, force: true }, fixture.runtime), 0);
   assert.match(await readFile(path.join(target, "SKILL.md"), "utf8"), /name: blueprint/);
+  assert.match(fixture.output().stdout, /Start a new agent session if your host loads skills at startup\./);
+});
+
+test("lists agent IDs when no hosts are detected or an unknown host is requested", async (t) => {
+  const fixture = await installFixture(t);
+  assert.equal(await runSkillCommand({ yes: true }, fixture.runtime), 1);
+  assert.match(fixture.output().stderr, /no-detected-hosts/);
+  assert.match(fixture.output().stderr, /Pass --agent <id>/);
+  assert.match(fixture.output().stderr, /Agent IDs: claude-code, codex/);
+
+  fixture.clear();
+  assert.equal(await runSkillCommand({ agents: ["unknown-agent-id"], yes: true }, fixture.runtime), 1);
+  assert.match(fixture.output().stderr, /unknown-host \(unknown-agent-id\)/);
+  assert.match(fixture.output().stderr, /Pass --agent <id>/);
+  assert.match(fixture.output().stderr, /Agent IDs: claude-code, codex/);
 });
