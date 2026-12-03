@@ -20,7 +20,7 @@ test("repeated progress creation preserves source and identity and compiles edit
   config.phases[0].items[0].result = "Document the {{x}} template syntax.";
   const raw = `${JSON.stringify(config, null, 2)}\n`;
   await writeFile(source, raw);
-  await checkEntry(root);
+  await assert.rejects(checkEntry(root), /out of date/);
   assert.equal(await readFile(entry, "utf8"), prior);
   await main(["create", "progress", root]);
   assert.equal(await readFile(source, "utf8"), raw);

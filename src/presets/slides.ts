@@ -2,6 +2,8 @@ import { createRequire } from "node:module";
 import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import path from "node:path";
 
+import { computePresetSourceHash } from "./source-hash.ts";
+
 import { parse, parseFragment, serialize } from "parse5";
 
 import {
@@ -458,8 +460,10 @@ export async function createSlides(project: string, output?: string): Promise<st
   assertMatchingTopologies(locales, configFile);
   assertPortableCss(customCss, customCssFile);
 
+  const sourceHash = await computePresetSourceHash("slides", projectDirectory);
   const outputFile = path.resolve(output ?? path.join(projectDirectory, "index.html"));
   const document = renderSlidesDocument({
+    sourceHash: sourceHash!,
     brand,
     customCss,
     lang: config.lang,

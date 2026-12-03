@@ -13,6 +13,7 @@ export type SlidesLocale = {
 };
 
 export type SlidesDocumentInput = {
+  sourceHash: string;
   brand: SlidesBrand | undefined;
   customCss: string;
   lang: string;
@@ -72,7 +73,7 @@ export function renderSlidesDocument(input: SlidesDocumentInput): string {
   const localeMetadata = input.locales.map(({ lang, title }) => ({ lang, title }));
 
   return `<!DOCTYPE html>
-<html lang="${escapeHtml(input.lang)}" data-blueprint-preset="slides" data-blueprint-theme="${escapeHtml(input.theme)}">
+<html data-blueprint-source-sha256="${input.sourceHash}" lang="${escapeHtml(input.lang)}" data-blueprint-preset="slides" data-blueprint-theme="${escapeHtml(input.theme)}">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">

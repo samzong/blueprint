@@ -17,7 +17,7 @@ The `--output` path follows the `briefing` rule and can be outside the project d
 After every item status change or new owner decision, update the JSON and `updated_at`.
 Then rerun `blueprint create progress <directory>` and `blueprint check <directory>`.
 If `check` fails, correct the JSON and repeat both commands. Do not skip the failure.
-`create` validates the JSON and compiles the page. `check` validates only the generated Artifact.
+`create` validates the JSON and compiles the page. `check` validates the generated Artifact, the source JSON, and the source freshness digest. It does not compile the page.
 
 ## Source fields
 

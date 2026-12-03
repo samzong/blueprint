@@ -1,6 +1,8 @@
 import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import path from "node:path";
 
+import { computePresetSourceHash } from "./source-hash.ts";
+
 import { parse, parseFragment, serialize } from "parse5";
 
 import { deckLabels } from "../shared/i18n/deck.ts";
@@ -284,8 +286,9 @@ export async function createPitch(project: string, output?: string): Promise<str
     : `<div class="logo">${brandContent}</div>`;
   const labels = deckLabels(config.lang, "section");
 
+  const sourceHash = await computePresetSourceHash("pitch", projectDirectory);
   const document = `<!DOCTYPE html>
-<html lang="${html(config.lang)}" data-deck-selector="section" data-deck-offset="nav.top" data-deck-progress-host="nav.top" data-deck-labels="${html(JSON.stringify(labels))}" data-deck-next-label="${html(labels.next)}">
+<html data-blueprint-source-sha256="${sourceHash}" lang="${html(config.lang)}" data-deck-selector="section" data-deck-offset="nav.top" data-deck-progress-host="nav.top" data-deck-labels="${html(JSON.stringify(labels))}" data-deck-next-label="${html(labels.next)}">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">

@@ -10,7 +10,7 @@ function linksHtml(links: ProgressLink[]): string {
   return links.map(({ label, url }) => `<a class="link-tag" href="${escapeHtml(url)}" title="${escapeText(label)}">${escapeText(label)}</a>`).join("");
 }
 
-export async function renderProgress(config: ProgressConfig): Promise<string> {
+export async function renderProgress(config: ProgressConfig, sourceHash?: string): Promise<string> {
   const [tokens, css] = await Promise.all([
     readFile(new URL("../shared/tokens.css", import.meta.url), "utf8"),
     readFile(new URL("./progress.css", import.meta.url), "utf8"),
@@ -36,7 +36,7 @@ export async function renderProgress(config: ProgressConfig): Promise<string> {
     ? `<section class="decisions" aria-label="${escapeText(labels.decisions)}" data-progress-decisions>${config.decisions.map((decision) => `<details class="decision"><summary><span class="decision-row"><span class="decision-question" title="${escapeText(decision.question)}">${escapeText(decision.question)}</span><span class="recommendation" title="${escapeText(decision.recommendation)}">${escapeText(labels.recommendation)}: ${escapeText(decision.recommendation)}</span></span></summary><div class="decision-body"><p>${escapeText(decision.context)}</p><div class="more-links">${linksHtml(decision.links)}</div></div></details>`).join("\n")}</section>`
     : "";
   return `<!doctype html>
-<html lang="${escapeText(config.lang)}" data-blueprint-preset="progress">
+<html lang="${escapeText(config.lang)}" data-blueprint-preset="progress"${sourceHash ? ` data-blueprint-source-sha256="${sourceHash}"` : ""}>
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeText(config.title)}</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&amp;family=JetBrains+Mono:wght@400;500;700&amp;family=Noto+Sans+SC:wght@400;500;700;900&amp;display=swap" rel="stylesheet"><style>${tokens.trim()}
 ${css.trim()}</style></head>
 <body><main>

@@ -242,6 +242,12 @@ function parseThemeMetadata(raw: string, filename: string): ThemeMetadata {
     };
   }
 
+  if (mode && palettes) {
+    for (const required of mode === "both" ? ["light", "dark"] as const : [mode]) {
+      if (!palettes[required]) throw new Error(`${filename}: mode "${mode}" requires palettes.${required}`);
+    }
+  }
+
   let brand: ThemeMetadata["brand"];
   if (parsed.brand !== undefined) {
     if (!isObject(parsed.brand)) {
