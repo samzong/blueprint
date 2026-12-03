@@ -139,12 +139,20 @@ test("previews detected agents without confirmation in a non-TTY shell", async (
   assert.deepEqual(await readdir(fixture.cwd), []);
 });
 
-test("requires explicit confirmation for wildcard project or non-TTY installs", async (t) => {
+test("requires explicit confirmation for wildcard project or non-TTY installs while allowing dry-run previews", async (t) => {
   const fixture = await installFixture(t);
   for (const [isTTY, scope] of [[true, "project"], [false, "user"], [false, "project"]] as const) {
     fixture.runtime.isTTY = isTTY;
     fixture.clear();
-    assert.equal(await runSkillCommand({ agents: ["*"], scope, scopeSet: true, dryRun: true }, fixture.runtime), 1);
+    assert.equal(await runSkillCommand({ agents: ["*"], scope, scopeSet: true }, fixture.runtime), 1);
+    assert.match(fixture.output().stderr, /creates 50\+ host directories/);
+    assert.deepEqual(await readdir(fixture.cwd), []);
+    assert.deepEqual(await readdir(fixture.home), []);
+    fixture.clear();
+    const dryCode = await runSkillCommand({ agents: ["*"], scope, scopeSet: true, dryRun: true }, fixture.runtime);
+    assert.doesNotMatch(fixture.output().stderr, /creates 50\+ host directories/);
+    assert.ok(fixture.output().stdout.length > 0);
+    if (scope === "project") assert.equal(dryCode, 0);
     assert.deepEqual(await readdir(fixture.cwd), []);
     assert.deepEqual(await readdir(fixture.home), []);
   }
