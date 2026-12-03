@@ -40,9 +40,18 @@ export async function runSkillCommand(values: InstallFlagValues, runtime: Instal
   const stderr = runtime.stderr ?? process.stderr;
   const isTTY = runtime.isTTY ?? Boolean(process.stdin.isTTY);
   const currentAgent = values.agents?.length ? undefined : inferCurrentAgent(runtime.env ?? process.env);
-  if (!isTTY && !flags.yes && !values.agents?.length && !currentAgent) {
+  if (!isTTY && !flags.dryRun && !flags.yes && !values.agents?.length && !currentAgent) {
     stderr.write(
       `No agent was selected in this non-interactive shell. Pass --yes to install for detected agents, or --agent <id> --yes.\nAgent IDs: ${commonAgents}\n`,
+    );
+    return 1;
+  }
+
+  if (flags.agents?.includes("*") && (flags.scope === "project" || !isTTY) && !flags.yes) {
+    stderr.write(
+      "--agent '*' creates 50+ host directories in the selected scope.\n" +
+      "For project repositories, select a specific host with --agent <id>.\n" +
+      "To install for all hosts, pass --yes explicitly.\n",
     );
     return 1;
   }
@@ -53,7 +62,7 @@ export async function runSkillCommand(values: InstallFlagValues, runtime: Instal
     scope: flags.scope,
     agents: flags.agents,
     force: flags.force,
-    yes: flags.yes,
+    yes: flags.yes || (!isTTY && flags.dryRun),
     dryRun: flags.dryRun,
     scopeSet: flags.scopeSet,
     promptScope: isTTY,

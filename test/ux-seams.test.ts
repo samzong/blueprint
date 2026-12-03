@@ -155,7 +155,7 @@ test("dify-x dark slides remap semantic CSS tokens and guard chrome for overview
   const css = await readFile(path.join(repoRoot, "src", "presets", "slides-dify-x.css"), "utf8");
   const darkBlock = css.match(/\.reveal \.slides section\.dark\s*\{([^}]*)\}/)?.[1];
   assert.ok(darkBlock, "missing .reveal .slides section.dark rule");
-  for (const token of ["--ink:", "--muted:", "--soft:", "--line:", "--surface:", "--surface-alt:"]) {
+  for (const token of ["--ink:", "--muted:", "--soft:", "--line:", "--surface:", "--surface-alt:", "--dify-blue:", "--dify-blue-deep:", "--positive:", "--caution:", "--danger:"]) {
     assert.ok(darkBlock.includes(token), `missing dark token ${token}`);
   }
   assert.match(css, /html:not\(\.print-pdf\)\s+body:has\(\.reveal:not\(\.overview\)\s+\.slides\s+section\.present\.dark\)/);
