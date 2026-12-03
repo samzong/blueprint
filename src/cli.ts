@@ -2,13 +2,21 @@ import path from "node:path";
 import type { InstallFlagValues } from "@kitup/sdk";
 import { commandHelp, usage } from "./cli-help.ts";
 import { packageVersion, runCreateCommand } from "./create-project.ts";
-import { runDeployCommand } from "./deploy-plan.ts";
+import { runCredentialsCommand, runDeployCommand } from "./deploy-plan.ts";
 import { runSkillCommand } from "./skill-install.ts";
 import { checkEntry, preview, resolveArtifactTarget } from "./preview.ts";
 import { exportArchitecture } from "./presets/architecture.ts";
 import { checkPalette, type PaletteKind, type PaletteMode } from "./palette.ts";
 import { findProjectOrNull, formatProjectList, listProjects } from "./project.ts";
-import { checkUserThemes, clearDefaultHtmlTheme, formatThemeCheck, formatThemeList, listUserThemes, useUserTheme } from "./themes.ts";
+import {
+  checkUserThemes,
+  clearDefaultHtmlTheme,
+  formatThemeCheck,
+  formatThemeList,
+  isUserThemedPreset,
+  listUserThemes,
+  useUserTheme,
+} from "./themes.ts";
 
 export { formatProjectList };
 export { resolveEntry, checkEntry, entryUrl, availablePort, preview } from "./preview.ts";
@@ -74,10 +82,21 @@ export function parseArgs(argv: string[]): ParsedArgs {
   let port = 0;
 
   for (let index = 0; index < rest.length; index += 1) {
-    const value = rest[index];
+    const rawToken = rest[index];
+    let value = rawToken;
+    let inlineValue: string | undefined;
+    if (rawToken.startsWith("--") && rawToken.includes("=")) {
+      const separator = rawToken.indexOf("=");
+      value = rawToken.slice(0, separator);
+      inlineValue = rawToken.slice(separator + 1);
+    }
+    const nextValue = () => (inlineValue !== undefined ? inlineValue : rest[++index]);
+    const assertBooleanOption = () => {
+      if (inlineValue !== undefined) throw new Error(`option ${value} does not take a value`);
+    };
 
     if (command === "palette" && ["--mode", "--kind", "--surface"].includes(value)) {
-      const option = rest[++index];
+      const option = nextValue();
       if (!option || option.startsWith("-")) throw new Error(`${value} requires a value`);
       if (value === "--mode") {
         if (option !== "light" && option !== "dark") throw new Error("--mode must be light or dark");
@@ -90,52 +109,56 @@ export function parseArgs(argv: string[]): ParsedArgs {
     }
 
     if (value === "--output" && (command === "create" || command === "export")) {
-      output = rest[++index];
+      output = nextValue();
       if (!output || (output.startsWith("-") && output !== "-")) throw new Error("--output requires a path");
       continue;
     }
 
     if (value === "--theme" && command === "create") {
-      theme = rest[++index];
+      theme = nextValue();
       if (!theme || theme.startsWith("-")) throw new Error("--theme requires a theme id");
       continue;
     }
 
     if (value === "--no-theme" && command === "create") {
+      assertBooleanOption();
       noTheme = true;
       continue;
     }
 
     if (value === "--format" && command === "export") {
-      const rawFormat = rest[++index];
+      const rawFormat = nextValue();
       if (rawFormat !== "svg" && rawFormat !== "png") throw new Error("--format must be svg or png");
       format = rawFormat;
       continue;
     }
 
     if (value === "--root" && (command === "preview" || command === "list")) {
-      root = rest[++index];
+      root = nextValue();
       if (!root || (root.startsWith("-") && root !== "-")) throw new Error("--root requires a path");
       continue;
     }
 
-    if (value === "--json" && (command === "list" || command === "palette" || command === "theme")) {
+    if (value === "--json" && (command === "list" || command === "palette" || command === "theme" || command === "credentials")) {
+      assertBooleanOption();
       json = true;
       continue;
     }
 
     if (value === "--clear" && command === "theme") {
+      assertBooleanOption();
       clear = true;
       continue;
     }
 
     if (value === "--deployed" && command === "list") {
+      assertBooleanOption();
       deployed = true;
       continue;
     }
 
     if (value === "--port" && command === "preview") {
-      const rawPort = rest[++index];
+      const rawPort = nextValue();
       port = Number(rawPort);
       if (!Number.isInteger(port) || port < 1 || port > 65535) {
         throw new Error("--port must be an integer between 1 and 65535");
@@ -145,85 +168,94 @@ export function parseArgs(argv: string[]): ParsedArgs {
 
     if (
       value === "--project" &&
-      (command === "check" || command === "preview" || command === "export" || command === "deploy")
+      (command === "check" || command === "credentials" || command === "preview" || command === "export" || command === "deploy")
     ) {
-      project = rest[++index];
+      project = nextValue();
       if (!project || project.startsWith("-")) throw new Error("--project requires an Artifact name");
       continue;
     }
 
-    if (value === "--name" && command === "deploy") {
-      name = rest[++index];
+    if (value === "--name" && (command === "deploy" || command === "credentials")) {
+      name = nextValue();
       if (!name || name.startsWith("-")) throw new Error("--name requires a Worker name");
       continue;
     }
 
-    if (value === "--account" && command === "deploy") {
-      account = rest[++index];
+    if (value === "--account" && (command === "deploy" || command === "credentials")) {
+      account = nextValue();
       if (!account || account.startsWith("-")) throw new Error("--account requires a name or id");
       continue;
     }
 
     if (value === "--open" && command === "preview") {
+      assertBooleanOption();
       open = true;
       continue;
     }
     if (value === "--public" && command === "deploy") {
+      assertBooleanOption();
       publicDeploy = true;
       continue;
     }
 
     if (value === "--protect" && command === "deploy") {
+      assertBooleanOption();
       protect = true;
       continue;
     }
 
     if (value === "--rotate-credentials" && command === "deploy") {
+      assertBooleanOption();
       rotateCredentials = true;
       continue;
     }
 
     if (value === "--no-track" && command === "deploy") {
+      assertBooleanOption();
       noTrack = true;
       continue;
     }
 
     if (value === "--allow-repo" && command === "deploy") {
+      assertBooleanOption();
       allowRepo = true;
       continue;
     }
 
     if (command === "skill") {
       if (value === "--scope") {
-        scope = rest[++index];
+        scope = nextValue();
         if (!scope || (scope.startsWith("-") && scope !== "-")) throw new Error("--scope requires user or project");
         scopeSet = true;
         continue;
       }
       if (value === "--agent") {
-        const agent = rest[++index];
+        const agent = nextValue();
         if (!agent || (agent.startsWith("-") && agent !== "-")) throw new Error("--agent requires an id");
         agents.push(agent);
         continue;
       }
       if (value === "--dry-run") {
+        assertBooleanOption();
         dryRun = true;
         continue;
       }
       if (value === "--yes" || value === "-y") {
+        assertBooleanOption();
         yes = true;
         continue;
       }
       if (value === "--force") {
+        assertBooleanOption();
         force = true;
         continue;
       }
     }
 
-    if (value.startsWith("-") && value !== "-") {
-      throw new Error(`unknown option: ${value}`);
+    if (rawToken.startsWith("-") && rawToken !== "-") {
+      throw new Error(`unknown option: ${rawToken}`);
     }
-    positionals.push(value);
+    positionals.push(rawToken);
   }
 
   if (command === "palette") {
@@ -235,8 +267,13 @@ export function parseArgs(argv: string[]): ParsedArgs {
     if (positionals.length > 2) throw new Error("expected a preset and at most one source directory");
     if (theme !== undefined && noTheme) throw new Error("--theme cannot be combined with --no-theme");
     const preset = positionals[0];
-    if ((theme !== undefined || noTheme) && preset !== "html") {
-      throw new Error("--theme and --no-theme are only supported for the html preset");
+    if ((theme !== undefined || noTheme) && (!preset || !isUserThemedPreset(preset))) {
+      if (preset === "slides") {
+        throw new Error(
+          '--theme and --no-theme are only supported for html, prototype-lite, and prototype-full; for slides, set "theme" ("paper-mint" or "dify-x") in src/slides.json',
+        );
+      }
+      throw new Error("--theme and --no-theme are only supported for html, prototype-lite, and prototype-full presets");
     }
     return {
       command,
@@ -292,6 +329,20 @@ export function parseArgs(argv: string[]): ParsedArgs {
     if (positionals.length > 1) throw new Error("expected at most one target path");
     if (project && positionals[0]) throw new Error("--project cannot be combined with a target path");
     return { command, format: format ?? "svg", output, port, project, target: positionals[0] };
+  }
+
+  if (command === "credentials") {
+    if (positionals.length > 1) throw new Error("expected at most one target path");
+    if (project && positionals[0]) throw new Error("--project cannot be combined with a target path");
+    return {
+      account,
+      command,
+      json,
+      name,
+      port,
+      project,
+      target: positionals[0],
+    };
   }
 
   if (command === "deploy") {
@@ -409,11 +460,11 @@ export async function main(argv: string[]): Promise<number> {
     if (args.subcommand === "use") {
       if (args.clear) {
         await clearDefaultHtmlTheme();
-        process.stdout.write("Cleared default html theme\n");
+        process.stdout.write("Cleared default user theme\n");
         return 0;
       }
       const validated = await useUserTheme(args.target!);
-      process.stdout.write(`Default html theme set to ${validated.id}\n`);
+      process.stdout.write(`Default user theme set to ${validated.id}\n`);
       return 0;
     }
   }
@@ -438,6 +489,10 @@ export async function main(argv: string[]): Promise<number> {
     const output = await exportArchitecture(entry, args.format ?? "svg", args.output, sourceFile);
     process.stdout.write(`Exported ${output}\n`);
     return 0;
+  }
+
+  if (args.command === "credentials") {
+    return await runCredentialsCommand(args);
   }
 
   if (args.command === "deploy") {

@@ -12,6 +12,7 @@ Commands:
   preview [target]              Preview locally
   export [target]               Export an architecture SVG or PNG
   deploy [target]               Publish to Cloudflare Workers
+  credentials [target]          Show stored basic auth credentials
   list                          List managed projects
   skill install                 Install the bundled Agent Skill
   help [command]                Show help
@@ -59,8 +60,8 @@ Presets:
 
 Options:
   --output <file>  Output path for compiled presets
-  --theme <id>     Apply a local user theme to an html project
-  --no-theme       Create an html project without a user theme
+  --theme <id>     Apply a local user theme (html, prototype-lite, prototype-full)
+  --no-theme       Create without a user theme (html, prototype-lite, prototype-full)
   -h, --help       Show this help`,
   theme: `Usage:
   blueprint theme <subcommand> [options]
@@ -68,12 +69,12 @@ Options:
 Subcommands:
   list [--json]        List local user themes
   check [id] [--json]  Validate one theme or all user themes
-  use <id>             Set the default html theme
-  use --clear          Clear the default html theme
+  use <id>             Set the default user theme
+  use --clear          Clear the default user theme
 
 Options:
   --json               Print JSON for list or check
-  --clear              Clear the default html theme
+  --clear              Clear the default user theme
   -h, --help           Show this help`,
   export: `Usage:
   blueprint export [target] [options]
@@ -126,6 +127,19 @@ Options:
   --rotate-credentials      Generate new basic auth credentials
   --no-track                Deploy an unmanaged directory without writing .blueprint.json
   --allow-repo              Allow deploying a directory that contains .git
+  -h, --help                Show this help`,
+  credentials: `Usage:
+  blueprint credentials [target] [options]
+
+Arguments:
+  target  Artifact name, entry file, HTML file, or directory;
+          omit to choose an Artifact
+
+Options:
+  --project <name>          Artifact name when target is omitted
+  --name <name>             Worker name (default: recorded or derived)
+  --account <account-id>    Cloudflare account ID when multiple match
+  --json                    Print JSON
   -h, --help                Show this help`,
   list: `Usage:
   blueprint list [options]

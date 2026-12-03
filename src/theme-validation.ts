@@ -16,6 +16,11 @@ import {
 export type { ModePalette, PaletteSlotMode, ThemeContrastPair, ThemeContrastReport };
 
 export type ThemeMode = "light" | "dark" | "both";
+export type UserThemedPreset = "html" | "prototype-lite" | "prototype-full";
+
+export function isUserThemedPreset(value: string): value is UserThemedPreset {
+  return value === "html" || value === "prototype-lite" || value === "prototype-full";
+}
 
 export type ThemeMetadata = {
   brand?: {
@@ -29,7 +34,7 @@ export type ThemeMetadata = {
     dark?: ModePalette;
     light?: ModePalette;
   };
-  preset: "html";
+  preset: UserThemedPreset;
 };
 
 export type ValidatedTheme = {
@@ -52,7 +57,7 @@ export type ThemeCheckEntry = {
   hasThemeJson: boolean;
   id: string;
   mode?: ThemeMode;
-  preset: "html" | null;
+  preset: UserThemedPreset | null;
   sha256: string | null;
   valid: boolean;
 };
@@ -65,7 +70,7 @@ export type EvaluatedTheme = {
 const maxStyleBytes = 256 * 1024;
 const maxThemeJsonBytes = 256 * 1024;
 const themeIdPattern = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
-const reservedThemeIds = new Set(["dify-x", "briefing", "win98-web", "html-workbench", "default", "none"]);
+const reservedThemeIds = new Set(["dify-x", "paper-mint", "briefing", "win98-web", "html-workbench", "default", "none"]);
 const allowedLogoExtensions = new Set([".svg", ".png", ".jpg", ".jpeg", ".webp"]);
 const topLevelMetadataKeys = new Set(["preset", "mode", "description", "palettes", "brand"]);
 const brandKeys = new Set(["name", "tagline", "logo"]);
@@ -203,13 +208,17 @@ function parseThemeMetadata(raw: string, filename: string): ThemeMetadata {
     }
   }
 
+  let preset: UserThemedPreset = "html";
   if (parsed.preset !== undefined) {
     if (typeof parsed.preset !== "string") {
-      throw new Error(`${filename}: preset must be "html"`);
+      throw new Error(`${filename}: preset must be html, prototype-lite, or prototype-full`);
     }
-    if (parsed.preset !== "html") {
-      throw new Error(`${filename}: user themes currently support only the "html" preset, not "${parsed.preset}"`);
+    if (!isUserThemedPreset(parsed.preset)) {
+      throw new Error(
+        `${filename}: user themes support only html, prototype-lite, and prototype-full presets, not "${parsed.preset}"`,
+      );
     }
+    preset = parsed.preset;
   }
 
   let mode: ThemeMode | undefined;
@@ -274,7 +283,7 @@ function parseThemeMetadata(raw: string, filename: string): ThemeMetadata {
     ...(description ? { description } : {}),
     ...(mode ? { mode } : {}),
     ...(palettes ? { palettes } : {}),
-    preset: "html",
+    preset,
   };
 }
 

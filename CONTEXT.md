@@ -16,7 +16,7 @@ The versioned Artifact contract: intended delivery form, semantic source shape, 
 
 ### Theme
 
-A reusable visual-system contract scoped to a Preset. It may define tokens, typography, surfaces, visual states, component vocabulary, composition, and responsive visual rules. It does not define business content, source schema, runtime behavior, validation, or deployment. Built-in Themes can be fixed by a Preset or explicitly selected within that Preset. Built-in Theme stylesheets stay thin and low-specificity (screened CSS custom properties, chrome styling, and starter primitives without content `!important`), while `theme-*.md` documents visual invariants and adaptable composition recipes rather than closed component allowlists. User-defined local Themes are scoped to `html` and stored under `$BLUEPRINT_CONFIG_DIR/themes/<id>/` (default `~/.config/blueprint/themes/<id>/`), with `STYLE.md` as the only required file and optional `theme.json` or local brand assets.
+A reusable visual-system contract scoped to a Preset. It may define tokens, typography, surfaces, visual states, component vocabulary, composition, and responsive visual rules. It does not define business content, source schema, runtime behavior, validation, or deployment. Built-in Themes can be fixed by a Preset or explicitly selected within that Preset. Built-in Theme stylesheets stay thin and low-specificity (screened CSS custom properties, chrome styling, and starter primitives without content `!important`), while `theme-*.md` documents visual invariants and adaptable composition recipes rather than closed component allowlists. User-defined local Themes are scoped to agent-authored UI Presets (`html`, `prototype-lite`, and `prototype-full`) and stored under `$BLUEPRINT_CONFIG_DIR/themes/<id>/` (default `~/.config/blueprint/themes/<id>/`), with `STYLE.md` as the only required file and optional `theme.json` or local brand assets.
 
 ### Visual direction
 
@@ -41,7 +41,7 @@ Preset- or compiler-owned navigation, progress, controls, routing, search, and o
 ## Interpretation rules
 
 - When the user informally says "CSS", "theme", "skin", "look", or "style", interpret it as a visual direction unless they explicitly request stylesheet implementation or name a supported Theme.
-- When the user asks Blueprint to save or remember a reusable `html` visual style, prepare a user Theme under `$BLUEPRINT_CONFIG_DIR/themes/<id>/` (default `~/.config/blueprint/themes/<id>/`) with `STYLE.md` as the only required file, show the proposed files for explicit confirmation, and never auto-discover themes from project repositories.
+- When the user asks Blueprint to save or remember a reusable visual style for `html`, `prototype-lite`, or `prototype-full`, prepare a user Theme under `$BLUEPRINT_CONFIG_DIR/themes/<id>/` (default `~/.config/blueprint/themes/<id>/`) with `STYLE.md` as the only required file, show the proposed files for explicit confirmation, and never auto-discover themes from project repositories.
 - A topic does not create a Preset. Choose a Preset from delivery form, reading model, interaction depth, runtime ownership, and maintenance contract.
 - Promote Artifact-specific styling into a built-in catalog Theme only after it recurs across independent Artifacts.
 - If an interpretation would add a Preset, built-in Theme selector, new manifest field, or compatibility obligation, surface it as a product decision before implementation.
@@ -56,7 +56,7 @@ Blueprint's reusable product catalog consists primarily of Presets and Preset-sc
 - Keep one-off visual requests as Artifact-specific visual direction or CSS. Do not add them to the catalog.
 - Promote foundations shared by multiple Presets into the design system rather than duplicating them across Themes.
 - Prefer guidance-first Markdown specifications and adaptable composition recipes paired with thin token CSS over restrictive CSS class locks, so host models retain layout and diagram agency.
-- Scope every Theme to a Preset. Do not introduce a universal cross-Preset Theme without a proven shared contract. User-defined local Themes currently support only `html` and snapshot into `<projectRoot>/.blueprint/theme/`.
+- Scope every Theme to a Preset or proven shared contract. Do not introduce a universal cross-Preset Theme across compiled Presets or `dossier`. User-defined local Themes support `html`, `prototype-lite`, and `prototype-full` and snapshot into `<projectRoot>/.blueprint/theme/`.
 
 ## Sources of truth
 

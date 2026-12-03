@@ -86,27 +86,46 @@ export async function trustedLocalPermissions(
   }
 }
 
-async function trustedLocalFile(filename: string, boundary: string): Promise<boolean> {
-  if (!(await isFile(filename))) return false;
+async function inspectLocalTrust(
+  filename: string,
+  boundary: string,
+): Promise<{ trusted: true } | { trusted: false; reason?: string }> {
+  if (!(await isFile(filename))) return { trusted: false };
   const root = await realpath(boundary);
   const resolved = await realpath(filename);
   const relative = path.relative(root, resolved);
-  if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) return false;
-  if (process.platform === "win32") return true;
+  if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+    return {
+      trusted: false,
+      reason: `Wrangler 4+ is required. Skipped untrusted local Wrangler at ${filename} (resolves outside ${root}). Install globally with: npm install -g wrangler`,
+    };
+  }
+  if (process.platform === "win32") return { trusted: true };
+  const uid = process.getuid?.();
   for (const start of [filename, resolved]) {
     let current = start;
     for (;;) {
       const info = await stat(current);
-      if (!(await trustedLocalPermissions(info, process.platform, process.getuid?.(), undefined, undefined, current))) return false;
+      if (!(await trustedLocalPermissions(info, process.platform, uid, undefined, undefined, current))) {
+        const detail =
+          info.uid !== uid
+            ? `not owned by current user: ${current}`
+            : `writable by group or others: ${current}`;
+        return {
+          trusted: false,
+          reason: `Wrangler 4+ is required. Skipped untrusted local Wrangler at ${filename} (${detail}). Fix permissions or install globally with: npm install -g wrangler`,
+        };
+      }
       if (current === boundary || current === root) break;
       current = path.dirname(current);
     }
   }
-  return true;
+  return { trusted: true };
 }
 
 export async function resolveWrangler(): Promise<WranglerCommand> {
   let versionError: unknown;
+  let untrustedReason: string | undefined;
   const names = process.platform === "win32" ? ["wrangler.exe", "wrangler.cmd"] : ["wrangler"];
   for (const directory of (process.env.PATH ?? (process.platform === "win32" ? "" : "/usr/bin:/bin")).split(path.delimiter)) {
     for (const name of names) {
@@ -145,9 +164,18 @@ export async function resolveWrangler(): Promise<WranglerCommand> {
       const filename = path.join(directory, "node_modules", ".bin", process.platform === "win32" ? "wrangler.cmd" : "wrangler");
       if (!seen.has(filename)) {
         seen.add(filename);
-        if (await trustedLocalFile(filename, boundary)) {
+        const trust = await inspectLocalTrust(filename, boundary);
+        if (!trust.trusted) {
+          if (trust.reason && !untrustedReason) untrustedReason = trust.reason;
+        } else {
           const command = await commandFor(filename);
-          if (!(await trustedLocalFile(command.prefix[0] ?? command.file, boundary))) continue;
+          const targetTrust = await inspectLocalTrust(command.prefix[0] ?? command.file, boundary);
+          if (!targetTrust.trusted) {
+            if (targetTrust.reason && !untrustedReason) untrustedReason = targetTrust.reason;
+            if (directory === boundary) break;
+            directory = path.dirname(directory);
+            continue;
+          }
           try {
             await assertVersion(command);
             return command;
@@ -160,7 +188,7 @@ export async function resolveWrangler(): Promise<WranglerCommand> {
       directory = path.dirname(directory);
     }
   }
-  throw versionError ?? new Error(installGuidance);
+  throw versionError ?? (untrustedReason ? new Error(untrustedReason) : new Error(installGuidance));
 }
 
 function parseAccounts(output: string): DeployAccount[] {

@@ -11,7 +11,7 @@ import { createProgress } from "./presets/progress.ts";
 import { createScaffold } from "./presets/scaffold.ts";
 import { createSlides } from "./presets/slides.ts";
 import { readCompatibleProject, recordProject, type ProjectManifest, type ProjectPreset } from "./project.ts";
-import { applyHtmlThemePlan, planHtmlCreateTheme, type HtmlThemePlan } from "./themes.ts";
+import { applyHtmlThemePlan, isUserThemedPreset, planHtmlCreateTheme, type HtmlThemePlan } from "./themes.ts";
 
 export type CreateCommandOptions = {
   target?: string;
@@ -116,7 +116,7 @@ export async function runCreateCommand(args: CreateCommandOptions): Promise<numb
   ) {
     if (args.output) throw new Error("--output is only available for compiled presets");
     preset = args.preset;
-    if (preset === "html" && existingProject) {
+    if (isUserThemedPreset(preset) && existingProject) {
       htmlThemePlan = await planHtmlCreateTheme({
         existingTheme: existingProject.theme,
         hasExistingProject: true,
@@ -124,7 +124,7 @@ export async function runCreateCommand(args: CreateCommandOptions): Promise<numb
         themeId: args.theme,
       });
       entry = path.resolve(target, existingProject.entry);
-      validateAsExternal = true;
+      validateAsExternal = preset === "html";
     } else if (preset === "html") {
       const resolvedTarget = path.resolve(target);
       let existingEntries: string[] = [];
@@ -145,13 +145,21 @@ export async function runCreateCommand(args: CreateCommandOptions): Promise<numb
         await assertSafeSiteDirectory(resolvedTarget);
         validateAsExternal = true;
       }
-      entry = await createScaffold(preset, target);
       htmlThemePlan = await planHtmlCreateTheme({
         existingTheme: undefined,
         hasExistingProject: false,
         noTheme: Boolean(args.noTheme || (adoptingExternal && args.theme === undefined)),
         themeId: args.theme,
       });
+      entry = await createScaffold(preset, target);
+    } else if (isUserThemedPreset(preset)) {
+      htmlThemePlan = await planHtmlCreateTheme({
+        existingTheme: undefined,
+        hasExistingProject: false,
+        noTheme: Boolean(args.noTheme),
+        themeId: args.theme,
+      });
+      entry = await createScaffold(preset, target);
     } else {
       entry = await createScaffold(preset, target);
     }
@@ -163,6 +171,9 @@ export async function runCreateCommand(args: CreateCommandOptions): Promise<numb
     checkExternalHtml(entry, await readFile(entry, "utf8"), { allowLocalAssets: true });
   } else {
     await checkCreatedEntry(entry, preset, path.resolve(target));
+    if (isUserThemedPreset(preset)) {
+      checkExternalHtml(entry, await readFile(entry, "utf8"), { allowLocalAssets: true });
+    }
   }
   if (htmlThemePlan) {
     await applyHtmlThemePlan(target, htmlThemePlan);

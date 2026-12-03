@@ -5,7 +5,8 @@ import path from "node:path";
 import test from "node:test";
 
 import { main } from "../src/cli.ts";
-import { recordProject } from "../src/project.ts";
+import { saveDeploymentCredentials } from "../src/credentials.ts";
+import { recordDeployment, recordProject } from "../src/project.ts";
 
 test("migrates legacy credentials, prevents lockout when missing, and rotates with --rotate-credentials", async () => {
   const directory = await mkdtemp(path.join(os.tmpdir(), "blueprint-creds-test-"));
@@ -185,4 +186,112 @@ if (args[0] === "--version") {
     globalThis.fetch = originalFetch;
     await rm(directory, { force: true, recursive: true });
   }
+});
+
+test("reads stored basic auth credentials offline via blueprint credentials", async (t) => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "blueprint-creds-cmd-"));
+  const stateDir = path.join(directory, "state");
+  const originalStateDir = process.env.BLUEPRINT_STATE_DIR;
+  const originalCwd = process.cwd();
+  process.env.BLUEPRINT_STATE_DIR = stateDir;
+  t.after(async () => {
+    process.chdir(originalCwd);
+    if (originalStateDir === undefined) delete process.env.BLUEPRINT_STATE_DIR;
+    else process.env.BLUEPRINT_STATE_DIR = originalStateDir;
+    await rm(directory, { force: true, recursive: true });
+  });
+
+  const capture = async (argv: string[]) => {
+    const originalWrite = process.stdout.write;
+    let stdout = "";
+    process.stdout.write = ((chunk: string | Uint8Array) => {
+      stdout += chunk.toString();
+      return true;
+    }) as typeof process.stdout.write;
+    try {
+      const code = await main(argv);
+      return { code, stdout };
+    } finally {
+      process.stdout.write = originalWrite;
+    }
+  };
+
+  const site = path.join(directory, ".local", "investor-pitch");
+  await mkdir(site, { recursive: true });
+  const entry = path.join(site, "index.html");
+  await writeFile(entry, "<html><head></head><body>pitch</body></html>");
+  await recordProject(site, "html", entry, "0.2.0");
+  await recordDeployment(site, {
+    account: "personal",
+    protected: true,
+    provider: "cloudflare-workers",
+    url: "https://investor-pitch.example.workers.dev",
+    workerName: "investor-pitch",
+  });
+  await saveDeploymentCredentials("acc-1", "investor-pitch", {
+    password: "secret-password-1",
+    username: "viewer",
+  });
+
+  const textRes = await capture(["credentials", site]);
+  assert.equal(textRes.code, 0);
+  assert.match(textRes.stdout, /Worker:\s+investor-pitch/);
+  assert.match(textRes.stdout, /Account:\s+acc-1/);
+  assert.match(textRes.stdout, /URL:\s+https:\/\/investor-pitch\.example\.workers\.dev/);
+  assert.match(textRes.stdout, /Username:\s+viewer/);
+  assert.match(textRes.stdout, /Password:\s+secret-password-1/);
+
+  const jsonRes = await capture(["credentials", site, "--json"]);
+  assert.equal(jsonRes.code, 0);
+  const parsed = JSON.parse(jsonRes.stdout) as {
+    accountId: string;
+    password: string;
+    url: string;
+    username: string;
+    workerName: string;
+  };
+  assert.equal(parsed.accountId, "acc-1");
+  assert.equal(parsed.workerName, "investor-pitch");
+  assert.equal(parsed.url, "https://investor-pitch.example.workers.dev");
+  assert.equal(parsed.username, "viewer");
+  assert.equal(parsed.password, "secret-password-1");
+
+  const byName = await capture(["credentials", "--name=investor-pitch", "--json"]);
+  assert.equal(byName.code, 0);
+  assert.equal(JSON.parse(byName.stdout).password, "secret-password-1");
+
+  process.chdir(directory);
+  const byProject = await capture(["credentials", "--project", "investor-pitch", "--json"]);
+  assert.equal(byProject.code, 0);
+  assert.equal(JSON.parse(byProject.stdout).password, "secret-password-1");
+
+  await assert.rejects(main(["credentials"]), /outside a project directory, pass a target path or --project <name>/);
+
+  process.chdir(site);
+  const insideDir = await capture(["credentials", "--json"]);
+  assert.equal(insideDir.code, 0);
+  assert.equal(JSON.parse(insideDir.stdout).password, "secret-password-1");
+
+  await saveDeploymentCredentials("acc-2", "investor-pitch", {
+    password: "secret-password-2",
+    username: "viewer",
+  });
+  await assert.rejects(main(["credentials", site]), /Multiple stored credentials.*acc-1.*acc-2.*--account/);
+
+  const disambiguated = await capture(["credentials", site, "--account=acc-2", "--json"]);
+  assert.equal(disambiguated.code, 0);
+  assert.equal(JSON.parse(disambiguated.stdout).password, "secret-password-2");
+
+  await saveDeploymentCredentials("acc-1", "other-worker", {
+    password: "other-password",
+    username: "viewer",
+  });
+  const overridden = await capture(["credentials", site, "--name=other-worker", "--json"]);
+  assert.equal(overridden.code, 0);
+  const overriddenJson = JSON.parse(overridden.stdout) as { password: string; url?: string; workerName: string };
+  assert.equal(overriddenJson.workerName, "other-worker");
+  assert.equal(overriddenJson.password, "other-password");
+  assert.equal("url" in overriddenJson, false);
+
+  await assert.rejects(main(["credentials", "--name", "missing-worker"]), /No stored basic auth credentials/);
 });

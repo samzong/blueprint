@@ -85,7 +85,7 @@ test("supports a STYLE.md-only theme lifecycle, default config, and clear", asyn
 
       const useRes = await captureMain(["theme", "use", "nordic-paper"]);
       assert.equal(useRes.code, 0);
-      assert.match(useRes.stdout, /Default html theme set to nordic-paper/);
+      assert.match(useRes.stdout, /Default user theme set to nordic-paper/);
 
       const configJson = JSON.parse(await readFile(path.join(configDir, "config.json"), "utf8")) as {
         defaults?: { html?: string };
@@ -113,7 +113,7 @@ test("supports a STYLE.md-only theme lifecycle, default config, and clear", asyn
 
       const clearRes = await captureMain(["theme", "use", "--clear"]);
       assert.equal(clearRes.code, 0);
-      assert.match(clearRes.stdout, /Cleared default html theme/);
+      assert.match(clearRes.stdout, /Cleared default user theme/);
 
       const plainProject = path.join(workspace, "plain");
       const plainCreate = await captureMain(["create", "html", plainProject]);
@@ -266,7 +266,21 @@ test("validates optional theme.json contrast, CSS drift, preset scope, and brand
       assert.equal(presetData.pass, false);
       assert.equal(presetData.themes[0].valid, false);
       assert.equal(presetData.themes[0].preset, null);
-      assert.match(presetData.themes[0].failures[0], /only the "html" preset/);
+      assert.match(presetData.themes[0].failures[0], /only html, prototype-lite, and prototype-full presets/);
+
+      for (const protoPreset of ["prototype-lite", "prototype-full"] as const) {
+        const themeId = `proto-${protoPreset}`;
+        await writeTheme(configDir, themeId, {
+          "STYLE.md": "# Prototype Brand\n",
+          "theme.json": JSON.stringify({ preset: protoPreset }),
+        });
+        const protoCheck = await captureMain(["theme", "check", themeId, "--json"]);
+        assert.equal(protoCheck.code, 0);
+        const protoJson = JSON.parse(protoCheck.stdout) as { pass: boolean; themes: Array<{ preset: string; valid: boolean }> };
+        assert.equal(protoJson.pass, true);
+        assert.equal(protoJson.themes[0].preset, protoPreset);
+        assert.equal(protoJson.themes[0].valid, true);
+      }
 
       await writeTheme(configDir, "bad-logo-ext", {
         "STYLE.md": "# Theme\n",
@@ -296,6 +310,7 @@ test("enforces theme trust boundaries, id restrictions, symlinks, UTF-8, and siz
 
       for (const badId of [
         "dify-x",
+        "paper-mint",
         "briefing",
         "win98-web",
         "html-workbench",

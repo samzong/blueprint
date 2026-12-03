@@ -9,7 +9,7 @@ import { serveStaticPreview } from "./preview-http.ts";
 import { checkDocumentBasics, checkExternalHtml, checkPresetOutput } from "./presets/check.ts";
 import { chooseOne, type Choice } from "./interactive.ts";
 import { findProjectOrNull, listProjects, type ProjectPreset } from "./project.ts";
-import { checkProjectThemeSnapshot } from "./themes.ts";
+import { checkProjectThemeSnapshot, isUserThemedPreset } from "./themes.ts";
 
 export async function resolveEntry(target: string): Promise<string> {
   const absoluteTarget = path.resolve(target);
@@ -31,7 +31,8 @@ export async function checkEntry(target: string): Promise<string> {
   const project = targetProject ?? (await findProjectOrNull(entry));
   if (project && path.resolve(project.root, project.manifest.entry) === entry) {
     await checkPresetOutput(project.manifest.preset, entry, html, project.root);
-    if (project.manifest.preset === "html") {
+    if (isUserThemedPreset(project.manifest.preset)) {
+      checkExternalHtml(entry, html, { allowLocalAssets: true });
       await checkProjectThemeSnapshot(project.root, project.manifest.theme ?? null);
     }
   }
@@ -145,6 +146,9 @@ export async function preview(target: string, rootOption: string | undefined, po
   if (isManagedEntry && entryProject && entryProject.manifest.preset !== "html") {
     checkDocumentBasics(entry, html);
     await checkPresetOutput(entryProject.manifest.preset, entry, html, entryProject.root);
+    if (isUserThemedPreset(entryProject.manifest.preset)) {
+      localAssets = checkExternalHtml(entry, html, { allowLocalAssets: true });
+    }
   } else {
     localAssets = checkExternalHtml(entry, html, { allowLocalAssets: true });
   }
@@ -278,7 +282,7 @@ export async function preview(target: string, rootOption: string | undefined, po
 }
 
 
-type ManagedCommand = "check" | "deploy" | "export" | "preview";
+type ManagedCommand = "check" | "credentials" | "deploy" | "export" | "preview";
 
 async function targetForProject(root: string, preset: ProjectPreset, command: ManagedCommand): Promise<string> {
   if (command !== "deploy" || (preset !== "prototype-full" && preset !== "dossier")) return root;
@@ -366,12 +370,13 @@ async function selectManagedTarget(
         .join("; ")}`,
     );
   }
-  if (available.length === 1 && (preferredName || command !== "deploy")) {
+  const requiresExplicitSelection = command === "deploy" || command === "credentials";
+  if (available.length === 1 && (preferredName || !requiresExplicitSelection)) {
     return available[0].target;
   }
 
   const nonInteractiveMessage =
-    command === "deploy" && available.length === 1
+    requiresExplicitSelection && available.length === 1
       ? "outside a project directory, pass a target path or --project <name>"
       : `multiple Artifacts available; pass an Artifact name, target path, or --project <name>: ${available
           .map((row) => `${row.choice.name} (${row.project.path})`)
