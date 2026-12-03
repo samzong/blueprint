@@ -59,7 +59,7 @@ flowchart TB
     Themes -->|"copies .blueprint/theme snapshot · never injects CSS"| Html
     Validator -->|"checks snapshot"| Html
     Commands -->|"create / adopt html · preserve existing"| Html
-    Validator -->|"document basics / external HTML · hidden asset guard"| Html
+    Validator -->|"document basics / external HTML at create · preview · deploy"| Html
     Html --> Preview
     Html --> Wrangler
     Refs -.->|"contracts"| Catalog

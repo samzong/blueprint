@@ -16,11 +16,17 @@ export async function archiveMarkdownFiles(directory: string, projectDirectory: 
   const projectRoot = await realpath(projectDirectory);
   const visited = new Set<string>();
   const files: string[] = [];
+  const validateTarget = (filename: string, target: string): void => {
+    if (!insideDirectory(projectRoot, target)) {
+      throw new Error(`${filename}: symbolic link points outside the project directory`);
+    }
+    if (path.relative(projectRoot, target).split(path.sep).some(part => part.startsWith(".") || part === "node_modules")) {
+      throw new Error(`${filename}: symbolic link points to a hidden or excluded path`);
+    }
+  };
   const walk = async (current: string, prefix: string): Promise<void> => {
     const canonical = await realpath(current);
-    if (!insideDirectory(projectRoot, canonical)) {
-      throw new Error(`${current}: symbolic link points outside the project directory`);
-    }
+    validateTarget(current, canonical);
     if (visited.has(canonical)) return;
     visited.add(canonical);
     const entries = (await readdir(current, { withFileTypes: true })).sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
@@ -31,9 +37,7 @@ export async function archiveMarkdownFiles(directory: string, projectDirectory: 
       let entryStat: Pick<typeof entry, "isDirectory" | "isFile"> = entry;
       if (entry.isSymbolicLink()) {
         const target = await realpath(absolutePath);
-        if (!insideDirectory(projectRoot, target)) {
-          throw new Error(`${absolutePath}: symbolic link points outside the project directory`);
-        }
+        validateTarget(absolutePath, target);
         entryStat = await stat(target);
       }
       if (entryStat.isDirectory()) await walk(absolutePath, relativePath);

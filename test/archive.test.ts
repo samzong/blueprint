@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { checkEntry } from "../src/cli.ts";
+import { checkEntry, main } from "../src/cli.ts";
 import { createArchive } from "../src/presets/archive.ts";
 
 test("archive groups nested paths, emits agent files, and links sources", async () => {
@@ -229,4 +229,24 @@ test("archive includes safe Markdown links and rejects escaping symbolic links",
   await writeFile(path.join(outside, "secret.md"), "# Outside\n");
   await symlink(path.join(outside, "secret.md"), path.join(root, "src/docs/escape.md"));
   await assert.rejects(createArchive(root), /symbolic link points outside the project directory/);
+});
+
+test("archive rejects symbolic links to hidden or excluded project content", async (t) => {
+  for (const target of [".env", ".blueprint/theme/private.md", "shared/.git/config.md", "node_modules/private.md"]) {
+    await t.test(target, async (t) => {
+      const root = await mkdtemp(path.join(os.tmpdir(), "blueprint-archive-hidden-"));
+      t.after(() => rm(root, { recursive: true, force: true }));
+      await cp(new URL("fixtures/archive", import.meta.url), root, { recursive: true });
+      await main(["create", "archive", root]);
+      const entry = path.join(root, "index.html");
+      const prior = await readFile(entry, "utf8");
+      await mkdir(path.dirname(path.join(root, target)), { recursive: true });
+      await writeFile(path.join(root, target), "# Private content\nSynthetic private marker\n");
+      const source = target === ".env" ? path.join(root, target) : path.dirname(path.join(root, target));
+      await symlink(source, path.join(root, "src/docs/linked.md"));
+      await assert.rejects(createArchive(root), /symbolic link points to a hidden or excluded path/);
+      await assert.rejects(checkEntry(root), /symbolic link points to a hidden or excluded path/);
+      assert.equal(await readFile(entry, "utf8"), prior);
+    });
+  }
 });
