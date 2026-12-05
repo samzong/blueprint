@@ -22,3 +22,19 @@ jobs:
       - run: node dist/bin.js create dossier .local/ci-dossier
       - run: pnpm --dir .local/ci-dossier install --no-frozen-lockfile
       - run: pnpm --dir .local/ci-dossier build
+  windows-deploy:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm build
+      - run: npm install --prefix "$env:RUNNER_TEMP/package-managers" --ignore-scripts --no-audit --no-fund pnpm@10.33.0 yarn@1.22.22
+      - run: pnpm exec node --test test/deploy-windows.test.ts
+        env:
+          BLUEPRINT_TEST_PNPM_CLI: ${{ runner.temp }}/package-managers/node_modules/pnpm/bin/pnpm.cjs
+          BLUEPRINT_TEST_YARN_CLI: ${{ runner.temp }}/package-managers/node_modules/yarn/bin/yarn.js

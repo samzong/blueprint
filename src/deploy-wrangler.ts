@@ -23,12 +23,24 @@ async function isFile(filename: string): Promise<boolean> {
   }
 }
 
+async function shimNodeEntry(filename: string, seen = new Set<string>()): Promise<string | undefined> {
+  const key = filename.toLowerCase();
+  if (seen.has(key)) return;
+  seen.add(key);
+  const shim = await readFile(filename, "utf8");
+  for (const match of shim.matchAll(/"%(?:~dp0|dp0%)[\\/]([^"\r\n]+\.(?:[cm]?js|cmd))"/gi)) {
+    const target = path.resolve(path.dirname(filename), match[1]!.replaceAll("\\", path.sep));
+    if (!(await isFile(target))) continue;
+    if (!target.toLowerCase().endsWith(".cmd")) return target;
+    const entry = await shimNodeEntry(target, seen);
+    if (entry) return entry;
+  }
+}
+
 async function commandFor(filename: string): Promise<WranglerCommand> {
-  if (process.platform === "win32" && filename.endsWith(".cmd")) {
-    for (const relative of ["../wrangler/bin/wrangler.js", "node_modules/wrangler/bin/wrangler.js"]) {
-      const entry = path.resolve(path.dirname(filename), relative);
-      if (await isFile(entry)) return { file: process.execPath, prefix: [entry] };
-    }
+  if (process.platform === "win32" && filename.toLowerCase().endsWith(".cmd")) {
+    const entry = await shimNodeEntry(filename);
+    if (entry) return { file: process.execPath, prefix: [entry] };
     throw new Error(`${filename}: cannot find the Wrangler Node entry. ${installGuidance}`);
   }
   return { file: filename, prefix: [] };
