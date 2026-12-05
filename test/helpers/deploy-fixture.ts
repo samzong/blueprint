@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { recordProject } from "../../src/project.ts";
 
 export const cli = fileURLToPath(new URL("../../dist/bin.js", import.meta.url));
@@ -66,7 +66,7 @@ globalThis.fetch = async (url) => {
   });
   return {
     root, workspace, artifact, bin, calls, fetches, preload, manifest, before, env,
-    args: ["--import", preload, entry, "deploy"],
+    args: ["--import", pathToFileURL(preload).href, entry, "deploy"],
     async installPosixWrangler() {
       const executable = path.join(bin, "wrangler");
       await writeFile(executable, `#!${process.execPath}\n${fakeWrangler}`);

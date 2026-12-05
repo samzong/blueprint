@@ -33,7 +33,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm build
-      - run: npm install --prefix "$env:RUNNER_TEMP/package-managers" --ignore-scripts --no-audit --no-fund yarn@1.22.22
+      - run: npm install --prefix "$env:RUNNER_TEMP/package-managers" --ignore-scripts --no-audit --no-fund pnpm@10.33.0 yarn@1.22.22
       - run: pnpm exec node --test test/deploy-windows.test.ts
         env:
+          BLUEPRINT_TEST_PNPM_CLI: ${{ runner.temp }}/package-managers/node_modules/pnpm/bin/pnpm.cjs
           BLUEPRINT_TEST_YARN_CLI: ${{ runner.temp }}/package-managers/node_modules/yarn/bin/yarn.js
