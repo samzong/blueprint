@@ -1,0 +1,293 @@
+package htmlkit
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+)
+
+const (
+	stampMetaPrefix    = `<meta name="blueprint:stamp" content="`
+	stampMetaSuffix    = `">`
+	stampCommentPrefix = `<!--blueprint:stamp:`
+	stampCommentSuffix = `-->`
+)
+
+func ComputeSourceHash(projectRoot string, files []string) (string, error) {
+	rootReal, err := filepath.EvalSymlinks(projectRoot)
+	if err != nil {
+		return "", err
+	}
+
+	type hashedFile struct {
+		rel     string
+		content []byte
+	}
+
+	seen := make(map[string]struct{}, len(files))
+	entries := make([]hashedFile, 0, len(files))
+
+	for _, file := range files {
+		candidate := file
+		if !filepath.IsAbs(candidate) {
+			candidate = filepath.Join(rootReal, candidate)
+		}
+		canonical, err := filepath.EvalSymlinks(candidate)
+		if err != nil {
+			return "", err
+		}
+		if !insideDirectory(rootReal, canonical) {
+			return "", fmt.Errorf("%s: source must stay inside project directory %s", file, rootReal)
+		}
+		rel, err := filepath.Rel(rootReal, canonical)
+		if err != nil {
+			return "", err
+		}
+		relSlash := filepath.ToSlash(rel)
+		if _, ok := seen[relSlash]; ok {
+			continue
+		}
+		seen[relSlash] = struct{}{}
+		content, err := os.ReadFile(canonical)
+		if err != nil {
+			return "", err
+		}
+		entries = append(entries, hashedFile{rel: relSlash, content: content})
+	}
+
+	sort.Slice(entries, func(i, j int) bool {
+		return entries[i].rel < entries[j].rel
+	})
+
+	h := sha256.New()
+	for _, entry := range entries {
+		h.Write([]byte(entry.rel))
+		fmt.Fprintf(h, "\x00%d\x00", len(entry.content))
+		h.Write(entry.content)
+		h.Write([]byte{0})
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+func SourceNewerThanEntry(files []string, entryPath string) (bool, error) {
+	entryInfo, err := os.Stat(entryPath)
+	if err != nil {
+		return false, err
+	}
+	entryTime := entryInfo.ModTime()
+	for _, file := range files {
+		info, err := os.Stat(file)
+		if err != nil {
+			return false, err
+		}
+		if info.ModTime().After(entryTime) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func InjectBuildStamp(htmlBytes []byte, preset string, sourceHash string) []byte {
+	base := stripExistingStamps(htmlBytes)
+	digest := computeStampDigest(preset, sourceHash, base, nil)
+	payload := preset + ":" + sourceHash + ":" + digest
+
+	if headClose := indexFold(base, "</head>"); headClose >= 0 {
+		tag := stampMetaPrefix + payload + stampMetaSuffix
+		out := make([]byte, 0, len(base)+len(tag))
+		out = append(out, base[:headClose]...)
+		out = append(out, tag...)
+		out = append(out, base[headClose:]...)
+		return out
+	}
+
+	if headOpen := indexFold(base, "<head"); headOpen >= 0 {
+		if relEnd := bytes.IndexByte(base[headOpen:], '>'); relEnd >= 0 {
+			insertAt := headOpen + relEnd + 1
+			tag := stampMetaPrefix + payload + stampMetaSuffix
+			out := make([]byte, 0, len(base)+len(tag))
+			out = append(out, base[:insertAt]...)
+			out = append(out, tag...)
+			out = append(out, base[insertAt:]...)
+			return out
+		}
+	}
+
+	comment := stampCommentPrefix + payload + stampCommentSuffix
+	out := make([]byte, 0, len(comment)+len(base))
+	out = append(out, comment...)
+	out = append(out, base...)
+	return out
+}
+
+func VerifyFastCheck(htmlBytes []byte, preset string, expectedSourceHash string) bool {
+	if len(htmlBytes) == 0 || preset == "" || expectedSourceHash == "" {
+		return false
+	}
+
+	start, end, payload, isMeta, ok := findSingleStamp(htmlBytes)
+	if !ok {
+		return false
+	}
+
+	if isMeta {
+		if headClose := indexFold(htmlBytes, "</head>"); headClose >= 0 && end > headClose {
+			return false
+		}
+	} else if start != 0 {
+		return false
+	}
+
+	p, h, d, validParts := splitStampPayload(payload)
+	if !validParts || p != preset || h != expectedSourceHash {
+		return false
+	}
+
+	expectedDigest := computeStampDigest(preset, expectedSourceHash, htmlBytes[:start], htmlBytes[end:])
+	return len(d) == len(expectedDigest) && subtle.ConstantTimeCompare([]byte(d), []byte(expectedDigest)) == 1
+}
+
+func computeStampDigest(preset string, sourceHash string, part1 []byte, part2 []byte) string {
+	h := sha256.New()
+	h.Write([]byte(preset))
+	h.Write([]byte{0})
+	h.Write([]byte(sourceHash))
+	h.Write([]byte{0})
+	h.Write(part1)
+	if len(part2) > 0 {
+		h.Write(part2)
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+func splitStampPayload(payload []byte) (string, string, string, bool) {
+	firstColon := bytes.IndexByte(payload, ':')
+	if firstColon <= 0 {
+		return "", "", "", false
+	}
+	lastColon := bytes.LastIndexByte(payload, ':')
+	if lastColon <= firstColon+1 || lastColon+1 >= len(payload) {
+		return "", "", "", false
+	}
+	return string(payload[:firstColon]), string(payload[firstColon+1 : lastColon]), string(payload[lastColon+1:]), true
+}
+
+func findSingleStamp(b []byte) (int, int, []byte, bool, bool) {
+	metaIdx := bytes.Index(b, []byte(stampMetaPrefix))
+	commentIdx := bytes.Index(b, []byte(stampCommentPrefix))
+
+	if metaIdx >= 0 && commentIdx >= 0 {
+		return 0, 0, nil, false, false
+	}
+	if metaIdx >= 0 {
+		valStart := metaIdx + len(stampMetaPrefix)
+		relEnd := bytes.Index(b[valStart:], []byte(stampMetaSuffix))
+		if relEnd < 0 {
+			return 0, 0, nil, false, false
+		}
+		end := valStart + relEnd + len(stampMetaSuffix)
+		if bytes.Contains(b[end:], []byte(stampMetaPrefix)) {
+			return 0, 0, nil, false, false
+		}
+		return metaIdx, end, b[valStart : valStart+relEnd], true, true
+	}
+	if commentIdx >= 0 {
+		valStart := commentIdx + len(stampCommentPrefix)
+		relEnd := bytes.Index(b[valStart:], []byte(stampCommentSuffix))
+		if relEnd < 0 {
+			return 0, 0, nil, false, false
+		}
+		end := valStart + relEnd + len(stampCommentSuffix)
+		if bytes.Contains(b[end:], []byte(stampCommentPrefix)) {
+			return 0, 0, nil, false, false
+		}
+		return commentIdx, end, b[valStart : valStart+relEnd], false, true
+	}
+	return 0, 0, nil, false, false
+}
+
+func stripExistingStamps(b []byte) []byte {
+	out := b
+	for {
+		idx := bytes.Index(out, []byte(stampMetaPrefix))
+		if idx < 0 {
+			break
+		}
+		valStart := idx + len(stampMetaPrefix)
+		relEnd := bytes.Index(out[valStart:], []byte(stampMetaSuffix))
+		if relEnd < 0 {
+			break
+		}
+		end := valStart + relEnd + len(stampMetaSuffix)
+		next := make([]byte, 0, len(out)-(end-idx))
+		next = append(next, out[:idx]...)
+		next = append(next, out[end:]...)
+		out = next
+	}
+	for {
+		idx := bytes.Index(out, []byte(stampCommentPrefix))
+		if idx < 0 {
+			break
+		}
+		valStart := idx + len(stampCommentPrefix)
+		relEnd := bytes.Index(out[valStart:], []byte(stampCommentSuffix))
+		if relEnd < 0 {
+			break
+		}
+		end := valStart + relEnd + len(stampCommentSuffix)
+		next := make([]byte, 0, len(out)-(end-idx))
+		next = append(next, out[:idx]...)
+		next = append(next, out[end:]...)
+		out = next
+	}
+	return out
+}
+
+func indexFold(haystack []byte, needle string) int {
+	n := len(needle)
+	if n == 0 {
+		return 0
+	}
+	if len(haystack) < n {
+		return -1
+	}
+	firstLower := toASCIILower(needle[0])
+	firstUpper := toASCIIUpper(needle[0])
+	limit := len(haystack) - n
+	for i := 0; i <= limit; i++ {
+		c := haystack[i]
+		if c != firstLower && c != firstUpper {
+			continue
+		}
+		matched := true
+		for j := 1; j < n; j++ {
+			if toASCIILower(haystack[i+j]) != toASCIILower(needle[j]) {
+				matched = false
+				break
+			}
+		}
+		if matched {
+			return i
+		}
+	}
+	return -1
+}
+
+func toASCIILower(c byte) byte {
+	if c >= 'A' && c <= 'Z' {
+		return c + ('a' - 'A')
+	}
+	return c
+}
+
+func toASCIIUpper(c byte) byte {
+	if c >= 'a' && c <= 'z' {
+		return c - ('a' - 'A')
+	}
+	return c
+}
