@@ -1,0 +1,92 @@
+package progress
+
+type viewLink struct {
+	Label string
+	URL   string
+}
+
+type viewDecision struct {
+	Question       string
+	Context        string
+	Recommendation string
+	Links          []viewLink
+}
+
+type viewItem struct {
+	ID      string
+	Title   string
+	Status  string
+	Result  string
+	Phase   string
+	Links   []viewLink
+	Session string
+}
+
+templ renderLinks(links []viewLink) {
+	for _, link := range links {
+		<a class="link-tag" href={ templ.SafeURL(link.URL) } title={ link.Label }>{ link.Label }</a>
+	}
+}
+
+templ renderItems(items []viewItem, emptyText string, labels Labels) {
+	if len(items) > 0 {
+		<ul class="items">
+			for _, item := range items {
+				<li data-item-id={ item.ID } data-item-status={ item.Status }>
+					<details class="item">
+						<summary>
+							<span class="item-row">
+								<span class="item-title" title={ item.Title }>{ item.Title }</span>
+								<span class="item-status">{ labels.ItemStatus[item.Status] }</span>
+								<span class="item-links">
+									if len(item.Links) > 2 {
+										@renderLinks(item.Links[:2])
+									} else {
+										@renderLinks(item.Links)
+									}
+								</span>
+							</span>
+						</summary>
+						<div class="item-body">
+							<p class="phase-name">{ item.Phase }</p>
+							<p class="result">{ item.Result }</p>
+							if len(item.Links) > 2 {
+								<div class="more-links">
+									@renderLinks(item.Links[2:])
+								</div>
+							}
+							if item.Session != "" {
+								<a class="session-link" href={ templ.SafeURL(item.Session) }>{ labels.Resume }</a>
+							}
+						</div>
+					</details>
+				</li>
+			}
+		</ul>
+	} else {
+		<p class="empty">{ emptyText }</p>
+	}
+}
+
+templ renderDecisions(decisions []viewDecision, labels Labels) {
+	if len(decisions) > 0 {
+		<section class="decisions" aria-label={ labels.Decisions } data-progress-decisions>
+			for _, decision := range decisions {
+				<details class="decision">
+					<summary>
+						<span class="decision-row">
+							<span class="decision-question" title={ decision.Question }>{ decision.Question }</span>
+							<span class="recommendation" title={ decision.Recommendation }>{ labels.Recommendation }: { decision.Recommendation }</span>
+						</span>
+					</summary>
+					<div class="decision-body">
+						<p>{ decision.Context }</p>
+						<div class="more-links">
+							@renderLinks(decision.Links)
+						</div>
+					</div>
+				</details>
+			}
+		</section>
+	}
+}

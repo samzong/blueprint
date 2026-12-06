@@ -1,0 +1,27 @@
+:where(:root) {
+  --bp-bg: #e9ebef;
+  --bp-surface: #ffffff;
+  --bp-fg: #171a21;
+  --bp-fg-muted: #69707b;
+  --bp-border: #c7cbd2;
+  --bp-accent: #2347eb;
+  --bp-font-sans: Inter, "Noto Sans SC", system-ui, sans-serif;
+  --bp-shadow: 0 18px 60px rgba(15, 23, 42, 0.12);
+}
+:where(*) { box-sizing: border-box; }
+:where(html, body) { margin: 0; min-height: 100%; background: var(--bp-bg); color: var(--bp-fg); font-family: var(--bp-font-sans); }
+:where(.diagram-shell) { min-height: 100vh; padding: 24px; }
+:where(.diagram-toolbar) { margin: 0 auto 14px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+:where(.diagram-meta) { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 13px; color: var(--bp-fg-muted); }
+:where(.diagram-meta strong) { overflow: hidden; color: var(--bp-fg); text-overflow: ellipsis; white-space: nowrap; }
+:where(.diagram-actions) { display: flex; gap: 8px; }
+:where(.diagram-actions button) { appearance: none; border: 1px solid var(--bp-border); border-radius: 7px; background: var(--bp-surface); color: var(--bp-fg); font: 600 13px/1 var(--bp-font-sans); padding: 10px 13px; cursor: pointer; }
+:where(.diagram-actions button:hover) { border-color: var(--bp-accent); color: var(--bp-accent); }
+:where(.diagram-canvas) { margin: 0 auto; background: var(--bp-surface); box-shadow: var(--bp-shadow); }
+:where(.diagram-canvas svg) { display: block; width: 100%; height: auto; }
+@media (max-width: 720px) {
+  :where(.diagram-shell) { padding: 12px; }
+  :where(.diagram-toolbar) { align-items: flex-start; flex-direction: column; }
+  :where(.diagram-actions) { width: 100%; }
+  :where(.diagram-actions button) { flex: 1; }
+}
