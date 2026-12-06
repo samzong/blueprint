@@ -12,6 +12,7 @@ flowchart TB
 
     User["User"]:::actor
     Agent["Host coding agent"]:::actor
+    NpmLauncher["Minimal npm Launcher<br/>npm/bin/blueprint.js · zero dependencies"]:::actor
 
     Skill["Embedded Agent Skill (embed.FS)<br/>preset selection · open visual authoring · chart method<br/>rendered acceptance · kitup/go-cobra lifecycle"]:::skill
 
@@ -42,6 +43,8 @@ flowchart TB
     Cloudflare["Cloudflare Workers Static Assets<br/>HTTP/2 direct upload (<=25 MiB) · optional Basic Auth gate"]:::external
 
     User --> Agent
+    User --> NpmLauncher
+    NpmLauncher -->|"spawns"| Entry
     Agent --> Skill
     Skill -->|"invokes"| Entry
     Skill -->|"writes sources & open aesthetics"| Artifact
