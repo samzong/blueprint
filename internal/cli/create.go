@@ -156,9 +156,6 @@ func (o Options) create(ctx context.Context, id, dir, output, theme string, noTh
 	if err != nil {
 		return err
 	}
-	if err := p.Check(catalog.CheckContext{Context: ctx, ProjectRoot: dir, EntryPath: entry}); err != nil {
-		return err
-	}
 	absEntry, err := filepath.EvalSymlinks(entry)
 	if err != nil {
 		return err
@@ -171,7 +168,11 @@ func (o Options) create(ctx context.Context, id, dir, output, theme string, noTh
 		if _, err := workspace.RecordProject(dir, p.Spec().ID, entry, version.Version, workspace.RecordOptions{Theme: plan.ThemeRecord, ClearTheme: plan.RemoveSnapshot}); err != nil {
 			return err
 		}
-	} else {
+	}
+	if err := p.Check(catalog.CheckContext{Context: ctx, ProjectRoot: dir, EntryPath: entry}); err != nil {
+		return err
+	}
+	if !filepath.IsLocal(rel) {
 		if err := state.restore(); err != nil {
 			return err
 		}
