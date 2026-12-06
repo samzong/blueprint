@@ -14,6 +14,22 @@ import (
 )
 
 func sourceHash(project, output string) (string, error) {
+	absProject, err := filepath.Abs(project)
+	if err != nil {
+		return "", err
+	}
+	excluded := output
+	if excluded != "" {
+		if !filepath.IsAbs(excluded) {
+			excluded = filepath.Join(absProject, excluded)
+		} else {
+			excluded, err = filepath.Abs(excluded)
+			if err != nil {
+				return "", err
+			}
+		}
+	}
+	excludedInfo, excludedStatErr := os.Stat(excluded)
 	root, err := workspace.OpenSafeRoot(project)
 	if err != nil {
 		return "", err
@@ -36,16 +52,17 @@ func sourceHash(project, output string) (string, error) {
 			}
 			return nil
 		}
-		absolute, err := filepath.Abs(filepath.Join(project, filepath.FromSlash(path)))
-		if err != nil {
-			return err
+		if path == workspace.ManifestFilename || d.Name() == ".DS_Store" {
+			return nil
 		}
-		excluded := output
-		if excluded != "" && !filepath.IsAbs(excluded) {
-			excluded = filepath.Join(project, excluded)
-		}
+		absolute := filepath.Join(absProject, filepath.FromSlash(path))
 		if path == "index.html" || (excluded != "" && absolute == filepath.Clean(excluded)) {
 			return nil
+		}
+		if excludedStatErr == nil {
+			if info, err := d.Info(); err == nil && os.SameFile(info, excludedInfo) {
+				return nil
+			}
 		}
 		data, err := workspace.ReadRegularFile(root, filepath.FromSlash(path), 0)
 		if err != nil {

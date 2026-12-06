@@ -48,7 +48,11 @@ func (p Lite) Create(ctx catalog.BuildContext) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	data, err := bundler.BundleInlineHTML(htmlpreset.RunContext(ctx.Context), bundler.InlineBundleOptions{ProjectRoot: ctx.ProjectRoot, EntryPath: "src/App.tsx", SourceCode: source, Title: filepath.Base(ctx.ProjectRoot), ThemeCSS: themeCSS, ExtraCSS: string(css), Minify: true})
+	absProject, err := filepath.Abs(ctx.ProjectRoot)
+	if err != nil {
+		return "", err
+	}
+	data, err := bundler.BundleInlineHTML(htmlpreset.RunContext(ctx.Context), bundler.InlineBundleOptions{ProjectRoot: ctx.ProjectRoot, EntryPath: "src/App.tsx", SourceCode: source, Title: filepath.Base(absProject), ThemeCSS: themeCSS, ExtraCSS: string(css), Minify: true})
 	if err != nil {
 		return "", err
 	}
@@ -68,16 +72,8 @@ func (Lite) Check(ctx catalog.CheckContext) error {
 	}
 	data := ctx.HTML
 	if len(data) == 0 {
-		name := entry
-		if filepath.IsAbs(name) {
-			var err error
-			name, err = filepath.Rel(ctx.ProjectRoot, name)
-			if err != nil {
-				return err
-			}
-		}
 		var err error
-		data, err = htmlpreset.Read(ctx.ProjectRoot, name)
+		data, err = htmlpreset.ReadEntry(ctx.ProjectRoot, entry)
 		if err != nil {
 			return err
 		}
@@ -100,15 +96,13 @@ func (Lite) Check(ctx catalog.CheckContext) error {
 }
 
 func (p Lite) StageSite(ctx catalog.BuildContext, dst string) (catalog.SiteOutput, error) {
-	ctx.OutputPath = filepath.Join(dst, "index.html")
-	if !filepath.IsAbs(ctx.OutputPath) {
-		absolute, err := filepath.Abs(ctx.OutputPath)
-		if err != nil {
-			return catalog.SiteOutput{}, err
-		}
-		ctx.OutputPath = absolute
+	target, resolvedDst, err := htmlpreset.PrepareStageDirectory(ctx.ProjectRoot, dst)
+	if err != nil {
+		return catalog.SiteOutput{}, err
 	}
-	_, err := htmlpreset.Read(ctx.ProjectRoot, "src/App.tsx")
+	target.Close()
+	ctx.OutputPath = filepath.Join(resolvedDst, "index.html")
+	_, err = htmlpreset.Read(ctx.ProjectRoot, "src/App.tsx")
 	var entry string
 	if os.IsNotExist(err) {
 		err = p.Check(catalog.CheckContext{Context: ctx.Context, ProjectRoot: ctx.ProjectRoot})
@@ -122,5 +116,5 @@ func (p Lite) StageSite(ctx catalog.BuildContext, dst string) (catalog.SiteOutpu
 	} else if err == nil {
 		entry, err = p.Create(ctx)
 	}
-	return catalog.SiteOutput{RootDir: dst, EntryFile: entry, SingleFile: true}, err
+	return catalog.SiteOutput{RootDir: resolvedDst, EntryFile: entry, SingleFile: true}, err
 }

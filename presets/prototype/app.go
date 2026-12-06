@@ -62,7 +62,12 @@ func (p App) StageSite(ctx catalog.BuildContext, dst string) (catalog.SiteOutput
 	if err != nil {
 		return catalog.SiteOutput{}, err
 	}
-	result, err := bundler.BundleAppDir(htmlpreset.RunContext(ctx.Context), bundler.AppBundleOptions{ProjectRoot: ctx.ProjectRoot, EntryPath: "src/main.tsx", OutDir: dst, ThemeCSS: themeCSS, Minify: true})
+	target, resolvedDst, err := htmlpreset.PrepareStageDirectory(ctx.ProjectRoot, dst)
+	if err != nil {
+		return catalog.SiteOutput{}, err
+	}
+	target.Close()
+	result, err := bundler.BundleAppDir(htmlpreset.RunContext(ctx.Context), bundler.AppBundleOptions{ProjectRoot: ctx.ProjectRoot, EntryPath: "src/main.tsx", OutDir: resolvedDst, ThemeCSS: themeCSS, Minify: true})
 	if err != nil {
 		return catalog.SiteOutput{}, err
 	}
@@ -73,5 +78,5 @@ func (p App) StageSite(ctx catalog.BuildContext, dst string) (catalog.SiteOutput
 	if err := htmlpreset.CheckContent(result.EntryHTML, data, true); err != nil {
 		return catalog.SiteOutput{}, fmt.Errorf("%s: %w", p.ID, err)
 	}
-	return catalog.SiteOutput{RootDir: dst, EntryFile: result.EntryHTML}, nil
+	return catalog.SiteOutput{RootDir: resolvedDst, EntryFile: result.EntryHTML}, nil
 }

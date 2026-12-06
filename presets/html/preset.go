@@ -32,7 +32,7 @@ func (p Preset) Create(ctx catalog.BuildContext) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if len(entries) > 0 {
+	if !onlyProjectMetadata(entries) {
 		root, err := workspace.OpenSafeRoot(ctx.ProjectRoot)
 		if err != nil {
 			return "", err
@@ -68,16 +68,8 @@ func (Preset) Check(ctx catalog.CheckContext) error {
 		entry = "index.html"
 	}
 	if len(data) == 0 {
-		name := entry
-		if filepath.IsAbs(name) {
-			var err error
-			name, err = filepath.Rel(ctx.ProjectRoot, name)
-			if err != nil {
-				return err
-			}
-		}
 		var err error
-		data, err = Read(ctx.ProjectRoot, name)
+		data, err = ReadEntry(ctx.ProjectRoot, entry)
 		if err != nil {
 			return err
 		}
@@ -94,25 +86,14 @@ func (p Preset) StageSite(ctx catalog.BuildContext, dst string) (catalog.SiteOut
 		return catalog.SiteOutput{}, err
 	}
 	defer source.Close()
-	project, err := filepath.EvalSymlinks(ctx.ProjectRoot)
-	if err != nil {
-		return catalog.SiteOutput{}, err
-	}
-	destination, err := filepath.Abs(dst)
-	if err != nil {
-		return catalog.SiteOutput{}, err
-	}
-	target, err := makeDirectory(destination)
+	target, resolvedDst, err := PrepareStageDirectory(ctx.ProjectRoot, dst)
 	if err != nil {
 		return catalog.SiteOutput{}, err
 	}
 	defer target.Close()
-	destination, err = filepath.EvalSymlinks(destination)
+	targetInfo, err := target.Stat(".")
 	if err != nil {
 		return catalog.SiteOutput{}, err
-	}
-	if rel, err := filepath.Rel(destination, project); err == nil && (rel == "." || filepath.IsLocal(rel)) {
-		return catalog.SiteOutput{}, fmt.Errorf("destination must not contain the project")
 	}
 	err = fs.WalkDir(source.FS(), ".", func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -124,7 +105,7 @@ func (p Preset) StageSite(ctx catalog.BuildContext, dst string) (catalog.SiteOut
 		if path == "." {
 			return nil
 		}
-		if strings.HasPrefix(d.Name(), ".") || d.Name() == "node_modules" || filepath.Join(project, filepath.FromSlash(path)) == destination {
+		if strings.HasPrefix(d.Name(), ".") || d.Name() == "node_modules" {
 			if d.IsDir() {
 				return fs.SkipDir
 			}
@@ -134,6 +115,13 @@ func (p Preset) StageSite(ctx catalog.BuildContext, dst string) (catalog.SiteOut
 			return fmt.Errorf("%s: symlinks cannot be published", path)
 		}
 		if d.IsDir() {
+			dirInfo, err := d.Info()
+			if err != nil {
+				return err
+			}
+			if os.SameFile(dirInfo, targetInfo) {
+				return fs.SkipDir
+			}
 			return target.MkdirAll(filepath.FromSlash(path), 0755)
 		}
 		data, err := workspace.ReadRegularFile(source, filepath.FromSlash(path), 0)
@@ -147,5 +135,5 @@ func (p Preset) StageSite(ctx catalog.BuildContext, dst string) (catalog.SiteOut
 		defer parent.Close()
 		return workspace.AtomicWrite(parent, d.Name(), data, 0644)
 	})
-	return catalog.SiteOutput{RootDir: dst, EntryFile: filepath.Join(dst, "index.html")}, err
+	return catalog.SiteOutput{RootDir: resolvedDst, EntryFile: filepath.Join(resolvedDst, "index.html")}, err
 }
