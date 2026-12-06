@@ -2,8 +2,9 @@ name: CI
 
 on:
   pull_request:
+    branches: [v2]
   push:
-    branches: [main]
+    branches: [v2]
 
 permissions:
   contents: read
@@ -13,12 +14,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-go@v6
         with:
-          node-version: 24
-      - run: corepack enable
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm check
-      - run: node dist/bin.js create dossier .local/ci-dossier
-      - run: pnpm --dir .local/ci-dossier install --no-frozen-lockfile
-      - run: pnpm --dir .local/ci-dossier build
+          go-version-file: go.mod
+          cache: true
+      - run: go vet ./...
+      - run: go test -race ./...
+      - run: CGO_ENABLED=0 go test ./...
+      - run: CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o ./blueprint ./cmd/blueprint
+      - run: ./blueprint --version
+      - name: Check non-localization CJK literals
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git rev-parse --verify origin/v2 >/dev/null 2>&1; then
+            matches="$(git diff --unified=0 origin/v2...HEAD -- ':!*i18n*' ':!*locales*' ':!*zh_cn*' ':!*zh-CN*' ':!*.md' | rg --pcre2 '^\+(?!\+\+).*\p{Script=Han}' || true)"
+            if [[ -n "$matches" ]]; then
+              echo "$matches"
+              exit 1
+            fi
+          fi
