@@ -41,14 +41,14 @@ func ResolveWrangler(ctx context.Context) (WranglerCommand, error) {
 		if err := assertWranglerVersion(ctx, cmd); err == nil {
 			return cmd, nil
 		} else if npxBin, npxErr := exec.LookPath("npx"); npxErr == nil {
-			return WranglerCommand{Bin: npxBin, Args: []string{"--yes", "wrangler"}}, nil
+			return WranglerCommand{Bin: npxBin, Args: []string{"--yes", "wrangler@4"}}, nil
 		} else {
 			return WranglerCommand{}, err
 		}
 	}
 
 	if npxBin, err := exec.LookPath("npx"); err == nil {
-		return WranglerCommand{Bin: npxBin, Args: []string{"--yes", "wrangler"}}, nil
+		return WranglerCommand{Bin: npxBin, Args: []string{"--yes", "wrangler@4"}}, nil
 	}
 
 	msg := wranglerInstallGuidance
@@ -60,7 +60,9 @@ func ResolveWrangler(ctx context.Context) (WranglerCommand, error) {
 
 func assertWranglerVersion(ctx context.Context, cmd WranglerCommand) error {
 	args := append(append([]string{}, cmd.Args...), "--version")
-	out, err := exec.CommandContext(ctx, cmd.Bin, args...).Output()
+	c := exec.CommandContext(ctx, cmd.Bin, args...)
+	c.Dir = os.TempDir()
+	out, err := c.Output()
 	if err != nil {
 		return fmt.Errorf("%s (%w)", wranglerInstallGuidance, err)
 	}
@@ -83,6 +85,7 @@ type wranglerWhoAmI struct {
 func ResolveWranglerAccount(ctx context.Context, cmd WranglerCommand, requested string) (Account, error) {
 	args := append(append([]string{}, cmd.Args...), "whoami", "--json")
 	c := exec.CommandContext(ctx, cmd.Bin, args...)
+	c.Dir = os.TempDir()
 	var stdout, stderr bytes.Buffer
 	c.Stdout = &stdout
 	c.Stderr = &stderr

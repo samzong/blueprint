@@ -495,6 +495,21 @@ func (s *PreviewServer) handleSSE(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func hasBlockedPreviewSegment(slashPath string) bool {
+	if slashPath == "" || slashPath == "." {
+		return false
+	}
+	for _, seg := range strings.Split(strings.TrimPrefix(slashPath, "/"), "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			continue
+		}
+		if strings.HasPrefix(seg, ".") || strings.EqualFold(seg, "node_modules") {
+			return true
+		}
+	}
+	return false
+}
+
 func validatePreviewPath(rawPath string) (string, int) {
 	if strings.ContainsRune(rawPath, 0) || strings.ContainsRune(rawPath, '\\') {
 		return "", http.StatusBadRequest
@@ -611,8 +626,12 @@ func checkRootPathSafety(rs *rootState, rel string) int {
 			if evalErr != nil {
 				return http.StatusForbidden
 			}
-			if _, inside := relWithinRoot(rs.canonical, resolved); !inside {
+			resolvedRel, inside := relWithinRoot(rs.canonical, resolved)
+			if !inside {
 				return http.StatusForbidden
+			}
+			if hasBlockedPreviewSegment(resolvedRel) {
+				return http.StatusNotFound
 			}
 		}
 	}

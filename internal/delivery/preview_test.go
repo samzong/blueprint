@@ -74,6 +74,9 @@ func TestPreviewLoopbackSecurityAndInjection(t *testing.T) {
 	if err := os.Symlink(filepath.Join(outside, "secret.txt"), filepath.Join(root, "escape.txt")); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Symlink(filepath.Join(root, ".env"), filepath.Join(root, "public.txt")); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(extraRoot, "extra.json"), []byte(`{"ok":true}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -162,6 +165,7 @@ func TestPreviewLoopbackSecurityAndInjection(t *testing.T) {
 		{path: "/../secret.txt", want: []int{http.StatusForbidden}},
 		{path: "/%2e%2e/secret.txt", want: []int{http.StatusForbidden}},
 		{path: "/escape.txt", want: []int{http.StatusForbidden}},
+		{path: "/public.txt", want: []int{http.StatusNotFound, http.StatusForbidden}},
 	}
 	for _, tc := range blockedPaths {
 		r, err := client.Get("http://" + srv.Addr() + tc.path)
@@ -179,6 +183,20 @@ func TestPreviewLoopbackSecurityAndInjection(t *testing.T) {
 		if !matched {
 			t.Fatalf("GET %s returned %d, expected one of %v", tc.path, r.StatusCode, tc.want)
 		}
+	}
+
+	rebindReq, err := http.NewRequest(http.MethodGet, "http://"+srv.Addr()+"/", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rebindReq.Host = "evil.example:8080"
+	rebindResp, err := client.Do(rebindReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rebindResp.Body.Close()
+	if rebindResp.StatusCode != http.StatusMisdirectedRequest {
+		t.Fatalf("expected 421 for disallowed Host header, got %d", rebindResp.StatusCode)
 	}
 }
 
