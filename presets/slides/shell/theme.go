@@ -75,6 +75,20 @@ func Theme(ctx catalog.BuildContext, cfg Config, preset string) (string, string,
 				values[key] = value
 			}
 		}
+		for _, role := range []string{"bg", "surface", "fg", "muted", "border", "accent"} {
+			if value, ok := values[role]; ok {
+				if _, explicit := values["bp-"+role]; !explicit {
+					values["bp-"+role] = value
+				}
+			}
+		}
+		for role, fallback := range map[string]string{"surface": "bg", "muted": "fg", "border": "fg"} {
+			if _, explicit := values["bp-"+role]; !explicit {
+				if value, ok := values["bp-"+fallback]; ok {
+					values["bp-"+role] = value
+				}
+			}
+		}
 		keys := make([]string, 0, len(values))
 		for key := range values {
 			keys = append(keys, key)

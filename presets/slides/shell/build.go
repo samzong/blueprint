@@ -230,11 +230,11 @@ func Stage(ctx catalog.BuildContext, dst, id, source string, render Renderer) (c
 		}
 		ctx.OutputPath = absolute
 	}
-	entry, err := Build(ctx, id, source, render)
+	_, err := Build(ctx, id, source, render)
 	if err != nil {
 		return catalog.SiteOutput{}, err
 	}
-	return catalog.SiteOutput{RootDir: dst, EntryFile: entry, SingleFile: true}, nil
+	return catalog.SiteOutput{RootDir: dst, EntryFile: filepath.Join(dst, "index.html"), SingleFile: true}, nil
 }
 
 func outputDirectory(root *os.Root, name string) (*os.Root, error) {
