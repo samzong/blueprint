@@ -1,0 +1,160 @@
+package cli
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+	"text/tabwriter"
+
+	"github.com/samzong/blueprint/internal/palette"
+	"github.com/samzong/blueprint/internal/themes"
+	"github.com/samzong/blueprint/internal/tui"
+	"github.com/samzong/blueprint/internal/workspace"
+	"github.com/spf13/cobra"
+)
+
+func printReport(cmd *cobra.Command, value any) error {
+	encoder := json.NewEncoder(cmd.OutOrStdout())
+	encoder.SetIndent("", "  ")
+	return encoder.Encode(value)
+}
+
+func listCommand(o Options) *cobra.Command {
+	var root string
+	var deployed bool
+	cmd := &cobra.Command{Use: "list", Short: "List managed Artifacts", Args: cobra.NoArgs}
+	cmd.Flags().StringVar(&root, "root", ".", "Directory to scan")
+	cmd.Flags().BoolVar(&deployed, "deployed", false, "Show only deployed Artifacts")
+	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
+		projects, err := workspace.ListProjects(cmd.Context(), o.path(root), workspace.ListOptions{Deployed: deployed})
+		if err != nil {
+			return err
+		}
+		asJSON, _ := cmd.Flags().GetBool("json")
+		if asJSON {
+			return printReport(cmd, projects)
+		}
+		w := tabwriter.NewWriter(o.Out, 0, 4, 2, ' ', 0)
+		fmt.Fprintln(w, "NAME\tPRESET\tPATH\tURL")
+		for _, p := range projects {
+			url := ""
+			if p.URL != nil {
+				url = *p.URL
+			}
+			if p.Error != "" {
+				url = "Error: " + p.Error
+			}
+			fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", tui.Line(p.Name), tui.Line(p.Preset), tui.Line(p.Path), tui.Line(url))
+		}
+		return w.Flush()
+	}
+	return cmd
+}
+
+func themeCommand(o Options) *cobra.Command {
+	cmd := &cobra.Command{Use: "theme", Short: "Manage user Themes", Args: cobra.NoArgs}
+	list := &cobra.Command{Use: "list", Short: "List saved Themes", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+		entries, err := themes.ListUserThemes()
+		if err != nil {
+			return err
+		}
+		asJSON, _ := cmd.Flags().GetBool("json")
+		if asJSON {
+			return printReport(cmd, entries)
+		}
+		for _, entry := range entries {
+			marker := ""
+			if entry.Default {
+				marker = " (default)"
+			}
+			fmt.Fprintln(o.Out, tui.Line(entry.ID)+marker)
+			if entry.Error != "" {
+				fmt.Fprintln(o.Out, "  "+tui.Line(entry.Error))
+			}
+		}
+		return nil
+	}}
+	check := &cobra.Command{Use: "check [id]", Short: "Validate saved Themes", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+		report, err := themes.CheckUserThemes(args...)
+		if err != nil {
+			return err
+		}
+		asJSON, _ := cmd.Flags().GetBool("json")
+		if asJSON {
+			if err := printReport(cmd, report); err != nil {
+				return err
+			}
+		} else {
+			for _, entry := range report.Themes {
+				fmt.Fprintf(o.Out, "%s: valid=%t\n", tui.Line(entry.ID), entry.Valid)
+				for _, failure := range entry.Failures {
+					fmt.Fprintln(o.Out, "  "+tui.Line(failure))
+				}
+			}
+		}
+		if !report.Pass {
+			return fmt.Errorf("Theme validation failed")
+		}
+		return nil
+	}}
+	var clear bool
+	use := &cobra.Command{Use: "use [id]", Short: "Set or clear the default Theme", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+		if clear {
+			if len(args) != 0 {
+				return fmt.Errorf("--clear does not accept a Theme id")
+			}
+			if err := themes.ClearDefaultTheme(); err != nil {
+				return err
+			}
+			fmt.Fprintln(o.Out, "Cleared default Theme")
+			return nil
+		}
+		if len(args) != 1 {
+			return fmt.Errorf("provide a Theme id or --clear")
+		}
+		theme, err := themes.SetDefaultTheme(args[0])
+		if err != nil {
+			return err
+		}
+		fmt.Fprintln(o.Out, "Using theme:", tui.Line(theme.ID))
+		return nil
+	}}
+	use.Flags().BoolVar(&clear, "clear", false, "Clear the default Theme")
+	cmd.AddCommand(list, check, use)
+	return cmd
+}
+
+func paletteCommand() *cobra.Command {
+	cmd := &cobra.Command{Use: "palette", Short: "Check palette accessibility"}
+	var mode, kind, surface string
+	check := &cobra.Command{Use: "check <hex,...>", Short: "Check color separation and contrast", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+		colors := strings.Split(args[0], ",")
+		for i := range colors {
+			colors[i] = strings.TrimSpace(colors[i])
+		}
+		report, err := palette.CheckPalette(colors, palette.Mode(mode), palette.Kind(kind), surface)
+		if err != nil {
+			return err
+		}
+		asJSON, _ := cmd.Flags().GetBool("json")
+		if asJSON {
+			if err := printReport(cmd, report); err != nil {
+				return err
+			}
+		} else {
+			fmt.Fprintf(cmd.OutOrStdout(), "Palette pass: %t\n", report.Pass)
+			for _, failure := range report.Failures {
+				fmt.Fprintln(cmd.OutOrStdout(), failure)
+			}
+		}
+		if !report.Pass {
+			return fmt.Errorf("palette validation failed")
+		}
+		return nil
+	}}
+	check.Flags().StringVar(&mode, "mode", "light", "Surface mode: light or dark")
+	check.Flags().StringVar(&kind, "kind", "categorical", "Palette role")
+	check.Flags().StringVar(&surface, "surface", "", "Surface color")
+	cmd.AddCommand(check)
+	return cmd
+}
