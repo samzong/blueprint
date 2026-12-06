@@ -1,6 +1,7 @@
 # Preset: pitch
 
-Use this contract for investor narratives, product introductions, launches, and compact public stories. Let the compiler own the shell, tokens, navigation, responsive behavior, validation, and preview.
+Use this contract for investor narratives, product introductions, launches, and compact public stories.
+The CLI owns the shell, `--bp-*` baseline tokens, `deck.js` navigation, responsive behavior, validation, and live preview.
 
 ## Source
 
@@ -10,10 +11,13 @@ Use this contract for investor narratives, product introductions, launches, and 
     brand.svg         # optional local brand logo
     pitch.json
     sections.html
-    style.css          # optional
+    style.css         # optional custom styles
 ```
 
-`pitch.json` requires `title`, `brand`, `date`, and `footer`. `brandLogo`, `brandTagline`, `brandUrl`, and `lang` are optional; `lang` defaults to `en`. `brandLogo` must point to a JPEG, PNG, SVG, or WebP file inside `src/`; the compiler inlines it into the portable output.
+`pitch.json` requires `title`.
+Optional fields are `theme`, `brand`, `brandLogo`, `brandTagline`, `brandUrl`, `date`, `footer`, `lang`, and `slideNumbers`.
+`lang` defaults to `en`.
+`brandLogo` must point to a JPEG, PNG, SVG, or WebP file inside `src/`, and the compiler inlines it into the portable output.
 
 ```json
 {
@@ -28,25 +32,22 @@ Use this contract for investor narratives, product introductions, launches, and 
 }
 ```
 
-`sections.html` contains only section markup. Do not include document chrome, styles, scripts, navigation, or footer. Include `hero`, `solution`, and `cta` section IDs. Use as many real sections as the story needs; split a section before its heading, prose, and repeated components exceed one desktop viewport. `blueprint check` enforces a conservative static viewport content budget and tells the author to split likely-overflowing sections. The budget is a content-density heuristic, not rendered-layout proof.
+## Semantic sections
 
-Treat compiler classes as starter recipes, not a closed allowlist. Author custom layouts in `src/style.css` and inline `<svg>` diagrams bound to shared CSS tokens whenever the narrative benefits; do not copy deck chrome or runtime scripts.
+`sections.html` contains section markup and optional inline SVG diagrams without document chrome, external scripts, navigation, or footer.
+Author as many `<section>` elements as the story needs with any structure or IDs that fit the narrative.
+When a `<section>` omits `id`, the compiler assigns `section-01`, `section-02`, and so on.
+Duplicate section IDs fail validation.
 
-## Reusable components
+Split a section before its heading, prose, and repeated items exceed one desktop viewport.
+`blueprint check` enforces a conservative static capacity budget of 900 visible characters, 8 top-level list items, and 3 list nesting levels per leaf `<section>` unless `data-density="allow"` is set.
+This budget is a density heuristic, not rendered-layout proof.
 
-The pitch visual system provides opt-in presentation classes for technical product stories:
+## Styling
 
-- `hero`, `hero-kicker`, `hero-sub`, `hero-facts`, and `hero-fact`
-- `problem-grid`, `problem-stack`, `problem-row`, and `callout`
-- `stack-wrap`, `stack`, `stack-card`, `principles`, and `principle`
-- `loop`, `loop-step`, and `contract-line`
-- `proof-layout`, `metrics`, `metric`, and `terminal`
-- `starter-grid`, `starter-card`, `vision-lines`, `vision-line`, and `north-star`
-- `source-note` for dated evidence and compact source links
-- `gate-grid` for concise, non-clickable decision or readiness gates
-- `cta`, `cta-copy`, `cta-actions`, `cta-btn`, and `cta-command`
-
-Use these classes only when their semantic pattern fits. Keep product copy, brand assets, and one-off decoration in the project source.
+The compiler wraps runtime styles inside `@layer blueprint-runtime` and `:where(...)` selectors using `--bp-*` custom properties before loading `src/style.css`.
+Author custom layouts, typography, color palettes, and component styles directly in `src/style.css` without `!important`, or apply a reusable user Theme with `--theme <id>`.
+CSS must stay self-contained: external `url(...)` links, `@import`, `file://` URLs, and `</style` tags are rejected.
 
 ## Content rules
 
@@ -57,15 +58,15 @@ Use these classes only when their semantic pattern fits. Keep product copy, bran
 - Use at most one `.highlight` per section.
 - Use `.mono` for numbers, versions, and timestamps.
 - Break Chinese display headings intentionally.
-- Prefer inline SVG or data URIs for portable assets.
-- Keep mobile layouts readable and controls at least 44px tall.
+- Prefer inline SVG or local images under `src/` for portable assets.
+- Keep mobile layouts readable and interactive controls at least 44px tall.
 
 ## Build
 
 ```bash
-blueprint create pitch <project>
+blueprint create pitch <project> [--theme <id> | --no-theme]
 blueprint check <project>/index.html
-blueprint preview <project>/index.html
+blueprint preview <project>/index.html --open
 ```
 
 Preview only the generated root `index.html`.

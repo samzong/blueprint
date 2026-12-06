@@ -13,8 +13,13 @@
     "bp": "./bin/blueprint.js"
   },
   "files": [
-    "bin"
+    "bin",
+    "install.js"
   ],
+  "scripts": {
+    "postinstall": "node ./install.js",
+    "test": "node --test ./test/launcher.test.mjs"
+  },
   "engines": {
     "node": ">=20"
   }

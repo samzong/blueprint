@@ -1,14 +1,20 @@
 # Preset: prototype
 
-Use this contract for clickable concepts, interaction models, mode switching, and short-lived demos.
+Use this contract for clickable concepts, interaction models, mode switching, and interactive demos.
 
-- `prototype-lite`: one page, one bounded review flow, short lifetime.
-- `prototype-full`: multiple views, sustained iteration, or expected growth.
+- `prototype-lite`: single-entry React prototype compiled into one offline `index.html`.
+- `prototype-full`: multi-file React and TypeScript application for multiple views or sustained iteration.
+
+Both Presets compile TSX in-process inside the `blueprint` binary using embedded `esbuild`, embedded React 19 ESM, and a pure-Go on-demand utility CSS emitter.
+Neither Preset requires `node_modules`, `pnpm`, `npm`, `vite`, or `@babel/standalone`.
+If you explicitly install third-party packages into a local `node_modules/` directory, the bundler resolves them automatically.
 
 ## Complete the reviewed flow
 
-Choose the flow that answers the review question. Implement its relevant failure and recovery through to a visible result.
-The number of modes does not establish completeness. Do not add unrelated states or require a fixed state checklist.
+Choose the flow that answers the review question.
+Implement its relevant failure and recovery through to a visible result.
+The number of modes does not establish completeness.
+Do not add unrelated states or require a fixed state checklist.
 Use realistic input, labels, explanations, and results for the selected flow.
 
 For example, a save review needs this sequence:
@@ -21,36 +27,43 @@ For example, a save review needs this sequence:
 6. Show success with the saved values and announce the result.
 
 Use native controls with accessible names, associated labels, visible focus, and logical Tab order.
-Support pointer and keyboard operation for the same flow. Keep controls at least 44px tall with narrow-screen wrapping.
+Support pointer and keyboard operation for the same flow.
+Keep interactive controls at least 44px tall with narrow-screen wrapping.
 If the flow includes a dialog, move focus into it, support Escape, and restore focus to its trigger after closing.
 Keep status text available to assistive technology through an appropriate live region or alert.
 Do not let replacing a result panel strand focus on `BODY`.
 
 Label simulated effects where the reviewer encounters them.
 State where the real product must take over, such as service persistence, authentication, permission checks, or sending an approval.
-Explain any omitted behavior that limits the review question. Do not imply that a local success saved production data.
+Explain any omitted behavior that limits the review question, and do not imply that a local success saved production data.
 
 ## prototype-lite
 
 ```bash
 blueprint create prototype-lite <output> [--theme <id> | --no-theme]
+blueprint check <output>
+blueprint preview <output> --open
 ```
 
-Edit `<output>/index.html`. Keep local React state and the existing scaffold.
-When `.blueprint.json` records a user `theme` and `blueprint check` passes, map `<output>/.blueprint/theme/STYLE.md` tokens and typography into `tailwind.config` and inline styles; copy or inline any rendered `brand.logo` instead of referencing `.blueprint/theme/`.
-Do not add a build chain, state library, or UI framework.
-Move to `prototype-full` when the file approaches 600 lines or needs routing.
-Failure and recovery states within one flow do not alone require `prototype-full`.
+`create` scaffolds `src/App.tsx` and `src/style.css` and builds the bundled `index.html`.
+Edit `src/App.tsx` and `src/style.css`, then rerun `blueprint create prototype-lite <output>` to rebuild `index.html` and refresh the source digest.
+When `.blueprint.json` records a user `theme` and `blueprint check` passes, follow `<output>/.blueprint/theme/STYLE.md` and override `--bp-*` tokens in `src/style.css`.
+Copy or inline any rendered `brand.logo` under `src/` instead of referencing hidden `.blueprint/theme/` paths.
+Move to `prototype-full` when the code needs multiple modules or separate data files.
 
 ## prototype-full
 
 ```bash
 blueprint create prototype-full <output> [--theme <id> | --no-theme]
+blueprint check <output>
+blueprint preview <output> --open
 ```
 
-Fill `src/data/content.ts`, `src/types.ts`, `src/App.tsx`, and `src/index.css`.
-When `.blueprint.json` records a user `theme` and `blueprint check` passes, map `<output>/.blueprint/theme/STYLE.md` tokens and typography into `@theme` in `src/index.css`, and place any rendered `brand.logo` under `public/` or inline SVG instead of referencing `.blueprint/theme/`.
-The scaffold owns Vite, React, strict TypeScript, Tailwind CSS 4, and pnpm.
+`create` scaffolds `index.html`, `src/main.tsx`, `src/App.tsx`, `src/data/content.ts`, and `src/style.css`.
+Edit the source files directly.
+`blueprint create`, `blueprint check`, `blueprint preview`, and `blueprint deploy` compile and stage `src/main.tsx` and `src/style.css` in-process with zero `node_modules`.
+The CSS emitter outputs `@layer blueprint-base, blueprint-utilities` with `--bp-*` tokens (`--bp-bg`, `--bp-surface`, `--bp-fg`, `--bp-muted`, `--bp-border`, `--bp-accent`, `--bp-font-sans`, `--bp-font-mono`, `--bp-radius`) and utility classes (`bg-bp-accent`, `text-bp-muted`, layout, spacing, typography, dark mode, and responsive breakpoints) before `src/style.css`.
+When `.blueprint.json` records a user `theme` and `blueprint check` passes, follow `<output>/.blueprint/theme/STYLE.md` and place any rendered `brand.logo` under `public/` or inline SVG instead of referencing `.blueprint/theme/`.
 Keep state local and add routing only for real multiple pages.
 
 ## Acceptance
@@ -59,4 +72,4 @@ Complete [rendered acceptance](rendered-acceptance.md) before delivery for eithe
 Follow the host environment's browser instructions and use its browser automation for the procedure.
 At wide and narrow widths, trigger the failure and finish recovery in the actual browser.
 Record input retention, error focus, the retry result, and the visible real-product boundary.
-Inspect screenshots of the initial, failed, and recovered views. Functional clicks alone do not establish visual acceptance.
+Inspect screenshots of the initial, failed, and recovered views because functional clicks alone do not prove visual acceptance.

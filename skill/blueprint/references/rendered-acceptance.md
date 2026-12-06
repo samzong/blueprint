@@ -1,18 +1,19 @@
 # Rendered acceptance
 
 Apply this procedure before delivering `html`, `prototype-lite`, or `prototype-full`, including a rebuild or upgrade.
-`blueprint check` proves structure. It does not execute scripts or prove visual quality.
+`blueprint check` proves structure.
+It does not execute scripts or prove visual quality.
 This procedure does not select a Theme or change the `html` scaffold.
 
 ## Prepare the browser
 
 1. Run `blueprint check <output>` after authoring the final content.
-2. For `prototype-full`, install missing dependencies with `pnpm install --ignore-workspace`, then run `pnpm build` in the Artifact.
-3. Launch `blueprint preview <output>` in the background and use the exact entry URL that it prints.
-4. Follow the host environment's browser instructions and use the browser automation that it provides.
-5. Keep the browser session available for screenshot inspection, corrections, and reruns.
+2. Launch `blueprint preview <output>` in the background and use the exact entry URL that it prints. The built-in `127.0.0.1` server watches files via `fsnotify` and pushes SSE reload events on `/__blueprint/events`.
+3. Follow the host environment's browser instructions and use the browser automation that it provides.
+4. Keep the browser session available for screenshot inspection, corrections, and reruns.
 
-Creation authorizes the local preview needed for acceptance. Stop only the preview process that you started after acceptance.
+Creation authorizes the local preview needed for acceptance.
+Stop only the preview process that you started after acceptance.
 Do not install or upgrade browser tools without separate authorization.
 If the preview, image viewer, or a required browser capability is unavailable, report the exact failure and unverified scope.
 Return the Artifact path for recovery, but do not call delivery or visual acceptance complete.
@@ -42,8 +43,9 @@ The host browser automation must provide these capabilities:
 Create an evidence directory outside the published content.
 Enable console capture before navigating to the exact preview URL, or enable capture and reload before collecting startup evidence.
 Save startup messages before any operation that clears the event buffer.
-Inspect errors, exceptions, warnings, and failed resources. Explain unrelated warnings with evidence instead of hiding them.
-Wait for the Artifact's actual content before capturing asynchronous views. A load event alone does not prove that React mounted.
+Inspect errors, exceptions, warnings, and failed resources.
+Explain unrelated warnings with evidence instead of hiding them.
+Wait for the Artifact's actual content before capturing asynchronous views, because a load event alone does not prove that React mounted.
 
 ## Run the DOM and SVG probes
 
@@ -90,7 +92,8 @@ At both viewport sizes, perform these checks on the rendered page:
 7. Collect console events after the flow. Fix Artifact errors and broken states before rerunning the affected checks.
 
 Measure page overflow at both widths and after state changes (`pageWidth <= viewport`).
-Do not mask overflow with page-level `overflow-x: hidden`. Reflow the offending content instead.
+Do not mask overflow with page-level `overflow-x: hidden`.
+Reflow the offending content instead.
 A necessary two-dimensional table can scroll inside a labeled, keyboard-reachable container while the page fits the viewport.
 
 Run the measured color commands for all returned text in each supported appearance mode (`4.5:1` minimum).

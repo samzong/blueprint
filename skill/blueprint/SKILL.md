@@ -14,17 +14,23 @@ description: >
 
 # blueprint
 
-Use the `blueprint` CLI for deterministic scaffolding, compilation, validation, preview, discovery, and deployment. The installer also provides `bp` as a shorthand alias. Keep `blueprint` canonical in examples, `--version`, and `--help`. Handle intent, content, and visual judgment in the Skill.
+Use the `blueprint` single-binary CLI for scaffolding, compilation, validation, live preview, discovery, export, and deployment.
+The installer also provides `bp` as a shorthand alias.
+Keep `blueprint` canonical in examples, `--version`, and `--help`.
+Handle intent, content, and visual judgment in the Skill.
 
-When present, use the repository `CONTEXT.md` as the canonical terminology source. A Preset selects an Artifact contract, a Theme is reusable visual language within that contract, and CSS is an implementation mechanism. When a user informally says "CSS", "theme", "skin", "look", or "style", treat it as a visual direction unless they explicitly request stylesheet work or name a supported Theme.
+When present, use the repository `CONTEXT.md` as the canonical terminology source.
+A Preset selects an Artifact contract, a Theme is a reusable visual-system contract, and CSS is an implementation mechanism.
+Every visual Preset provides only a zero-specificity (`:where(...)`) `--bp-*` baseline so the coding agent owns the visual direction.
+When a user informally says "CSS", "theme", "skin", "look", or "style", treat it as a visual direction unless they explicitly request stylesheet work or name a saved user Theme.
 
 ## Route the request
 
 - For an existing local HTML file or static directory (for example, a Claude Artifact, v0 export, or Keynote HTML export), follow **Preview or deploy existing HTML (no redesign)**.
 - For a new project or content rebuild, follow **Create or rebuild**.
-- For saving or extracting a reusable user Theme (`html`, `prototype-lite`, or `prototype-full`), follow **Create or extract a user theme**.
-- For an existing project that should adopt current preset capabilities, follow **Upgrade an Artifact**.
-- For validation, preview, or discovery, follow **Operate a project**.
+- For saving or extracting a reusable user Theme across any of the eight visual Presets, follow **Create or extract a user theme**.
+- For an existing project that must adopt current preset capabilities, follow **Upgrade an Artifact**.
+- For validation, preview, export, or discovery, follow **Operate a project**.
 - For publication, follow **Deploy**.
 - Do not collect topic or preset inputs for an existing-project or existing-HTML operation.
 
@@ -52,17 +58,25 @@ Ask at most one blocking question and only for missing information that changes 
 
 Create a `progress` Artifact only when the owner explicitly requests that page. Do not create one by default for every task.
 
-Route agent-authored standalone HTML to `html`. Use `<output>/.blueprint/theme/STYLE.md` when recorded and valid, or [HTML workbench](references/html-workbench.md) when no visual direction is requested; never load `design-system.md` or other Presets' `theme-*.md` for `html`. Preserve the Preset and styles on managed Artifacts.
+Route agent-authored standalone HTML to `html`.
+Use `<output>/.blueprint/theme/STYLE.md` when recorded and valid, or [HTML workbench](references/html-workbench.md) when no visual direction is requested.
+Preserve the Preset and styles on managed Artifacts.
 
 Ask for the audience or delivery form only when multiple rows or none match.
 
-Use `architecture` for any diagram request; inspect the project, choose the layout, and draw the complete SVG without asking for visual parameters. When embedding a diagram in another Preset, build and review it in `architecture` first, then embed the exported SVG.
+Use `architecture` for any diagram request. Inspect the project, choose the layout, and draw the complete `src/diagram.svg` without asking for visual parameters.
+When embedding a diagram in another Preset, build and review it in `architecture` first, then embed the exported SVG.
 
-Use `slides` for slides, PPT, Reveal.js, or stage delivery; choose `paper-mint` (warm-paper editorial, campus, workshop, or CJK sharing talks) or `dify-x` (cobalt technical grids and enterprise architecture) from the brief without asking unless comparing themes; honor explicit Theme IDs. Use `prototype-lite` for a single page and review flow (including failure and recovery), and `prototype-full` for multiple views or ongoing work; default to `prototype-lite`. `briefing` and `archive` use fixed Themes.
+Use `slides` for stage decks, PPT, or Reveal.js requests.
+Author custom styles freely in `src/style.css` or apply a user Theme (`--theme <id>`).
+Legacy names (`dify-x`, `paper-mint`, `briefing`, `win98-web`) remain accepted as optional `--bp-*` token presets, never as closed mandates.
+Use `prototype-lite` for a single page and review flow (including failure and recovery), and `prototype-full` for multiple views or ongoing work; default to `prototype-lite`.
 
-For `slides`, verify organization, product, partner, event, and language requirements from sources. Add brand chrome only from verified local assets, add extra locales only when sourced (keeping slide topology aligned and phrasing natural per language), and never invent logos, partners, presenters, translations, citations, or credits.
+For `slides`, check organization, product, partner, event, and language requirements against real sources.
+Add brand chrome only from verified local assets, add extra locales only when sourced (keeping slide topology aligned and phrasing natural per language), and never invent logos, partners, presenters, translations, citations, or credits.
 
-Preserve preset, ID, and deployment records on managed projects. Stop before writing non-empty directories unless adopting a directory containing `index.html` with `blueprint create html <dir>`.
+Preserve preset, ID, and deployment records on managed projects.
+Stop before writing non-empty directories unless adopting a directory containing `index.html` with `blueprint create html <dir>`.
 
 ### Rebuild dated material
 
@@ -82,12 +96,12 @@ When rebuilding a legacy page or time-sensitive product story:
 | `html` | `<output>/.blueprint/theme/STYLE.md` ([user themes](references/user-themes.md)) when active, otherwise [HTML workbench](references/html-workbench.md); plus [rendered acceptance](references/rendered-acceptance.md) |
 | `progress` | [design system](references/design-system.md), [progress contract](references/preset-progress.md) |
 | `architecture` | [diagram direction](references/architecture-diagrams.md), [architecture contract](references/preset-architecture.md) |
-| `pitch` | [design system](references/design-system.md), [pitch contract](references/preset-pitch.md) |
-| `briefing` | [design system](references/design-system.md), [briefing theme](references/theme-briefing.md), [briefing contract](references/preset-briefing.md) |
-| `slides` | [design system](references/design-system.md), [paper-mint theme](references/theme-paper-mint.md) or [Dify-X theme](references/theme-dify-x.md), [slides contract](references/preset-slides.md) |
-| `archive` | [win98-web theme](references/theme-win98-web.md), [archive contract](references/preset-archive.md) |
+| `pitch` | `<output>/.blueprint/theme/STYLE.md` ([user themes](references/user-themes.md)) when active, [design system](references/design-system.md), [pitch contract](references/preset-pitch.md) |
+| `briefing` | `<output>/.blueprint/theme/STYLE.md` ([user themes](references/user-themes.md)) when active, [design system](references/design-system.md), [briefing contract](references/preset-briefing.md) |
+| `slides` | `<output>/.blueprint/theme/STYLE.md` ([user themes](references/user-themes.md)) when active, [design system](references/design-system.md), [slides contract](references/preset-slides.md) |
+| `archive` | `<output>/.blueprint/theme/STYLE.md` ([user themes](references/user-themes.md)) when active, [design system](references/design-system.md), [archive contract](references/preset-archive.md) |
 | `prototype-lite`, `prototype-full` | `<output>/.blueprint/theme/STYLE.md` ([user themes](references/user-themes.md)) when active, otherwise [design system](references/design-system.md); plus [prototype contract](references/preset-prototype.md), [rendered acceptance](references/rendered-acceptance.md) |
-| `dossier` | [design system](references/design-system.md), [dossier contract](references/preset-dossier.md) |
+| `dossier` | `<output>/.blueprint/theme/STYLE.md` ([user themes](references/user-themes.md)) when active, [design system](references/design-system.md), [dossier contract](references/preset-dossier.md) |
 
 When an Artifact contains charts, read [chart method](references/chart-method.md) and [chart verification](references/chart-verification.md) first. Those guides govern Blueprint charts even when another chart Skill exists, supply plot-surface defaults and rendered acceptance steps, and do not add a CLI Theme or alter the `html` scaffold. For `html`, keep outer frames from the active `STYLE.md` or [HTML workbench](references/html-workbench.md), bind chart colors via CSS custom properties (keep `light -> dark -> filter -> light` switching when both modes exist, and do not force a three-mode switch for single-mode themes), and run `blueprint palette check --surface <hex>` against custom chart surface colors. Keep the `dossier` entity-slot contract.
 
@@ -95,24 +109,26 @@ When an Artifact contains charts, read [chart method](references/chart-method.md
 
 1. Run `blueprint --version`. Stop and request installation when unavailable; do not copy an old template as fallback.
 2. Write content according to the selected references. For `architecture`, trace the live system and directly draw the full `src/diagram.svg`; the CLI must not decide its layout or visual language.
-3. For `architecture`, `pitch`, `briefing`, `slides`, or `archive`, write only sources under `src/`, then run:
+3. For `architecture`, `pitch`, `briefing`, `slides`, or `archive`, write sources under `src/` (and optional `src/style.css`), then run:
 
    ```bash
-   blueprint create <preset> <output>
+   blueprint create <preset> <output> [--theme <id> | --no-theme]
    blueprint check <output>/index.html
    ```
 
-4. For `html`, run `blueprint create html <output>` first (`--theme <id>` or `--no-theme` optional). Follow [user themes](references/user-themes.md) when `.blueprint.json` records `theme` and passes `blueprint check`, otherwise use [HTML workbench](references/html-workbench.md). Author `<output>/index.html` and local assets, keep notes under `.local/`, and run `blueprint check <output>`. Repeating `create` preserves files and themes unless `--theme` or `--no-theme` is passed; on a non-empty directory with `index.html`, `create html` adopts it without overwriting. Preset contracts, `blueprint check`, [chart method](references/chart-method.md), [rendered acceptance](references/rendered-acceptance.md), and deploy authorization override `STYLE.md`.
-5. For `progress`, run `blueprint create progress <output>`, update only `src/progress.json` (`updated_at` included) on status or owner decisions, then rerun `create` and `check` (`check` validates JSON without compiling).
-6. For `prototype-lite` or `prototype-full`, run `blueprint create <preset> <output>` first (`--theme <id>` or `--no-theme` optional) and apply active `<output>/.blueprint/theme/STYLE.md` per [preset-prototype](references/preset-prototype.md) and [user themes](references/user-themes.md). For `dossier`, run `blueprint create dossier <output>` first.
-7. For `html`, `prototype-lite`, and `prototype-full`, complete [rendered acceptance](references/rendered-acceptance.md) after `check` and local preview: inspect wide and narrow host-browser screenshots, test controls, keyboard paths, and console events, and fix defects (including failure/recovery for prototypes). Report exact unverified scope when blocked.
-8. For `architecture`, render and inspect the PNG before delivery. Start servers or install dependencies only when required.
+4. For `html`, run `blueprint create html <output>` first (`--theme <id>` or `--no-theme` optional). Follow [user themes](references/user-themes.md) when `.blueprint.json` records `theme` and passes `blueprint check`, otherwise use [HTML workbench](references/html-workbench.md). Author `<output>/index.html` and local assets, keep notes under `.local/`, and run `blueprint check <output>`. Repeating `create` preserves files and themes unless `--theme` or `--no-theme` is passed; on a non-empty directory with `index.html`, `create html` adopts it without overwriting.
+5. For `progress`, run `blueprint create progress <output>`, update only `src/progress.json` (`updated_at` included) on status or owner decisions, then rerun `create` and `check` (`check` validates JSON and freshness without recompiling).
+6. For `prototype-lite`, `prototype-full`, or `dossier`, run `blueprint create <preset> <output>` first (`--theme <id>` or `--no-theme` optional). The CLI compiles TSX, embedded React 19 ESM, and on-demand utility CSS in-process via `esbuild` with zero `node_modules` (and resolves local `node_modules` automatically only when third-party npm packages are explicitly installed). Edit `src/` files, then rerun `blueprint create` (for `prototype-lite`) or `blueprint check <output>` and `blueprint preview <output>`.
+7. For `html`, `prototype-lite`, and `prototype-full`, complete [rendered acceptance](references/rendered-acceptance.md) after `check` and local preview: inspect wide and narrow host-browser screenshots, test controls, keyboard paths, and console events, and fix defects (including failure and recovery for prototypes). Report exact unverified scope when blocked.
+8. For `architecture`, render and inspect the PNG exported with `blueprint export <output> --format png` before delivery.
 
-Let `blueprint create` own `.blueprint.json`; never add, remove, or rename fields (only verified upgrades may update `createdWith`).
+Let `blueprint create` own `.blueprint.json`; never add, remove, or rename fields (only verified upgrades can update `createdWith`).
 
 ## Create or extract a user theme
 
-Load [user themes](references/user-themes.md) when saving or extracting a reusable local user theme (`html`, `prototype-lite`, or `prototype-full`). Draft `STYLE.md` (the only required file), show proposed files for explicit confirmation before writing under `~/.config/blueprint/themes/<id>/`, then run `blueprint theme check <id>` and optional `blueprint theme use <id>`. Never copy third-party logos or auto-discover themes from project repositories.
+Load [user themes](references/user-themes.md) when saving or extracting a reusable local user theme across any of the eight visual Presets (`html`, `prototype-lite`, `prototype-full`, `dossier`, `slides`, `pitch`, `briefing`, `archive`).
+Draft `STYLE.md` (the only required file), show proposed files for explicit confirmation before writing under `~/.config/blueprint/themes/<id>/`, then run `blueprint theme check <id>` and optional `blueprint theme use <id>`.
+Never copy third-party logos or auto-discover themes from project repositories.
 
 ## Upgrade an Artifact
 
@@ -120,31 +136,35 @@ Treat an upgrade as a preservation-first semantic merge, not regeneration:
 
 1. Run `blueprint list --json` and `blueprint --version`; use `preset` to load references and treat `createdWith` as the last verified contract version.
 2. Inspect sources, output, and Git history; treat user content, branding, theme snapshots, CSS, and layout as owner-controlled.
-3. For `html`, preserve existing HTML/CSS/JS, `<output>/.blueprint/theme/`, and `.blueprint.json` theme metadata (`STYLE.md` governs only while `theme` is recorded and passes `check`, unless `--theme` or `--no-theme` is passed). Never inject Chrome or retrofit [HTML workbench](references/html-workbench.md) unasked; report contract conflicts instead of overwriting.
+3. Preserve existing HTML/CSS/JS, `<output>/.blueprint/theme/`, and `.blueprint.json` theme metadata (`STYLE.md` governs only while `theme` is recorded and passes `check`, unless `--theme` or `--no-theme` is passed). Never inject Chrome or retrofit [HTML workbench](references/html-workbench.md) unasked; report contract conflicts instead of overwriting.
 4. Patch existing scaffold sources or semantic sources cleanly, adding missing runtime, accessibility, or validator requirements around customizations; never start by overwriting with `blueprint create`.
-5. Run `blueprint check <target>`, verify rendered behavior (including failure/recovery for prototypes), check the diff for lost content or styling, and update only `.blueprint.json.createdWith` on success (`html` unchanged-entry check counts as verified).
+5. Run `blueprint check <target>`, check rendered behavior (including failure and recovery for prototypes), inspect the diff for lost content or styling, and update only `.blueprint.json.createdWith` on success (`html` unchanged-entry check counts as verified).
 
 ## Operate a project
 
 - Validate: `blueprint check <target>`
 - Discover: `blueprint list [--root <path>] [--deployed] [--json]`
-- Preview in browser: `blueprint preview <target> --open` (for `prototype-full` or `dossier`, run `pnpm --dir <output> install` first)
+- Preview in browser: `blueprint preview <target> [--open] [--port <port>]`
 - Export architecture: `blueprint export <target> --format svg|png`
 - User themes: `blueprint theme list [--json]`, `blueprint theme check [id] [--json]`, `blueprint theme use <id>|--clear`
 - Stored credentials (offline): `blueprint credentials <target> [--project <name>] [--name <worker>] [--json]`
 
-Static preview uses `gofs` when available, with an automatic built-in read-only `127.0.0.1` HTTP server fallback. `--root <dir>` rejects broad directories such as `$HOME`, `/`, and `~/Downloads`. Preview stays in the foreground until `SIGINT` or `SIGTERM`. During acceptance, launch it in the background and stop that process afterward.
+Preview uses the built-in `127.0.0.1` HTTP server with `fsnotify` watching and SSE live reload (`/__blueprint/events`).
+For `prototype-full` and `dossier`, `blueprint preview` compiles and swaps staged bundles automatically on file edits.
+`--root <dir>` rejects broad directories such as `$HOME`, `/`, and `~/Downloads`.
+Preview stays in the foreground until `SIGINT` or `SIGTERM`. During acceptance, launch it in the background and stop that process afterward.
 
-Use paths returned by discovery; do not store absolute paths in `.blueprint.json`. Treat `deployed` as a record of a previously verified publish, not proof that the remote still exists.
+Use paths returned by discovery; do not store absolute paths in `.blueprint.json`.
+Treat `deployed` as a record of a previously verified publish, not proof that the remote still exists.
 
 ## Preview or deploy existing HTML (no redesign)
 
 Use this workflow for an existing local `.html` file or static directory.
 
-1. Do not load [HTML workbench](references/html-workbench.md), [design system](references/design-system.md), or any `theme-*.md` file.
+1. Do not load [HTML workbench](references/html-workbench.md) or [design system](references/design-system.md).
 2. Do not rewrite, restyle, reformat, or inject chrome into the user's HTML, CSS, or JavaScript files.
-3. Run `blueprint preview <target> --open`. Without `--root`, an unmanaged single `.html` file is isolated in a temporary directory. Both static servers hide sibling files. Follow the background-process lifecycle in **Operate a project**.
-4. If stderr reports local relative assets, verify directory safety before you preview the directory or pass `--root <dir>`.
+3. Run `blueprint preview <target> --open`. Without `--root`, an unmanaged single `.html` file is isolated in a temporary directory so sibling files stay hidden. Follow the background-process lifecycle in **Operate a project**.
+4. If stderr reports local relative assets, inspect directory safety before you preview the directory or pass `--root <dir>`.
 5. On checks or browser acceptance, report findings only and never modify source files unless the user asks for an edit.
 6. To deploy one `.html` file without `create`, run `blueprint deploy <file.html>`. It writes no `.blueprint.json`, blocks `file://` URLs, and stops if local relative assets are referenced.
 7. To deploy an unmanaged directory with `index.html`, run `blueprint deploy <dir>`. It skips dotfiles and `node_modules`, rejects symbolic links and files over 25 MiB, and blocks broad paths (`$HOME`, `/`, temp root, `~/Downloads`, `~/Desktop`, `~/Documents`). If `.git` is present, pass `--allow-repo` or `--no-track`. First deploy writes `.blueprint.json` (`preset: "html"`) unless `--no-track` is passed.
@@ -155,10 +175,10 @@ Use this workflow for an existing local `.html` file or static directory.
 Deploy only after the user has reviewed the preview and explicitly requested publication:
 
 - Managed single-file output: `blueprint deploy <output>/index.html --name <worker-name>`
+- Managed directory or TSX app (`prototype-full`, `dossier`): `blueprint deploy <output>` (stages and bundles in-process automatically)
 - Unmanaged single HTML file: `blueprint deploy <file.html>`
 - Unmanaged directory with `index.html`: `blueprint deploy <dir>` (pass `--no-track` to omit `.blueprint.json`, or `--allow-repo` when `.git` is present)
 - Managed project by name: `blueprint deploy --project <project-name>`
-- `prototype-full` or `dossier`: run `pnpm --dir <output> install && pnpm --dir <output> build`. Then run `blueprint deploy <output>` to publish the built `dist/index.html`.
 - Password-protect with `--protect`: stores generated `viewer` credentials in `$BLUEPRINT_STATE_DIR/credentials.json` or `${XDG_STATE_HOME:-~/.local/state}/blueprint/credentials.json` (`0600`), keyed by `${accountId}:${workerName}`. `.blueprint.json` stores `protected: true` only.
 - Legacy `.blueprint.json` `deployment.credentials` migrate to the `0600` store on deploy and are stripped from `.blueprint.json`.
 - Redeploy inherits `deployment.protected: true` or credentials in the local store. It reuses stored credentials without printing the password again. Run `blueprint credentials <target>` to inspect stored credentials offline.
@@ -166,9 +186,12 @@ Deploy only after the user has reviewed the preview and explicitly requested pub
 - Pass `--public` to remove HTTP basic auth and delete stored local credentials. Do not combine it with `--protect` or `--rotate-credentials`.
 - Untracked targets inherit protection only with credentials in the same local state directory. On a new machine without those credentials, pass `--protect` again.
 
-Outside a project directory, bare `blueprint deploy` prompts in an interactive TTY. In non-interactive shells, pass a target path or `--project <name>`.
+Outside a project directory, bare `blueprint deploy` prompts in an interactive TTY.
+In non-interactive shells, pass a target path or `--project <name>`.
 
-Deployment requires Wrangler 4+ (`npm install -g wrangler`). Run `wrangler login` for browser login. For non-interactive or agent environments, set `CLOUDFLARE_API_TOKEN`. New Cloudflare accounts also require one-time `workers.dev` subdomain registration in the Cloudflare dashboard.
+When `CLOUDFLARE_API_TOKEN` is set, Blueprint uploads static assets directly over HTTP/2 to Cloudflare Workers Static Assets with zero external tools.
+Otherwise, Blueprint falls back to `wrangler` (`wrangler login`, Wrangler 4+ via `npm install -g wrangler` or `brew install cloudflare-wrangler` on macOS).
+New Cloudflare accounts also require one-time `workers.dev` subdomain registration in the Cloudflare dashboard.
 
 `--name` is only the Worker name. Do not use it to pick a managed project.
 
@@ -177,9 +200,14 @@ Derive `worker-name` without asking:
 - Inside a Git repository: `<repo-name>-<task-name>`
 - Outside a Git repository: `<task-name>`
 
-Use the nearest Git root for `repo-name` and a stable slug for `task-name`, normalized to lowercase hyphen-case within 54 characters. Over 54 characters, take the first 45 characters, strip trailing hyphens, and append `-` plus the first 8 hex characters of the full name's SHA-256 digest. Honor explicit user-provided names; names over 54 characters fail before Wrangler runs (pass `--name <shorter-name>`).
+Use the nearest Git root for `repo-name` and a stable slug for `task-name`, normalized to lowercase hyphen-case within 54 characters.
+Over 54 characters, take the first 45 characters, strip trailing hyphens, and append `-` plus the first 8 hex characters of the full name's SHA-256 digest.
+Honor explicit user-provided names; names over 54 characters fail before upload.
 
-Omit `--account` by default. Let the CLI resolve the recorded account, `CLOUDFLARE_ACCOUNT_ID`, or the only available account. Ask only when no unique account can be resolved. Return the verified published URL.
+Omit `--account` by default.
+Let the CLI resolve the recorded account, `CLOUDFLARE_ACCOUNT_ID`, or the only available account.
+Ask only when no unique account can be resolved.
+Return the verified published URL.
 
 ## Boundaries
 
