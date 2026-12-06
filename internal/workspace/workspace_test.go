@@ -72,31 +72,53 @@ func TestManifestLifecycle(t *testing.T) {
 }
 
 func TestManifestNeverPersistsCredentials(t *testing.T) {
-	for _, update := range []string{"direct", "record"} {
-		t.Run(update, func(t *testing.T) {
-			dir := t.TempDir()
-			entry := filepath.Join(dir, "index.html")
-			writeFixture(t, entry, "<html></html>")
-			manifest := fixtureManifest()
-			manifest.Deployment = &Deployment{Account: "account", WorkerName: "worker", Provider: "cloudflare-workers", URL: "https://worker.example", Credentials: &DeployCredentials{Username: "fixture-user", Password: "fixture-password"}}
-			legacy, err := json.Marshal(manifest)
-			if err != nil {
-				t.Fatal(err)
-			}
-			writeFixture(t, filepath.Join(dir, ManifestFilename), string(legacy))
-			if update == "direct" {
-				err = WriteManifest(dir, manifest)
-			} else {
-				_, err = RecordProject(dir, catalog.PresetHTML, entry, "2.0.0")
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			data, err := os.ReadFile(filepath.Join(dir, ManifestFilename))
-			if err != nil || strings.Contains(string(data), `"credentials"`) || strings.Contains(string(data), "fixture-password") {
-				t.Fatalf("deployment credentials persisted: %v", err)
-			}
-		})
+	dir := t.TempDir()
+	manifest := fixtureManifest()
+	manifest.Deployment = &Deployment{Account: "account", WorkerName: "worker", Provider: "cloudflare-workers", URL: "https://worker.example", Credentials: &DeployCredentials{Username: "fixture-user", Password: "fixture-password"}}
+	if err := WriteManifest(dir, manifest); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, ManifestFilename))
+	if err != nil || strings.Contains(string(data), `"credentials"`) || strings.Contains(string(data), "fixture-password") {
+		t.Fatalf("deployment credentials persisted: %v", err)
+	}
+	if manifest.Deployment.Credentials == nil {
+		t.Fatal("caller credentials were modified")
+	}
+}
+
+func TestRecordProjectPreservesUnmigratedCredentials(t *testing.T) {
+	t.Setenv("BLUEPRINT_STATE_DIR", t.TempDir())
+	dir := t.TempDir()
+	entry := filepath.Join(dir, "index.html")
+	writeFixture(t, entry, "<html></html>")
+	manifest := fixtureManifest()
+	manifest.Deployment = &Deployment{Account: "account-alias", WorkerName: "worker", Provider: "cloudflare-workers", URL: "https://worker.example", Credentials: &DeployCredentials{Username: "fixture-user", Password: "fixture-password"}}
+	legacy, err := json.Marshal(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	filename := filepath.Join(dir, ManifestFilename)
+	writeFixture(t, filename, string(legacy))
+	if _, err := RecordProject(dir, catalog.PresetHTML, entry, "2.0.0"); err == nil {
+		t.Fatal("unmigrated credentials did not block the project update")
+	}
+	data, err := os.ReadFile(filename)
+	if err != nil || string(data) != string(legacy) {
+		t.Fatalf("legacy credentials changed before migration: %v", err)
+	}
+	if _, err := SaveCredentials("resolved-account-id", "worker", *manifest.Deployment.Credentials); err != nil {
+		t.Fatal(err)
+	}
+	if err := RecordDeployment(dir, *manifest.Deployment); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RecordProject(dir, catalog.PresetHTML, entry, "2.0.0"); err != nil {
+		t.Fatal(err)
+	}
+	stored, err := ReadCredentials("resolved-account-id", "worker")
+	if err != nil || stored == nil || *stored != *manifest.Deployment.Credentials {
+		t.Fatalf("migrated credentials were lost: %v", err)
 	}
 }
 

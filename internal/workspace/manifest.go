@@ -190,7 +190,7 @@ func WriteManifest(projectRoot string, manifest *Manifest) error {
 		return err
 	}
 	defer root.Close()
-	return AtomicWrite(root, ManifestFilename, append(data, '\n'), 0600)
+	return AtomicWrite(root, ManifestFilename, append(data, '\n'), 0644)
 }
 
 func FindProject(target string) (*FoundProject, error) {
@@ -241,6 +241,9 @@ func RecordProject(projectRoot string, preset catalog.PresetID, entry, createdWi
 	manifest, err := ReadCompatibleManifest(root, preset)
 	if err != nil {
 		return nil, err
+	}
+	if manifest != nil && manifest.Deployment != nil && manifest.Deployment.Credentials != nil {
+		return nil, fmt.Errorf("legacy deployment credentials must be migrated before updating the project")
 	}
 	if manifest == nil {
 		id := RandomID()
