@@ -44,6 +44,8 @@ func TestArchiveCompileGFMSortingLLMsAndCheck(t *testing.T) {
 }`)
 	writeTestFile(t, root, "src/docs/README.md", "# Welcome Home\n\nSee [step two](guides/2-setup.md) and https://example.org/info.\n\n| Col | Val |\n| --- | --- |\n| A | ~~old~~ |\n\n- [x] Ready\n")
 	writeTestFile(t, root, "src/docs/guides/README.md", "# Guides Overview\n\nIntro paragraph for guides.\n")
+	writeTestFile(t, root, "src/docs/guides/0-first.md", "# First Step\n\nStart here.\n")
+	writeTestFile(t, root, "src/docs/guides/1-sub/deep.md", "# Deep Guide\n\nSubdir page.\n")
 	writeTestFile(t, root, "src/docs/guides/10-advanced.md", "# Advanced\n\nBack to [overview](README.md).\n")
 	writeTestFile(t, root, "src/docs/guides/2-setup.md", "# Setup Guide\n\n## Prerequisites\n\nInstall dependencies.\n")
 	writeTestFile(t, root, "src/style.css", ":root { --bp-accent: #0f766e; }\n")
@@ -102,17 +104,17 @@ func TestArchiveCompileGFMSortingLLMsAndCheck(t *testing.T) {
 	if err := json.Unmarshal([]byte(rest[:end]), &payload); err != nil {
 		t.Fatalf("unmarshal payload: %v", err)
 	}
-	if len(payload.Documents) != 4 {
-		t.Fatalf("expected 4 documents, got %d", len(payload.Documents))
+	if len(payload.Documents) != 6 {
+		t.Fatalf("expected 6 documents, got %d", len(payload.Documents))
 	}
-	wantOrder := []string{"README.md", "guides/README.md", "guides/2-setup.md", "guides/10-advanced.md"}
+	wantOrder := []string{"README.md", "guides/README.md", "guides/0-first.md", "guides/1-sub/deep.md", "guides/2-setup.md", "guides/10-advanced.md"}
 	for i, want := range wantOrder {
 		if payload.Documents[i].Path != want {
 			t.Fatalf("order[%d] = %q, want %q", i, payload.Documents[i].Path, want)
 		}
 	}
-	if len(payload.Documents[2].Headings) != 2 || payload.Documents[2].Headings[1].ID != "prerequisites" {
-		t.Fatalf("unexpected headings metadata: %+v", payload.Documents[2].Headings)
+	if len(payload.Documents[4].Headings) != 2 || payload.Documents[4].Headings[1].ID != "prerequisites" {
+		t.Fatalf("unexpected headings metadata: %+v", payload.Documents[4].Headings)
 	}
 	if payload.Documents[1].Snippet == "" {
 		t.Fatal("expected non-empty snippet")
@@ -190,6 +192,15 @@ func TestArchiveFailureModes(t *testing.T) {
 		}
 		if _, err := p.Create(catalog.BuildContext{Context: context.Background(), ProjectRoot: root}); err == nil {
 			t.Fatal("expected symlink containment error")
+		}
+	})
+
+	t.Run("malformed-source-url", func(t *testing.T) {
+		root := t.TempDir()
+		writeTestFile(t, root, "src/archive.json", `{"title":"Bad URL","sourceUrl":"://bad"}`)
+		writeTestFile(t, root, "src/docs/README.md", "# Home\n")
+		if _, err := p.Create(catalog.BuildContext{Context: context.Background(), ProjectRoot: root}); err == nil {
+			t.Fatal("expected malformed sourceUrl error")
 		}
 	})
 

@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"net/url"
 	"os"
-	"path"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -137,8 +136,11 @@ func parseArchiveConfig(raw []byte, filename string, projectRoot string) (archiv
 			return archiveConfig{}, fmt.Errorf("%s: sourceUrl must be an http(s) URL", filename)
 		}
 		parsed, err := url.Parse(s)
+		if err != nil {
+			return archiveConfig{}, fmt.Errorf("%s: sourceUrl must be an http(s) URL", filename)
+		}
 		scheme := strings.ToLower(parsed.Scheme)
-		if err != nil || (scheme != "http" && scheme != "https") || parsed.Host == "" {
+		if (scheme != "http" && scheme != "https") || parsed.Host == "" {
 			return archiveConfig{}, fmt.Errorf("%s: sourceUrl must be an http(s) URL", filename)
 		}
 		if !strings.HasSuffix(s, "/") {
@@ -311,28 +313,32 @@ func readArchiveDocBytes(projectRoot string, relDocPath string) ([]byte, error) 
 
 func sortDocuments(docs []ArchiveDocument) {
 	sort.Slice(docs, func(i, j int) bool {
-		left, right := docs[i].Path, docs[j].Path
-		if left == right {
-			return false
-		}
-		if left == "README.md" {
-			return true
-		}
-		if right == "README.md" {
-			return false
-		}
-		leftDir := path.Dir(left)
-		rightDir := path.Dir(right)
-		if leftDir == rightDir {
-			if path.Base(left) == "README.md" {
-				return true
-			}
-			if path.Base(right) == "README.md" {
-				return false
-			}
-		}
-		return naturalLess(left, right)
+		return compareArchivePaths(docs[i].Path, docs[j].Path)
 	})
+}
+
+func compareArchivePaths(left, right string) bool {
+	if left == right {
+		return false
+	}
+	leftParts := strings.Split(left, "/")
+	rightParts := strings.Split(right, "/")
+	limit := len(leftParts)
+	if len(rightParts) < limit {
+		limit = len(rightParts)
+	}
+	for i := 0; i < limit; i++ {
+		ls, rs := leftParts[i], rightParts[i]
+		leftReadme := i == len(leftParts)-1 && ls == "README.md"
+		rightReadme := i == len(rightParts)-1 && rs == "README.md"
+		if leftReadme != rightReadme {
+			return leftReadme
+		}
+		if ls != rs {
+			return naturalLess(ls, rs)
+		}
+	}
+	return len(leftParts) < len(rightParts)
 }
 
 func naturalLess(a, b string) bool {

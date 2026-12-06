@@ -143,6 +143,7 @@ func TestArchitectureValidationFailures(t *testing.T) {
 		{"event-handler", `<svg xmlns="http://www.w3.org/2000/svg" data-blueprint-diagram="true" viewBox="0 0 100 100"><title>T</title><desc>D</desc><rect onclick="x()" width="10" height="10"/></svg>`},
 		{"external-href", `<svg xmlns="http://www.w3.org/2000/svg" data-blueprint-diagram="true" viewBox="0 0 100 100"><title>T</title><desc>D</desc><a href="https://example.com"><rect width="10" height="10"/></a></svg>`},
 		{"css-import", `<svg xmlns="http://www.w3.org/2000/svg" data-blueprint-diagram="true" viewBox="0 0 100 100"><title>T</title><desc>D</desc><style>@import "x.css";</style><rect width="10" height="10"/></svg>`},
+		{"cdata-title-xss", `<svg xmlns="http://www.w3.org/2000/svg" data-blueprint-diagram="true" viewBox="0 0 100 100"><title>T<x><![CDATA[><script>alert(1)</script>]]></x></title><desc>D</desc><rect width="10" height="10"/></svg>`},
 	}
 
 	p := New()

@@ -49,6 +49,9 @@ func parseDiagramSource(raw []byte, filename string) (diagramSource, error) {
 	if cleaned == "" {
 		return diagramSource{}, fmt.Errorf("%s: expected exactly one root <svg> element", filename)
 	}
+	if strings.Contains(cleaned, "<![CDATA[") {
+		return diagramSource{}, fmt.Errorf("%s: CDATA sections are not allowed in SVG", filename)
+	}
 
 	if _, err := svgkit.ValidateSVG([]byte(cleaned)); err != nil {
 		return diagramSource{}, fmt.Errorf("%s: %w", filename, err)
@@ -80,6 +83,8 @@ func parseDiagramSource(raw []byte, filename string) (diagramSource, error) {
 		}
 
 		switch t := tok.(type) {
+		case xml.ProcInst, xml.Directive:
+			return diagramSource{}, fmt.Errorf("%s: XML directives and processing instructions are not allowed in SVG", filename)
 		case xml.StartElement:
 			lower := strings.ToLower(t.Name.Local)
 			if !rootSeen {
@@ -226,6 +231,9 @@ func parseDiagramSource(raw []byte, filename string) (diagramSource, error) {
 	if desc == "" {
 		return diagramSource{}, fmt.Errorf("%s: SVG must contain a non-empty <desc>", filename)
 	}
+	if err := verifyHTML5SVGFragment(cleaned, filename); err != nil {
+		return diagramSource{}, err
+	}
 
 	return diagramSource{
 		Width:  width,
@@ -233,6 +241,33 @@ func parseDiagramSource(raw []byte, filename string) (diagramSource, error) {
 		SVG:    cleaned,
 		Title:  title,
 	}, nil
+}
+
+func verifyHTML5SVGFragment(svg string, filename string) error {
+	z := html.NewTokenizer(strings.NewReader(svg))
+	for {
+		tt := z.Next()
+		if tt == html.ErrorToken {
+			if err := z.Err(); err != nil && err != io.EOF {
+				return fmt.Errorf("%s: invalid HTML5 SVG fragment: %w", filename, err)
+			}
+			return nil
+		}
+		if tt == html.StartTagToken || tt == html.SelfClosingTagToken {
+			nameBytes, hasAttr := z.TagName()
+			lower := strings.ToLower(string(nameBytes))
+			if _, forbidden := forbiddenElements[lower]; forbidden {
+				return fmt.Errorf("%s: unsafe <%s> element", filename, lower)
+			}
+			for hasAttr {
+				k, _, more := z.TagAttr()
+				hasAttr = more
+				if strings.HasPrefix(strings.ToLower(string(k)), "on") {
+					return fmt.Errorf("%s: unsafe event handler attribute %s", filename, string(k))
+				}
+			}
+		}
+	}
 }
 
 func xmlAttrName(name xml.Name) string {
