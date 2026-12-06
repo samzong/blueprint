@@ -17,7 +17,7 @@ func inlineHTML(title, lang, css string, js []byte) []byte {
 	if lang == "" {
 		lang = "en"
 	}
-	return []byte("<!doctype html>\n<html lang=\"" + html.EscapeString(lang) + "\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>" + html.EscapeString(title) + "</title><style>" + closingStyle.ReplaceAllString(css, `<\/style`) + "</style></head><body><div id=\"root\"></div><script type=\"module\">" + closingScript.ReplaceAllString(string(js), `<\/script`) + "</script></body></html>\n")
+	return []byte("<!doctype html>\n<html lang=\"" + html.EscapeString(lang) + "\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>" + html.EscapeString(title) + "</title><style>" + closingStyle.ReplaceAllString(css, `<\/style`) + "</style></head><body><div id=\"root\"></div><script type=\"module\">" + closingScript.ReplaceAllString(string(js), `<\/script`) + "\n//-->\n</script></body></html>\n")
 }
 
 func appHTML(shell []byte, title, lang string) ([]byte, error) {

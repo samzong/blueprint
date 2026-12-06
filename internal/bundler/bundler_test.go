@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -220,6 +221,33 @@ func TestPublicAndOutputSafety(t *testing.T) {
 			}
 			if _, err := BundleAppDir(context.Background(), AppBundleOptions{ProjectRoot: root, EntryPath: "src/main.tsx", OutDir: out}); err == nil {
 				t.Fatal("unsafe staging accepted")
+			}
+		})
+	}
+}
+
+func TestOutputDirectorySymlinkIsolation(t *testing.T) {
+	for _, existing := range []bool{false, true} {
+		t.Run(fmt.Sprint(existing), func(t *testing.T) {
+			root := appFixture(t)
+			outside := t.TempDir()
+			if existing {
+				writeFixture(t, outside, "dist/index.html", "outside-sentinel")
+			}
+			if err := os.Symlink(outside, filepath.Join(root, "symdir")); err != nil {
+				t.Fatal(err)
+			}
+			_, err := BundleAppDir(context.Background(), AppBundleOptions{ProjectRoot: root, EntryPath: "src/main.tsx", OutDir: filepath.Join(root, "symdir", "dist")})
+			if err == nil {
+				t.Fatal("output traversed a directory symlink")
+			}
+			if existing {
+				data, err := os.ReadFile(filepath.Join(outside, "dist/index.html"))
+				if err != nil || string(data) != "outside-sentinel" {
+					t.Fatalf("outside output changed: %v", err)
+				}
+			} else if _, err := os.Stat(filepath.Join(outside, "dist")); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("outside output created: %v", err)
 			}
 		})
 	}

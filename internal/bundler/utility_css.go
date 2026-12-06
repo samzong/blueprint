@@ -134,8 +134,12 @@ func renderUtility(class string) (string, int) {
 
 func escapeClass(s string) string {
 	var out strings.Builder
-	for _, r := range s {
-		if unicode.IsLetter(r) || unicode.IsDigit(r) || r == '-' || r == '_' {
+	for i, r := range s {
+		if i == 0 && r >= '0' && r <= '9' {
+			out.WriteByte('\\')
+			out.WriteString(strconv.FormatInt(int64(r), 16))
+			out.WriteByte(' ')
+		} else if unicode.IsLetter(r) || unicode.IsDigit(r) || r == '-' || r == '_' {
 			out.WriteRune(r)
 		} else {
 			out.WriteByte('\\')
@@ -150,7 +154,7 @@ func arbitrary(s string) string {
 		return ""
 	}
 	s = strings.ReplaceAll(s[1:len(s)-1], "_", " ")
-	if s == "" || strings.ContainsAny(s, ";{}<>@\\\n\r") {
+	if s == "" || strings.ContainsAny(s, ";{}<>@\\\n\r") || strings.Contains(s, "/"+"*") || strings.Contains(s, "*"+"/") {
 		return ""
 	}
 	depth := 0

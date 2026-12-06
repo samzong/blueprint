@@ -17,6 +17,7 @@ import (
 
 type projectFiles struct {
 	path    string
+	rawPath string
 	root    *os.Root
 	mu      sync.Mutex
 	sources map[string][]byte
@@ -30,6 +31,7 @@ func openProject(path string) (*projectFiles, error) {
 	if err != nil {
 		return nil, err
 	}
+	rawPath := path
 	path, err = filepath.EvalSymlinks(path)
 	if err != nil {
 		return nil, err
@@ -38,11 +40,14 @@ func openProject(path string) (*projectFiles, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &projectFiles{path: path, root: root, sources: map[string][]byte{}}, nil
+	return &projectFiles{path: path, rawPath: rawPath, root: root, sources: map[string][]byte{}}, nil
 }
 
 func (p *projectFiles) relative(path string) (string, error) {
 	rel, err := filepath.Rel(p.path, path)
+	if err != nil || !filepath.IsLocal(rel) {
+		rel, err = filepath.Rel(p.rawPath, path)
+	}
 	if err != nil || !filepath.IsLocal(rel) {
 		return "", fmt.Errorf("path escapes ProjectRoot: %s", path)
 	}
@@ -58,7 +63,7 @@ func (p *projectFiles) read(path string) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read project file %s: %w", rel, err)
 	}
-	p.record(path, data)
+	p.record(filepath.Join(p.path, rel), data)
 	return data, nil
 }
 

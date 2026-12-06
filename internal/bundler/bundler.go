@@ -79,9 +79,11 @@ func compile(ctx context.Context, project, entry string, source []byte, minify b
 	if !filepath.IsAbs(entry) {
 		entry = filepath.Join(files.path, entry)
 	}
-	if _, err = files.relative(entry); err != nil {
+	rel, err := files.relative(entry)
+	if err != nil {
 		return nil, err
 	}
+	entry = filepath.Join(files.path, rel)
 	options := api.BuildOptions{
 		AbsWorkingDir: files.path,
 		Bundle:        true, Write: false, Format: api.FormatESModule,

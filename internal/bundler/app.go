@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 )
 
 func BundleAppDir(ctx context.Context, opts AppBundleOptions) (*BundleResult, error) {
@@ -19,20 +20,25 @@ func BundleAppDir(ctx context.Context, opts AppBundleOptions) (*BundleResult, er
 		return nil, err
 	}
 	defer project.root.Close()
-	outDir, err := destinationPath(opts.OutDir)
+	destination, err := destinationPath(project, opts.OutDir)
 	if err != nil {
 		return nil, err
 	}
+	defer destination.root.Close()
+	outDir := destination.path
 	if rel, e := filepath.Rel(outDir, project.path); e == nil && (rel == "." || filepath.IsLocal(rel)) {
 		return nil, errors.New("OutDir must not contain ProjectRoot")
 	}
-	out, err := compile(ctx, project.path, opts.EntryPath, nil, opts.Minify)
+	out, err := compile(ctx, project.rawPath, opts.EntryPath, nil, opts.Minify)
 	if err != nil {
 		return nil, err
 	}
 	shell, err := project.read(filepath.Join(project.path, "index.html"))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
+	}
+	if len(shell) > 0 {
+		out.sources = append(out.sources, shell)
 	}
 	html, err := appHTML(shell, opts.Title, opts.Lang)
 	if err != nil {
@@ -50,6 +56,7 @@ func BundleAppDir(ctx context.Context, opts AppBundleOptions) (*BundleResult, er
 	if err != nil {
 		return nil, err
 	}
+	public = filepath.Join(project.path, publicRel)
 	info, err := project.root.Lstat(publicRel)
 	if err == nil {
 		if !info.IsDir() {
@@ -98,13 +105,13 @@ func BundleAppDir(ctx context.Context, opts AppBundleOptions) (*BundleResult, er
 	if err = ctx.Err(); err != nil {
 		return nil, err
 	}
-	if info, e := os.Lstat(outDir); e == nil && info.Mode()&fs.ModeSymlink != 0 {
-		return nil, errors.New("OutDir must not be a symlink")
-	}
-	if err = os.MkdirAll(outDir, 0755); err != nil {
+	if err = destination.check(); err != nil {
 		return nil, err
 	}
-	target, err := os.OpenRoot(outDir)
+	if err = destination.root.MkdirAll(destination.relative, 0755); err != nil {
+		return nil, err
+	}
+	target, err := destination.root.OpenRoot(destination.relative)
 	if err != nil {
 		return nil, err
 	}
@@ -169,31 +176,87 @@ func compactStrings(in []string) []string {
 	return out
 }
 
-func destinationPath(path string) (string, error) {
+type outputDirectory struct {
+	path     string
+	root     *os.Root
+	relative string
+}
+
+func (d *outputDirectory) check() error {
+	current := "."
+	for _, part := range strings.Split(d.relative, string(filepath.Separator)) {
+		current = filepath.Join(current, part)
+		info, err := d.root.Lstat(current)
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() {
+			return fmt.Errorf("OutDir components must be directories without symlinks: %s", current)
+		}
+	}
+	return nil
+}
+
+func destinationPath(project *projectFiles, path string) (*outputDirectory, error) {
 	absolute, err := filepath.Abs(path)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	if info, e := os.Lstat(absolute); e == nil && info.Mode()&fs.ModeSymlink != 0 {
-		return "", errors.New("OutDir must not be a symlink")
+	for ancestor := absolute; ; ancestor = filepath.Dir(ancestor) {
+		if real, e := filepath.EvalSymlinks(ancestor); e == nil && real == project.path {
+			rel, e := filepath.Rel(ancestor, absolute)
+			if e != nil {
+				return nil, e
+			}
+			if rel == "." {
+				return nil, errors.New("OutDir must not contain ProjectRoot")
+			}
+			root, e := project.root.OpenRoot(".")
+			if e != nil {
+				return nil, e
+			}
+			destination := &outputDirectory{path: filepath.Join(project.path, rel), root: root, relative: rel}
+			if e = destination.check(); e != nil {
+				root.Close()
+				return nil, e
+			}
+			return destination, nil
+		}
+		if filepath.Dir(ancestor) == ancestor {
+			break
+		}
 	}
 	current := absolute
-	suffix := []string{}
 	for {
-		real, e := filepath.EvalSymlinks(current)
+		info, e := os.Lstat(current)
 		if e == nil {
-			for i := len(suffix) - 1; i >= 0; i-- {
-				real = filepath.Join(real, suffix[i])
+			if !info.IsDir() {
+				return nil, errors.New("OutDir components must be directories without symlinks")
 			}
-			return real, nil
+			real, e := filepath.EvalSymlinks(current)
+			if e != nil {
+				return nil, e
+			}
+			root, e := os.OpenRoot(real)
+			if e != nil {
+				return nil, e
+			}
+			rel, e := filepath.Rel(current, absolute)
+			if e != nil {
+				root.Close()
+				return nil, e
+			}
+			return &outputDirectory{path: filepath.Join(real, rel), root: root, relative: rel}, nil
 		}
 		if !errors.Is(e, fs.ErrNotExist) {
-			return "", e
+			return nil, e
 		}
-		suffix = append(suffix, filepath.Base(current))
 		parent := filepath.Dir(current)
 		if parent == current {
-			return "", e
+			return nil, e
 		}
 		current = parent
 	}
