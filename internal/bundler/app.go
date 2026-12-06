@@ -1,0 +1,200 @@
+package bundler
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+)
+
+func BundleAppDir(ctx context.Context, opts AppBundleOptions) (*BundleResult, error) {
+	if opts.OutDir == "" {
+		return nil, errors.New("OutDir is required")
+	}
+	project, err := openProject(opts.ProjectRoot)
+	if err != nil {
+		return nil, err
+	}
+	defer project.root.Close()
+	outDir, err := destinationPath(opts.OutDir)
+	if err != nil {
+		return nil, err
+	}
+	if rel, e := filepath.Rel(outDir, project.path); e == nil && (rel == "." || filepath.IsLocal(rel)) {
+		return nil, errors.New("OutDir must not contain ProjectRoot")
+	}
+	out, err := compile(ctx, project.path, opts.EntryPath, nil, opts.Minify)
+	if err != nil {
+		return nil, err
+	}
+	shell, err := project.read(filepath.Join(project.path, "index.html"))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	html, err := appHTML(shell, opts.Title, opts.Lang)
+	if err != nil {
+		return nil, err
+	}
+	outputs := map[string][]byte{"index.html": html, "assets/app.js": out.js, "assets/app.css": []byte(combinedCSS(out, opts.ThemeCSS, opts.ExtraCSS))}
+	public := opts.PublicDir
+	if public == "" {
+		public = "public"
+	}
+	if !filepath.IsAbs(public) {
+		public = filepath.Join(project.path, public)
+	}
+	publicRel, err := project.relative(public)
+	if err != nil {
+		return nil, err
+	}
+	info, err := project.root.Lstat(publicRel)
+	if err == nil {
+		if !info.IsDir() {
+			return nil, fmt.Errorf("PublicDir must be a directory without symlinks: %s", public)
+		}
+		if rel, e := filepath.Rel(public, outDir); e == nil && (rel == "." || filepath.IsLocal(rel)) {
+			return nil, errors.New("OutDir must not be inside PublicDir")
+		}
+		err = fs.WalkDir(project.root.FS(), filepath.ToSlash(publicRel), func(path string, d fs.DirEntry, walkErr error) error {
+			if walkErr != nil {
+				return walkErr
+			}
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if d.Type()&fs.ModeSymlink != 0 {
+				return fmt.Errorf("public symlink is not allowed: %s", path)
+			}
+			if d.IsDir() {
+				return nil
+			}
+			if !d.Type().IsRegular() {
+				return fmt.Errorf("public file must be regular: %s", path)
+			}
+			rel, err := filepath.Rel(publicRel, filepath.FromSlash(path))
+			if err != nil {
+				return err
+			}
+			rel = filepath.ToSlash(rel)
+			if _, exists := outputs[rel]; exists {
+				return fmt.Errorf("public file collides with bundle output: %s", rel)
+			}
+			data, err := project.read(filepath.Join(project.path, filepath.FromSlash(path)))
+			if err != nil {
+				return err
+			}
+			outputs[rel] = data
+			return nil
+		})
+	} else if errors.Is(err, fs.ErrNotExist) {
+		err = nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err = ctx.Err(); err != nil {
+		return nil, err
+	}
+	if info, e := os.Lstat(outDir); e == nil && info.Mode()&fs.ModeSymlink != 0 {
+		return nil, errors.New("OutDir must not be a symlink")
+	}
+	if err = os.MkdirAll(outDir, 0755); err != nil {
+		return nil, err
+	}
+	target, err := os.OpenRoot(outDir)
+	if err != nil {
+		return nil, err
+	}
+	defer target.Close()
+	names := make([]string, 0, len(outputs))
+	for name := range outputs {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		if err = ctx.Err(); err != nil {
+			return nil, err
+		}
+		if err = target.MkdirAll(filepath.Dir(name), 0755); err != nil {
+			return nil, err
+		}
+		if err = replaceOutput(target, name, outputs[name]); err != nil {
+			return nil, err
+		}
+	}
+	files := append(out.files, keys(project.sources)...)
+	sort.Strings(files)
+	files = compactStrings(files)
+	return &BundleResult{OutDir: outDir, EntryHTML: filepath.Join(outDir, "index.html"), JSRelPath: "assets/app.js", CSSRelPath: "assets/app.css", SourceFiles: files}, nil
+}
+
+func replaceOutput(root *os.Root, name string, data []byte) error {
+	info, err := root.Lstat(name)
+	if err == nil {
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("output must be a regular file: %s", name)
+		}
+		if err = root.Remove(name); err != nil {
+			return err
+		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	file, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
+	if err != nil {
+		return err
+	}
+	_, writeErr := file.Write(data)
+	return errors.Join(writeErr, file.Close())
+}
+
+func keys(m map[string][]byte) []string {
+	out := make([]string, 0, len(m))
+	for key := range m {
+		out = append(out, key)
+	}
+	return out
+}
+
+func compactStrings(in []string) []string {
+	out := in[:0]
+	for _, s := range in {
+		if len(out) == 0 || out[len(out)-1] != s {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func destinationPath(path string) (string, error) {
+	absolute, err := filepath.Abs(path)
+	if err != nil {
+		return "", err
+	}
+	if info, e := os.Lstat(absolute); e == nil && info.Mode()&fs.ModeSymlink != 0 {
+		return "", errors.New("OutDir must not be a symlink")
+	}
+	current := absolute
+	suffix := []string{}
+	for {
+		real, e := filepath.EvalSymlinks(current)
+		if e == nil {
+			for i := len(suffix) - 1; i >= 0; i-- {
+				real = filepath.Join(real, suffix[i])
+			}
+			return real, nil
+		}
+		if !errors.Is(e, fs.ErrNotExist) {
+			return "", e
+		}
+		suffix = append(suffix, filepath.Base(current))
+		parent := filepath.Dir(current)
+		if parent == current {
+			return "", e
+		}
+		current = parent
+	}
+}
