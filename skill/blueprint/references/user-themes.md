@@ -68,7 +68,8 @@ Short hex expands to six digits, and comparisons ignore hex letter case.
 Conflicting declarations within a CSS mode fail.
 Missing CSS declarations do not fail this parity check.
 
-For compiled visual Presets (`slides`, `pitch`, `briefing`, `archive`, `prototype-lite`, `prototype-full`, `dossier`), the CLI also maps `palettes` from `theme.json` into zero-specificity `--bp-*` CSS custom properties automatically when building or staging.
+For `slides`, `pitch`, `briefing`, `prototype-lite`, `prototype-full`, and `dossier`, the CLI also maps `palettes` from `theme.json` into zero-specificity `--bp-*` CSS custom properties automatically when building or staging.
+For `archive` and `html`, apply custom `--bp-*` overrides directly in `src/style.css` or `index.html` using the snapshot in `.blueprint/theme/STYLE.md`.
 
 ## Create or extract a user theme
 
