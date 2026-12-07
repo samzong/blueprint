@@ -20,10 +20,10 @@ flowchart TB
         direction TB
         Entry["CLI & Dual-Mode UX<br/>cmd/blueprint · cobra + fang/v2 · bubbletea/v2 TUI<br/>zero-ANSI non-TTY/JSON fast path"]:::cli
         Catalog["Preset Registry (internal/catalog)<br/>Preset interface: Create · Check · StageSite<br/>10 thin-shell Presets in presets/*"]:::cli
-        Workspace["Workspace & Themes (internal/workspace · themes · palette)<br/>os.Root boundary · .blueprint.json · 0600 credentials<br/>worker-pool list · OKLab/CVD · universal STYLE.md"]:::cli
+        Workspace["Workspace & Themes (internal/workspace · themes · palette)<br/>os.Root boundary · .blueprint.json · 0600 credentials & OAuth token<br/>worker-pool list · OKLab/CVD · universal STYLE.md"]:::cli
         HtmlSvg["Validation & Graphics (internal/htmlkit · svgkit)<br/>tdewolff/parse/v2 zero-alloc CSS/URL · x/net/html single-pass<br/>goldmark Markdown index · wazero AOT-cached resvg.wasm"]:::cli
         Bundler["Zero-Node Frontend Engine (internal/bundler)<br/>in-process evanw/esbuild + embed.FS React 19 ESM<br/>pure-Go utility CSS emitter · local node_modules fallback"]:::cli
-        Delivery["Delivery Engine (internal/delivery)<br/>127.0.0.1 HTTP + fsnotify + SSE live reload<br/>native HTTP/2 Cloudflare Direct Upload"]:::cli
+        Delivery["Delivery Engine (internal/delivery)<br/>127.0.0.1 HTTP + fsnotify + SSE live reload<br/>native HTTP/2 Cloudflare Direct Upload · Delete · OAuth 2.0 PKCE"]:::cli
         Embed["Embedded Assets (embed.go)<br/>skill/blueprint · reveal.js · deck.js · react-19 ESM · thin :where() CSS"]:::catalog
 
         Entry --> Catalog
@@ -51,4 +51,4 @@ flowchart TB
     Workspace <-->|"reads trusted STYLE.md"| ThemeStore
     Catalog <-->|"compiles · bundles · validates"| Artifact
     Delivery -->|"serves & hot-reloads"| Preview
-    Delivery <-->|"SHA-256 delta upload / secrets / verified URL"| Cloudflare
+    Delivery <-->|"OAuth 2.0 PKCE / SHA-256 delta upload / delete / verified URL"| Cloudflare

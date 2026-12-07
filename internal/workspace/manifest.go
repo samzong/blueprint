@@ -276,6 +276,15 @@ func RecordDeployment(projectRoot string, deployment Deployment) error {
 	return WriteManifest(projectRoot, manifest)
 }
 
+func ClearDeployment(projectRoot string) error {
+	manifest, err := ReadManifest(projectRoot)
+	if err != nil {
+		return err
+	}
+	manifest.Deployment = nil
+	return WriteManifest(projectRoot, manifest)
+}
+
 func ResolveProjectTarget(target string) (string, error) {
 	project, err := FindProject(target)
 	if err != nil {
