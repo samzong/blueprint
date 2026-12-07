@@ -17,6 +17,9 @@ import (
 
 func checkTarget(ctx context.Context, t *target) error {
 	if t.Project != nil {
+		if t.Preset == nil {
+			return retiredPresetError(string(t.Project.Manifest.Preset))
+		}
 		if err := workspace.AssertSafeSiteDirectory(t.Project.Root); err != nil {
 			return err
 		}

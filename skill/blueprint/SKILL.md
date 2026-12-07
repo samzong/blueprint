@@ -60,6 +60,9 @@ Create a `progress` Artifact only when the owner explicitly requests that page. 
 Route agent-authored standalone HTML to `html`.
 Use `<output>/.blueprint/theme/STYLE.md` when recorded and valid, or [HTML workbench](references/html-workbench.md) when no visual direction is requested.
 Preserve the Preset and styles on managed Artifacts.
+When an `html` Artifact models a clickable concept or stateful workflow, follow the interactive flow rules in [rendered acceptance](references/rendered-acceptance.md).
+Implement simulated failure, input retention, error focus, retry without re-entry, and visible simulation boundaries.
+Do not add artificial failure states to read-only reports or static dashboards.
 
 Ask for the audience or delivery form only when multiple rows or none match.
 

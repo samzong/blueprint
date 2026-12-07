@@ -22,6 +22,9 @@ import (
 
 func stageTarget(ctx context.Context, t *target, dst string) (catalog.SiteOutput, error) {
 	if t.Project != nil {
+		if t.Preset == nil {
+			return catalog.SiteOutput{}, retiredPresetError(string(t.Project.Manifest.Preset))
+		}
 		if err := workspace.AssertSafeSiteDirectory(t.Project.Root); err != nil {
 			return catalog.SiteOutput{}, err
 		}

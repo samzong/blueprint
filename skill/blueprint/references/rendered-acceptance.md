@@ -25,6 +25,7 @@ Keep its process ID and give the user the printed URL with this short manual che
 
 - Inspect wide and narrow layouts for clipping, overlap, readability, and contrast.
 - Operate controls and links. Use Tab, Shift+Tab, Enter, and Space to inspect keyboard order and visible focus.
+- For interactive flows, trigger the simulated failure, make sure that entered values stay intact, and finish retry recovery.
 
 Report rendered acceptance as `unverified (no host browser automation)`.
 A successful preview or browser launch does not prove visual acceptance.
@@ -78,6 +79,21 @@ Both probes composite ancestor backgrounds over white in a one-pixel sRGB canvas
 Uncovered background boxes, images, gradients, SVG paint servers, filters, blending, opacity, masks, pseudo-elements, overlaps, native controls, canvas, frames, and shadow roots become unresolved.
 Inspect screenshots for closed shadow roots, spotlight shadows, pseudo-element overlays, slotted text, clipped backgrounds, negative `z-index` layers, clipping, hidden text, text effects, and canvas defaults.
 
+## Interactive flows and simulated actions
+
+Apply this section when an `html` Artifact models a clickable concept, form submission, or stateful workflow.
+Do not add artificial failure states to read-only reports or static dashboards.
+
+- Support pointer and keyboard input for the primary flow.
+- Show pending progress and block duplicate submissions while an action runs.
+- Trigger a reproducible simulated failure, keep the entered values, and state the next recovery action.
+- Move focus to the error summary or affected input, and associate field errors with their inputs.
+- Expose status updates through an ARIA live region or alert, and never leave focus stranded on `BODY`.
+- If the flow opens a dialog, move focus inside it, close it on `Escape`, and restore focus to the trigger.
+- Allow retry from the failed state without re-entering valid input, then render the recovered result.
+- Label simulated effects where the reader sees them, and name the real-product boundary for persistence, authentication, permissions, or external actions.
+- Do not imply that a local simulation saved production data.
+
 ## Inspect and exercise
 
 At both viewport sizes, perform these checks on the rendered page:
@@ -87,7 +103,8 @@ At both viewport sizes, perform these checks on the rendered page:
 3. Inspect the snapshot for named buttons and labeled inputs. Fix empty names or missing labels in the rendered controls.
 4. Operate every visible control and link in its intended scope. For external actions, inspect the destination without executing an unauthorized action.
 5. Use Tab, Shift+Tab, Enter, and Space where applicable. Make sure that focus stays visible and follows the task order.
-6. Collect console events after the flow. Fix Artifact errors and broken states before rerunning the affected checks.
+6. For interactive flows, trigger the simulated failure and finish retry recovery at both widths. Inspect screenshots of the initial, failed, and recovered views.
+7. Collect console events after the flow. Fix Artifact errors and broken states before rerunning the affected checks.
 
 Measure page overflow at both widths and after state changes (`pageWidth <= viewport`).
 Do not mask overflow with page-level `overflow-x: hidden`.
@@ -106,7 +123,7 @@ Keep the acceptance evidence outside published content and record in the handoff
 
 - Artifact entry URL and the exact version or files tested.
 - Viewport sizes, screenshot paths, and what you observed when opening each image.
-- Controls and keyboard paths exercised.
+- Controls and keyboard paths exercised. For interactive flows, record input retention, error focus, retry results, and visible simulation boundaries.
 - Page-width measurements, color pairs, palette results, unresolved elements, console findings, corrections, and anything still unverified.
 
 Close the browser session and stop your preview process after acceptance, keeping a result page only when the user needs it to continue.

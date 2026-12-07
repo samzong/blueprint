@@ -8,7 +8,7 @@ Blueprint turns a conversational brief into a managed Artifact through a Preset.
 
 ### Artifact
 
-One managed output project created through Blueprint. Its `.blueprint.json` records identity, entry point, Preset, last verified Preset version, optional Theme snapshot, and latest verified deployment.
+One managed output project created through Blueprint. Its `.blueprint.json` records identity, entry point, Preset, last verified Preset version, optional Theme snapshot, and latest verified deployment. Historical manifests from retired Presets (`prototype-lite`, `prototype-full`, `dossier`) remain readable for project discovery, credential lookup, and deployment removal.
 
 ### Preset
 

@@ -115,6 +115,14 @@ func IsValidPreset(id string) bool {
 	return false
 }
 
+func IsRetiredPreset(id string) bool {
+	switch id {
+	case "prototype-lite", "prototype-full", "dossier":
+		return true
+	}
+	return false
+}
+
 func AllIDs() []PresetID {
 	out := make([]PresetID, len(canonicalOrder))
 	copy(out, canonicalOrder)
