@@ -1,11 +1,12 @@
 {
   "name": "@samzong/blueprint",
-  "version": "2.0.0-alpha.1",
-  "description": "Minimal npm binary launcher for the Blueprint v2 Go CLI.",
+  "version": "0.4.0-rc.1",
+  "description": "Minimal npm binary launcher for the Blueprint Go CLI.",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/samzong/blueprint.git"
+    "url": "git+https://github.com/samzong/blueprint.git",
+    "directory": "npm"
   },
   "type": "module",
   "bin": {
