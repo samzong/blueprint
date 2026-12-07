@@ -1,6 +1,6 @@
 ---
 name: blueprint-release
-description: Publish and verify a versioned Blueprint application release on GitHub and npm. Use when the user invokes $blueprint-release or asks to release, publish, tag, or ship a concrete Blueprint version such as "release v0.4.0-rc.1"; owns the release preparation PR, annotated tag, GitHub Actions monitoring, and public artifact verification.
+description: Publish and verify a versioned Blueprint application release on GitHub and npm. Use when the user invokes $blueprint-release or asks to release, publish, tag, or ship a Blueprint SemVer version or release candidate; owns the release preparation PR, annotated tag, GitHub Actions monitoring, and public artifact verification.
 ---
 
 # Blueprint Release
@@ -72,7 +72,7 @@ CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "$SCRATCH/blueprint" ./cmd/
 node --test ./npm/test/launcher.test.mjs
 npm pack ./npm --pack-destination "$SCRATCH"
 BLUEPRINT_BINARY_PATH="$SCRATCH/blueprint" npm install --global --prefix "$SCRATCH/prefix" "$SCRATCH/samzong-blueprint-$VERSION.tgz"
-"$SCRATCH/prefix/bin/blueprint" --version
+BLUEPRINT_BINARY_PATH="$SCRATCH/blueprint" "$SCRATCH/prefix/bin/blueprint" --version
 uv run --no-project python ~/.agents/skills/repo-baseline/scripts/version_audit.py .
 ```
 
