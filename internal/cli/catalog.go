@@ -26,7 +26,8 @@ func listCommand(o Options) *cobra.Command {
 	cmd.Flags().StringVar(&root, "root", ".", "Directory to scan")
 	cmd.Flags().BoolVar(&deployed, "deployed", false, "Show only deployed Artifacts")
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
-		projects, err := workspace.ListProjects(cmd.Context(), o.path(root), workspace.ListOptions{Deployed: deployed})
+		scanRoot := o.path(root)
+		projects, err := workspace.ListProjects(cmd.Context(), scanRoot, workspace.ListOptions{Deployed: deployed})
 		if err != nil {
 			return err
 		}
@@ -35,16 +36,13 @@ func listCommand(o Options) *cobra.Command {
 			return printReport(cmd, projects)
 		}
 		w := tabwriter.NewWriter(o.Out, 0, 4, 2, ' ', 0)
-		fmt.Fprintln(w, "NAME\tPRESET\tPATH\tURL")
-		for _, p := range projects {
-			url := ""
-			if p.URL != nil {
-				url = *p.URL
+		fmt.Fprintln(w, "NAME\tPRESET\tTHEME\tSTATUS\tPATH\tURL")
+		for _, row := range tui.ProjectRows(scanRoot, projects) {
+			url := row.URL
+			if row.Error != "" {
+				url = "Error: " + row.Error
 			}
-			if p.Error != "" {
-				url = "Error: " + p.Error
-			}
-			fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", tui.Line(p.Name), tui.Line(p.Preset), tui.Line(p.Path), tui.Line(url))
+			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", row.Name, row.Preset, row.Theme, row.Status, row.DisplayPath, url)
 		}
 		return w.Flush()
 	}

@@ -19,7 +19,7 @@ func credentialsCommand(o Options) *cobra.Command {
 		var selected *target
 		worker := name
 		if name == "" || len(args) > 0 || project != "" {
-			t, err := o.selectTarget(cmd.Context(), args, project)
+			t, err := o.selectTarget(cmd.Context(), actionCredentials, args, project)
 			if err != nil {
 				return err
 			}

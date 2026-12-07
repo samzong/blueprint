@@ -28,7 +28,7 @@ func TestH1ExternalStaging(t *testing.T) {
 		put(t, root, "loose.html", source)
 		put(t, root, "llms.txt", "private sibling")
 		o, _ := (Options{CWD: root}).defaults()
-		target, err := o.selectTarget(context.Background(), []string{"loose.html"}, "")
+		target, err := o.selectTarget(context.Background(), actionCheck, []string{"loose.html"}, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -64,7 +64,7 @@ func TestH1BroadManagedDirectories(t *testing.T) {
 		t.Error("check accepted managed home")
 	}
 	o, _ := (Options{CWD: root}).defaults()
-	target, err := o.selectTarget(context.Background(), []string{home}, "")
+	target, err := o.selectTarget(context.Background(), actionCheck, []string{home}, "")
 	if err != nil {
 		t.Fatal(err)
 	}

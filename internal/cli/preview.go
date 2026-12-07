@@ -66,7 +66,7 @@ func previewCommand(o Options) *cobra.Command {
 	cmd.Flags().BoolVar(&open, "open", false, "Open the browser")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		project, _ := cmd.Flags().GetString("project")
-		t, err := o.selectTarget(cmd.Context(), args, project)
+		t, err := o.selectTarget(cmd.Context(), actionPreview, args, project)
 		if err != nil {
 			return err
 		}

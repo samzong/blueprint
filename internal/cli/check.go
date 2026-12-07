@@ -52,7 +52,7 @@ func checkCommand(o Options) *cobra.Command {
 	projectFlag(cmd)
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		project, _ := cmd.Flags().GetString("project")
-		t, err := o.selectTarget(cmd.Context(), args, project)
+		t, err := o.selectTarget(cmd.Context(), actionCheck, args, project)
 		if err != nil {
 			return err
 		}
@@ -82,7 +82,7 @@ func exportCommand(o Options) *cobra.Command {
 	cmd.Flags().StringVar(&output, "output", "", "Export path")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		project, _ := cmd.Flags().GetString("project")
-		t, err := o.selectTarget(cmd.Context(), args, project)
+		t, err := o.selectTarget(cmd.Context(), actionExport, args, project)
 		if err != nil {
 			return err
 		}

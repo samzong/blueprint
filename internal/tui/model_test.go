@@ -3,16 +3,20 @@ package tui
 import (
 	"context"
 	"errors"
+	"fmt"
+	"math/rand/v2"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/samzong/blueprint/internal/workspace"
 )
 
 func key(text string) tea.KeyPressMsg {
 	return tea.KeyPressMsg(tea.Key{Text: text, Code: []rune(text)[0]})
 }
+
 func TestWorkbenchNavigationFilterAndActions(t *testing.T) {
 	called := ""
 	record := func(kind string) func(string) tea.Cmd {
@@ -20,7 +24,12 @@ func TestWorkbenchNavigationFilterAndActions(t *testing.T) {
 			return func() tea.Msg { called = kind + ":" + path; return ActionMsg{Text: kind} }
 		}
 	}
-	m := New(context.Background(), t.TempDir(), Actions{Check: record("check"), Preview: record("preview"), New: func() tea.Cmd { return record("new")("") }})
+	m := New(context.Background(), t.TempDir(), Actions{
+		Check:   record("check"),
+		Preview: record("preview"),
+		Deploy:  record("deploy"),
+		New:     func() tea.Cmd { return record("new")("") },
+	})
 	if m.Init() == nil {
 		t.Fatal("no initial scan")
 	}
@@ -28,7 +37,10 @@ func TestWorkbenchNavigationFilterAndActions(t *testing.T) {
 	if scanned.Err != nil {
 		t.Fatal(scanned.Err)
 	}
-	projects := []workspace.ProjectSummary{{Name: "Alpha", Path: "/alpha", Preset: "html"}, {Name: "Beta", Path: "/beta", Preset: "slides"}}
+	projects := []workspace.ProjectSummary{
+		{Name: "Alpha", Path: "/alpha", Preset: "html"},
+		{Name: "Beta", Path: "/beta", Preset: "slides"},
+	}
 	next, _ := m.Update(ProjectsMsg{Projects: projects})
 	m = next.(Model)
 	next, _ = m.Update(key("j"))
@@ -40,6 +52,25 @@ func TestWorkbenchNavigationFilterAndActions(t *testing.T) {
 	cmd()
 	if called != "check:/beta" {
 		t.Fatal(called)
+	}
+	called = ""
+	_, cmd = m.Update(key("d"))
+	if cmd == nil {
+		t.Fatal("d did not trigger deploy")
+	}
+	cmd()
+	if called != "deploy:/beta" {
+		t.Fatal(called)
+	}
+	reordered := []workspace.ProjectSummary{
+		{Name: "Zero", Path: "/zero", Preset: "pitch"},
+		{Name: "Alpha", Path: "/alpha", Preset: "html"},
+		{Name: "Beta", Path: "/beta", Preset: "slides"},
+	}
+	next, _ = m.Update(ProjectsMsg{Projects: reordered})
+	m = next.(Model)
+	if !strings.Contains(m.View().Content, "> Beta") {
+		t.Fatalf("refresh lost selected item:\n%s", m.View().Content)
 	}
 	next, _ = m.Update(key("/"))
 	m = next.(Model)
@@ -87,6 +118,60 @@ func TestWorkbenchNavigationFilterAndActions(t *testing.T) {
 	}
 }
 
+func TestPickerParityCancellationAndErrorGuard(t *testing.T) {
+	url := "https://beta.workers.dev"
+	protected := true
+	projects := []workspace.ProjectSummary{
+		{Path: "/work/broken", Error: "invalid manifest"},
+		{Name: "Beta", Path: "/work/sub/beta", Preset: "slides", Deployed: true, Protected: &protected, URL: &url},
+	}
+	m := NewPicker("/work", "Deploy · Select an Artifact", projects)
+	view := m.View().Content
+	if !strings.Contains(view, "Deploy · Select an Artifact") {
+		t.Fatalf("missing action title:\n%s", view)
+	}
+	if !strings.Contains(view, "broken [invalid]") || !strings.Contains(view, "Error: invalid manifest") {
+		t.Fatalf("broken artifact not rendered cleanly:\n%s", view)
+	}
+	next, cmd := m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter}))
+	m = next.(Model)
+	if cmd != nil || m.Selected() != "" {
+		t.Fatalf("picker allowed selecting broken artifact: selected=%q", m.Selected())
+	}
+	next, _ = m.Update(key("j"))
+	m = next.(Model)
+	view = m.View().Content
+	if !strings.Contains(view, "Status: deployed (protected)") || !strings.Contains(view, "sub/beta") || !strings.Contains(view, url) {
+		t.Fatalf("picker inspector missing metadata:\n%s", view)
+	}
+	next, cmd = m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter}))
+	m = next.(Model)
+	if cmd == nil || m.Selected() != "/work/sub/beta" || m.Cancelled() {
+		t.Fatalf("picker failed to select valid artifact: selected=%q cancelled=%v", m.Selected(), m.Cancelled())
+	}
+
+	cancelModel := NewPicker("/work", "Preview · Select an Artifact", projects)
+	next, _ = cancelModel.Update(key("/"))
+	cancelModel = next.(Model)
+	next, _ = cancelModel.Update(key("b"))
+	cancelModel = next.(Model)
+	next, _ = cancelModel.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEsc}))
+	cancelModel = next.(Model)
+	if cancelModel.Cancelled() {
+		t.Fatal("esc while filtering should exit filter mode, not cancel picker")
+	}
+	next, cmd = cancelModel.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEsc}))
+	cancelModel = next.(Model)
+	if cancelModel.Cancelled() || cmd != nil || cancelModel.filter != "" {
+		t.Fatal("esc with active filter should clear filter before cancelling")
+	}
+	next, cmd = cancelModel.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEsc}))
+	cancelModel = next.(Model)
+	if !cancelModel.Cancelled() || cmd == nil || cancelModel.Selected() != "" {
+		t.Fatal("esc with empty filter should cancel picker")
+	}
+}
+
 func TestH1UntrustedTerminalFields(t *testing.T) {
 	m := New(context.Background(), t.TempDir(), Actions{})
 	value := "bad\nFORGED\r\a\u0085\x1b[31mred\x1b[0m"
@@ -111,6 +196,156 @@ func TestInspectorThemeLabels(t *testing.T) {
 		next, _ := m.Update(ProjectsMsg{Projects: []workspace.ProjectSummary{tc.summary}})
 		if view := next.(Model).View().Content; !strings.Contains(view, tc.want) {
 			t.Fatalf("expected %q in view:\n%s", tc.want, view)
+		}
+	}
+}
+
+func randomProjects(rng *rand.Rand, root string) []workspace.ProjectSummary {
+	n := rng.IntN(8)
+	presets := []string{"", "html", "slides", "pitch", "briefing", "dossier", "bad\n\x1b[31m"}
+	themes := []string{"", "dify-x", "paper-mint", "calm\r\n"}
+	out := make([]workspace.ProjectSummary, 0, n)
+	for i := range n {
+		p := workspace.ProjectSummary{
+			Path:        fmt.Sprintf("%s/item-%d", root, i),
+			Preset:      presets[rng.IntN(len(presets))],
+			Deployed:    rng.IntN(2) == 1,
+			CustomStyle: rng.IntN(2) == 1,
+		}
+		switch rng.IntN(4) {
+		case 0:
+			p.Name = ""
+		case 1:
+			p.Name = fmt.Sprintf("Artifact %d", i)
+		case 2:
+			p.Name = "poison\n\r\a\u0085\x1b[31mred\x1b[0m"
+		case 3:
+			p.Name = fmt.Sprintf("proj-%d", i)
+		}
+		if t := themes[rng.IntN(len(themes))]; t != "" {
+			v := t
+			p.Theme = &v
+		}
+		if p.Deployed {
+			u := fmt.Sprintf("https://item-%d.workers.dev", i)
+			p.URL = &u
+			prot := rng.IntN(2) == 1
+			p.Protected = &prot
+		}
+		if rng.IntN(3) == 0 {
+			p.Error = "broken\nmanifest\x1b[31m"
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+func TestPropertyModelStateMachineInvariants(t *testing.T) {
+	widths := []int{0, 1, 2, 3, 4, 10, 40, 80, 160}
+	heights := []int{0, 1, 5, 12, 24, 48}
+	keys := []tea.KeyPressMsg{
+		key("j"),
+		key("k"),
+		tea.KeyPressMsg(tea.Key{Code: tea.KeyDown}),
+		tea.KeyPressMsg(tea.Key{Code: tea.KeyUp}),
+		key("/"),
+		key("a"),
+		key("1"),
+		key("e"),
+		tea.KeyPressMsg(tea.Key{Text: "x\n\r\x1b[31m", Code: 'x'}),
+		tea.KeyPressMsg(tea.Key{Code: tea.KeyBackspace}),
+		tea.KeyPressMsg(tea.Key{Code: tea.KeyEsc}),
+		tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter}),
+		key("p"),
+		key("d"),
+		key("c"),
+		key("r"),
+	}
+
+	for seed := range uint64(80) {
+		rng := rand.New(rand.NewPCG(seed+1, seed*7+3))
+		root := "/work/root"
+		for _, mode := range []Mode{ModeWorkbench, ModePick} {
+			projects := randomProjects(rng, root)
+			errPaths := map[string]bool{}
+			for _, p := range projects {
+				row := ProjectRow(root, p)
+				if row.Name == "" || row.Preset == "" || row.Theme == "" || row.Status == "" {
+					t.Fatalf("seed=%d empty projected field: %+v", seed, row)
+				}
+				if row.Selectable != (p.Error == "") {
+					t.Fatalf("seed=%d selectable mismatch: %+v", seed, row)
+				}
+				if p.Error != "" {
+					errPaths[p.Path] = true
+				}
+			}
+
+			var m Model
+			if mode == ModeWorkbench {
+				guard := func(path string) tea.Cmd {
+					if errPaths[path] {
+						t.Fatalf("seed=%d workbench invoked action on errored artifact %q", seed, path)
+					}
+					return nil
+				}
+				m = New(context.Background(), root, Actions{Preview: guard, Deploy: guard, Check: guard})
+				next, _ := m.Update(ProjectsMsg{Projects: projects})
+				m = next.(Model)
+			} else {
+				m = NewPicker(root, "Deploy · Select an Artifact", projects)
+			}
+
+			for step := range 50 {
+				switch rng.IntN(10) {
+				case 0:
+					w := widths[rng.IntN(len(widths))]
+					h := heights[rng.IntN(len(heights))]
+					next, _ := m.Update(tea.WindowSizeMsg{Width: w, Height: h})
+					m = next.(Model)
+				case 1:
+					if mode == ModeWorkbench {
+						projects = randomProjects(rng, root)
+						errPaths = map[string]bool{}
+						for _, p := range projects {
+							if p.Error != "" {
+								errPaths[p.Path] = true
+							}
+						}
+						next, _ := m.Update(ProjectsMsg{Projects: projects})
+						m = next.(Model)
+					}
+				case 2:
+					next, _ := m.Update(ActionMsg{Text: "Done\n\x1b[31m", Err: nil})
+					m = next.(Model)
+				default:
+					next, _ := m.Update(keys[rng.IntN(len(keys))])
+					m = next.(Model)
+				}
+
+				items := m.visible()
+				if len(items) == 0 && m.cursor != 0 {
+					t.Fatalf("seed=%d step=%d cursor=%d with empty visible list", seed, step, m.cursor)
+				}
+				if len(items) > 0 && (m.cursor < 0 || m.cursor >= len(items)) {
+					t.Fatalf("seed=%d step=%d cursor=%d out of bounds len=%d", seed, step, m.cursor, len(items))
+				}
+				if mode == ModePick && m.Selected() != "" && errPaths[m.Selected()] {
+					t.Fatalf("seed=%d step=%d picker selected errored artifact %q", seed, step, m.Selected())
+				}
+
+				view := m.View().Content
+				plain := ansi.Strip(view)
+				if strings.ContainsAny(plain, "\r\a\u0085\x00") {
+					t.Fatalf("seed=%d step=%d control char leaked into view", seed, step)
+				}
+				maxW := max(1, m.width)
+				for _, line := range strings.Split(view, "\n") {
+					if got := ansi.StringWidth(line); got > maxW {
+						t.Fatalf("seed=%d step=%d line width %d > max %d: %q", seed, step, got, maxW, line)
+					}
+				}
+			}
 		}
 	}
 }

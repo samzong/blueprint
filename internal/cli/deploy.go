@@ -85,194 +85,209 @@ func workerName(t *target) (string, error) {
 	return value, delivery.ValidateWorkerName(value)
 }
 
+type deployConfig struct {
+	Name      string
+	Account   string
+	Protect   bool
+	Public    bool
+	Rotate    bool
+	NoTrack   bool
+	AllowRepo bool
+}
+
 func deployCommand(o Options) *cobra.Command {
-	var name, account string
-	var protect, public, rotate, noTrack, allowRepo bool
+	var cfg deployConfig
 	cmd := &cobra.Command{Use: "deploy [target]", Short: "Deploy an Artifact to Cloudflare Workers", Args: cobra.MaximumNArgs(1)}
 	projectFlag(cmd)
-	cmd.Flags().StringVar(&name, "name", "", "Worker name")
-	cmd.Flags().StringVar(&account, "account", "", "Cloudflare account id or name")
-	cmd.Flags().BoolVar(&protect, "protect", false, "Require Basic Auth")
-	cmd.Flags().BoolVar(&public, "public", false, "Remove Basic Auth")
-	cmd.Flags().BoolVar(&rotate, "rotate-credentials", false, "Generate new Basic Auth credentials")
-	cmd.Flags().BoolVar(&noTrack, "no-track", false, "Do not record deployment metadata")
-	cmd.Flags().BoolVar(&allowRepo, "allow-repo", false, "Allow deploying a repository root")
+	cmd.Flags().StringVar(&cfg.Name, "name", "", "Worker name")
+	cmd.Flags().StringVar(&cfg.Account, "account", "", "Cloudflare account id or name")
+	cmd.Flags().BoolVar(&cfg.Protect, "protect", false, "Require Basic Auth")
+	cmd.Flags().BoolVar(&cfg.Public, "public", false, "Remove Basic Auth")
+	cmd.Flags().BoolVar(&cfg.Rotate, "rotate-credentials", false, "Generate new Basic Auth credentials")
+	cmd.Flags().BoolVar(&cfg.NoTrack, "no-track", false, "Do not record deployment metadata")
+	cmd.Flags().BoolVar(&cfg.AllowRepo, "allow-repo", false, "Allow deploying a repository root")
 	cmd.MarkFlagsMutuallyExclusive("protect", "public")
 	cmd.MarkFlagsMutuallyExclusive("rotate-credentials", "public")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		project, _ := cmd.Flags().GetString("project")
-		t, err := o.selectTarget(cmd.Context(), args, project)
+		t, err := o.selectTarget(cmd.Context(), actionDeploy, args, project)
 		if err != nil {
 			return err
 		}
-		sourceRoot := t.Path
-		if !t.Directory {
-			sourceRoot = filepath.Dir(t.Path)
-		}
-		if t.Project == nil && t.Directory && !noTrack && !allowRepo {
-			if _, err := os.Lstat(filepath.Join(sourceRoot, ".git")); err == nil {
-				return fmt.Errorf("refusing repository root; pass --allow-repo to deploy it")
-			} else if !os.IsNotExist(err) {
-				return err
-			}
-		}
-		if t.Project == nil && !t.Directory {
-			found, err := workspace.FindProject(filepath.Dir(t.Path))
-			if err != nil && !errors.Is(err, fs.ErrNotExist) {
-				return err
-			}
-			if found != nil {
-				parent, err := os.Stat(filepath.Dir(t.Path))
-				if err != nil {
-					return err
-				}
-				root, err := os.Stat(found.Root)
-				if err != nil {
-					return err
-				}
-				if os.SameFile(parent, root) {
-					return fmt.Errorf("refusing to deploy a non-entry file inside a managed Artifact root")
-				}
-			}
-		}
-		worker := name
-		if worker == "" {
-			worker, err = workerName(t)
-			if err != nil {
-				return err
-			}
-		}
-		if err := delivery.ValidateWorkerName(worker); err != nil {
-			return err
-		}
-		reportStatus := func(message string) {
-			if o.Interactive {
-				fmt.Fprintln(o.Err, tui.Line(message))
-			}
-		}
-		reportStatus(fmt.Sprintf("Preparing %s...", worker))
-		stage, err := os.MkdirTemp("", "blueprint-deploy-")
-		if err != nil {
-			return err
-		}
-		defer os.RemoveAll(stage)
-		site, err := stageTarget(cmd.Context(), t, stage)
-		if err != nil {
-			return err
-		}
-		previous := (*workspace.Deployment)(nil)
-		if t.Project != nil {
-			previous = t.Project.Manifest.Deployment
-		}
-		requestedAccount := account
-		if requestedAccount == "" && previous != nil {
-			requestedAccount = previous.Account
-		}
-		reportStatus("Checking Cloudflare account...")
-		resolved, err := o.resolveAccount(cmd.Context(), requestedAccount)
-		if err != nil {
-			return err
-		}
-		if previous != nil && previous.Credentials != nil {
-			legacyAccountID := resolved.ID
-			if previous.Account != "" && previous.Account != requestedAccount {
-				legacy, err := o.resolveAccount(cmd.Context(), previous.Account)
-				if err != nil {
-					return err
-				}
-				legacyAccountID = legacy.ID
-			}
-			if _, err := workspace.SaveCredentials(legacyAccountID, previous.WorkerName, *previous.Credentials); err != nil {
-				return err
-			}
-			migrated := *previous
-			isProtected := true
-			migrated.Protected, migrated.Account, migrated.Credentials = &isProtected, legacyAccountID, nil
-			if err := workspace.RecordDeployment(t.Project.Root, migrated); err != nil {
-				return err
-			}
-			previous = &migrated
-			fmt.Fprintln(o.Err, "Migrated legacy credentials to the local credential store. Rotate credentials if the manifest was committed.")
-		}
-		protected := protect || rotate || previous != nil && (previous.Credentials != nil || previous.Protected != nil && *previous.Protected)
-		if public {
-			protected = false
-		}
-		var credentials *delivery.Credentials
-		fresh := false
-		if !public && !rotate {
-			stored, err := workspace.ReadCredentials(resolved.ID, worker)
-			if err != nil {
-				return err
-			}
-			if stored != nil {
-				credentials = &delivery.Credentials{Username: stored.Username, Password: stored.Password}
-				protected = true
-			}
-		}
-		if protected {
-			if !rotate {
-				if credentials == nil && previous != nil && previous.WorkerName == worker && previous.Protected != nil && *previous.Protected {
-					return fmt.Errorf("protected deployment has no local credentials; pass --rotate-credentials")
-				}
-			}
-			if credentials == nil {
-				generated, err := delivery.GenerateBasicAuthCredentials()
-				if err != nil {
-					return err
-				}
-				credentials = &generated
-				fresh = true
-			}
-		}
-		if fresh {
-			if _, err := workspace.SaveCredentials(resolved.ID, worker, workspace.DeployCredentials{Username: credentials.Username, Password: credentials.Password}); err != nil {
-				return err
-			}
-		}
-		deployOpts := delivery.DeployOptions{
-			Target:          site.RootDir,
-			EntryPath:       site.EntryFile,
-			Mode:            delivery.ModeStaticDirectory,
-			WorkerName:      worker,
-			Account:         resolved.ID,
-			ResolvedAccount: &resolved,
-			Protected:       protected,
-			Credentials:     credentials,
-			APIBaseURL:      o.APIBaseURL,
-			HTTPClient:      o.HTTPClient,
-		}
-		if o.Interactive {
-			deployOpts.OnStatus = reportStatus
-		}
-		result, err := delivery.Deploy(cmd.Context(), deployOpts)
-		if err != nil {
-			return err
-		}
-		if public {
-			if err := workspace.DeleteCredentials(result.AccountID, worker); err != nil {
-				return err
-			}
-		}
-		if !noTrack && (t.Project != nil || t.Directory) {
-			if t.Project == nil {
-				if _, err := workspace.RecordProject(t.Path, catalog.PresetHTML, t.Entry, version.Version, workspace.RecordOptions{}); err != nil {
-					return err
-				}
-			}
-			if err := workspace.RecordDeployment(sourceRoot, workspace.Deployment{Account: result.AccountID, Protected: &protected, Provider: "cloudflare-workers", URL: result.URL, WorkerName: worker}); err != nil {
-				return err
-			}
-		}
-		fmt.Fprintln(o.Out, "Published", tui.Line(result.URL))
-		if fresh {
-			fmt.Fprintf(o.Out, "Basic auth enabled; username: %s, password: %s\n", tui.Line(credentials.Username), tui.Line(credentials.Password))
-		} else if protected {
-			fmt.Fprintln(o.Out, "Basic auth enabled (reusing stored credentials). Run blueprint credentials to view.")
-		}
-		return nil
+		_, _, err = o.deployTarget(cmd.Context(), t, cfg)
+		return err
 	}
 	return cmd
+}
+
+func (o Options) deployTarget(ctx context.Context, t *target, cfg deployConfig) (*delivery.DeployResult, bool, error) {
+	sourceRoot := t.Path
+	if !t.Directory {
+		sourceRoot = filepath.Dir(t.Path)
+	}
+	if t.Project == nil && t.Directory && !cfg.NoTrack && !cfg.AllowRepo {
+		if _, err := os.Lstat(filepath.Join(sourceRoot, ".git")); err == nil {
+			return nil, false, fmt.Errorf("refusing repository root; pass --allow-repo to deploy it")
+		} else if !os.IsNotExist(err) {
+			return nil, false, err
+		}
+	}
+	if t.Project == nil && !t.Directory {
+		found, err := workspace.FindProject(filepath.Dir(t.Path))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, false, err
+		}
+		if found != nil {
+			parent, err := os.Stat(filepath.Dir(t.Path))
+			if err != nil {
+				return nil, false, err
+			}
+			root, err := os.Stat(found.Root)
+			if err != nil {
+				return nil, false, err
+			}
+			if os.SameFile(parent, root) {
+				return nil, false, fmt.Errorf("refusing to deploy a non-entry file inside a managed Artifact root")
+			}
+		}
+	}
+	worker := cfg.Name
+	var err error
+	if worker == "" {
+		worker, err = workerName(t)
+		if err != nil {
+			return nil, false, err
+		}
+	}
+	if err := delivery.ValidateWorkerName(worker); err != nil {
+		return nil, false, err
+	}
+	reportStatus := func(message string) {
+		if o.Interactive {
+			fmt.Fprintln(o.Err, tui.Line(message))
+		}
+	}
+	reportStatus(fmt.Sprintf("Preparing %s...", worker))
+	stage, err := os.MkdirTemp("", "blueprint-deploy-")
+	if err != nil {
+		return nil, false, err
+	}
+	defer os.RemoveAll(stage)
+	site, err := stageTarget(ctx, t, stage)
+	if err != nil {
+		return nil, false, err
+	}
+	previous := (*workspace.Deployment)(nil)
+	if t.Project != nil {
+		previous = t.Project.Manifest.Deployment
+	}
+	requestedAccount := cfg.Account
+	if requestedAccount == "" && previous != nil {
+		requestedAccount = previous.Account
+	}
+	reportStatus("Checking Cloudflare account...")
+	resolved, err := o.resolveAccount(ctx, requestedAccount)
+	if err != nil {
+		return nil, false, err
+	}
+	if previous != nil && previous.Credentials != nil {
+		legacyAccountID := resolved.ID
+		if previous.Account != "" && previous.Account != requestedAccount {
+			legacy, err := o.resolveAccount(ctx, previous.Account)
+			if err != nil {
+				return nil, false, err
+			}
+			legacyAccountID = legacy.ID
+		}
+		if _, err := workspace.SaveCredentials(legacyAccountID, previous.WorkerName, *previous.Credentials); err != nil {
+			return nil, false, err
+		}
+		migrated := *previous
+		isProtected := true
+		migrated.Protected, migrated.Account, migrated.Credentials = &isProtected, legacyAccountID, nil
+		if err := workspace.RecordDeployment(t.Project.Root, migrated); err != nil {
+			return nil, false, err
+		}
+		previous = &migrated
+		fmt.Fprintln(o.Err, "Migrated legacy credentials to the local credential store. Rotate credentials if the manifest was committed.")
+	}
+	protected := cfg.Protect || cfg.Rotate || previous != nil && (previous.Credentials != nil || previous.Protected != nil && *previous.Protected)
+	if cfg.Public {
+		protected = false
+	}
+	var credentials *delivery.Credentials
+	fresh := false
+	if !cfg.Public && !cfg.Rotate {
+		stored, err := workspace.ReadCredentials(resolved.ID, worker)
+		if err != nil {
+			return nil, false, err
+		}
+		if stored != nil {
+			credentials = &delivery.Credentials{Username: stored.Username, Password: stored.Password}
+			protected = true
+		}
+	}
+	if protected {
+		if !cfg.Rotate {
+			if credentials == nil && previous != nil && previous.WorkerName == worker && previous.Protected != nil && *previous.Protected {
+				return nil, false, fmt.Errorf("protected deployment has no local credentials; pass --rotate-credentials")
+			}
+		}
+		if credentials == nil {
+			generated, err := delivery.GenerateBasicAuthCredentials()
+			if err != nil {
+				return nil, false, err
+			}
+			credentials = &generated
+			fresh = true
+		}
+	}
+	if fresh {
+		if _, err := workspace.SaveCredentials(resolved.ID, worker, workspace.DeployCredentials{Username: credentials.Username, Password: credentials.Password}); err != nil {
+			return nil, false, err
+		}
+	}
+	deployOpts := delivery.DeployOptions{
+		Target:          site.RootDir,
+		EntryPath:       site.EntryFile,
+		Mode:            delivery.ModeStaticDirectory,
+		WorkerName:      worker,
+		Account:         resolved.ID,
+		ResolvedAccount: &resolved,
+		Protected:       protected,
+		Credentials:     credentials,
+		APIBaseURL:      o.APIBaseURL,
+		HTTPClient:      o.HTTPClient,
+	}
+	if o.Interactive {
+		deployOpts.OnStatus = reportStatus
+	}
+	result, err := delivery.Deploy(ctx, deployOpts)
+	if err != nil {
+		return nil, false, err
+	}
+	if cfg.Public {
+		if err := workspace.DeleteCredentials(result.AccountID, worker); err != nil {
+			return nil, false, err
+		}
+	}
+	if !cfg.NoTrack && (t.Project != nil || t.Directory) {
+		if t.Project == nil {
+			if _, err := workspace.RecordProject(t.Path, catalog.PresetHTML, t.Entry, version.Version, workspace.RecordOptions{}); err != nil {
+				return nil, false, err
+			}
+		}
+		if err := workspace.RecordDeployment(sourceRoot, workspace.Deployment{Account: result.AccountID, Protected: &protected, Provider: "cloudflare-workers", URL: result.URL, WorkerName: worker}); err != nil {
+			return nil, false, err
+		}
+	}
+	fmt.Fprintln(o.Out, "Published", tui.Line(result.URL))
+	if fresh {
+		fmt.Fprintf(o.Out, "Basic auth enabled; username: %s, password: %s\n", tui.Line(credentials.Username), tui.Line(credentials.Password))
+	} else if protected {
+		fmt.Fprintln(o.Out, "Basic auth enabled (reusing stored credentials). Run blueprint credentials to view.")
+	}
+	return result, fresh, nil
 }
 
 func (o Options) resolveAccount(ctx context.Context, requested string) (delivery.Account, error) {
