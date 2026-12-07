@@ -199,6 +199,7 @@ func TestRetiredPresetLegacyDeploymentManagement(t *testing.T) {
 		{dir: filepath.Join(root, "old-dossier"), name: "old-dossier", preset: "dossier", worker: "old-dossier-worker", theme: true},
 		{dir: filepath.Join(root, "old-lite"), name: "old-lite", preset: "prototype-lite", worker: "old-lite-worker"},
 		{dir: filepath.Join(root, "old-full"), name: "old-full", preset: "prototype-full", worker: "old-full-worker"},
+		{dir: filepath.Join(root, "old-progress"), name: "old-progress", preset: "progress", worker: "old-progress-worker"},
 	}
 
 	for i, lp := range legacyProjects {
@@ -232,8 +233,8 @@ func TestRetiredPresetLegacyDeploymentManagement(t *testing.T) {
 	if err := json.Unmarshal([]byte(listRaw), &deployed); err != nil {
 		t.Fatalf("invalid list JSON: %v\n%s", err, listRaw)
 	}
-	if len(deployed) != 3 {
-		t.Fatalf("expected 3 legacy deployed projects, got %d:\n%s", len(deployed), listRaw)
+	if len(deployed) != 4 {
+		t.Fatalf("expected 4 legacy deployed projects, got %d:\n%s", len(deployed), listRaw)
 	}
 	for _, p := range deployed {
 		if p.Error != "" || !p.Deployed {
@@ -253,9 +254,11 @@ func TestRetiredPresetLegacyDeploymentManagement(t *testing.T) {
 	for _, args := range [][]string{
 		{"new", "dossier", filepath.Join(root, "new-dossier")},
 		{"new", "app", filepath.Join(root, "new-app")},
+		{"new", "progress", filepath.Join(root, "new-progress")},
 		{"check", legacyProjects[0].dir},
 		{"preview", legacyProjects[1].dir},
 		{"deploy", legacyProjects[2].dir},
+		{"check", legacyProjects[3].dir},
 	} {
 		code, _, stderr := runCLI(t, root, args...)
 		if code == 0 || !strings.Contains(stderr, "retired") || !strings.Contains(stderr, `"html"`) {
@@ -298,7 +301,7 @@ func TestRetiredPresetLegacyDeploymentManagement(t *testing.T) {
 		t.Fatalf("expected retired project deployment cleared, found=%+v err=%v", found, err)
 	}
 	var remaining []workspace.ProjectSummary
-	if err := json.Unmarshal([]byte(succeed(t, root, "list", "--deployed", "--json")), &remaining); err != nil || len(remaining) != 2 {
-		t.Fatalf("expected 2 remaining legacy deployments, got %d err=%v", len(remaining), err)
+	if err := json.Unmarshal([]byte(succeed(t, root, "list", "--deployed", "--json")), &remaining); err != nil || len(remaining) != 3 {
+		t.Fatalf("expected 3 remaining legacy deployments, got %d err=%v", len(remaining), err)
 	}
 }

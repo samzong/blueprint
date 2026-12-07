@@ -24,7 +24,6 @@ func (o Options) choosePreset(ctx context.Context) (string, error) {
 		huh.NewOption("deck - Slides and presentation deck", "deck"),
 		huh.NewOption("archive - Searchable Markdown site", "archive"),
 		huh.NewOption("architecture - System architecture diagram", "architecture"),
-		huh.NewOption("progress - Data-driven progress report", "progress"),
 	}
 	value := "html"
 	err := huh.NewForm(huh.NewGroup(huh.NewSelect[string]().Title("Select a Preset").Options(choices...).Value(&value))).WithInput(o.In).WithOutput(o.ttyOutput()).RunWithContext(ctx)

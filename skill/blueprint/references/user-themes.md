@@ -18,7 +18,7 @@ Those legacy names remain accepted by the CLI as optional `--bp-*` token presets
 ## theme.json schema
 
 In new files, set `preset` to the target visual Preset or omit `preset` so the theme works across every visual Preset.
-Other Preset values (`architecture`, `progress`) and unknown fields fail validation.
+Non-visual Preset values (such as `architecture`), retired Presets, and unknown fields fail validation.
 When present, `theme.json` must be a UTF-8 JSON object of at most 256 KiB.
 
 | Field | Value |

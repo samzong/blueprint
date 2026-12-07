@@ -276,25 +276,6 @@ func TestArchiveAndBrokenLink(t *testing.T) {
 	c.run(t, false, "create", "archive", dir)
 }
 
-func TestProgressRebuild(t *testing.T) {
-	c := isolated(t)
-	dir := filepath.Join(c.root, "progress")
-	c.run(t, true, "create", "progress", dir)
-	c.run(t, true, "check", dir)
-	var cfg map[string]any
-	requireJSON(t, read(t, dir, "src/progress.json"), &cfg)
-	cfg["title"] = "Release acceptance changed"
-	raw, err := json.Marshal(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	put(t, dir, "src/progress.json", string(raw))
-	c.run(t, false, "check", dir)
-	c.run(t, true, "create", "progress", dir)
-	c.run(t, true, "check", dir)
-	requireContains(t, read(t, dir, "index.html"), "Release acceptance changed")
-}
-
 func startPreview(t *testing.T, c cli, dir string) string {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")

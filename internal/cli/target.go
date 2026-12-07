@@ -39,7 +39,7 @@ func retiredTSXTargetError() error {
 }
 
 func retiredPresetError(id string) error {
-	return fmt.Errorf("Preset %q is retired. Use \"html\" for interactive pages or \"archive\" for Markdown sets", id)
+	return fmt.Errorf("Preset %q is retired. Use \"html\" for interactive or status pages, or \"archive\" for Markdown sets", id)
 }
 
 type target struct {

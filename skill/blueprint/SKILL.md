@@ -2,7 +2,7 @@
 name: blueprint
 description: >
   Create, upgrade, rebuild, validate, preview, discover, export, and deploy blueprint-managed
-  Artifacts using html, architecture, pitch, briefing, slides, archive, or progress presets,
+  Artifacts using html, architecture, pitch, briefing, slides, or archive presets,
   or preview and deploy existing local HTML files and static directories without modifying them.
   Use when the user mentions blueprint, asks to create a page, demo, deck,
   report, chart, dashboard, architecture diagram, or Markdown archive, or wants to upgrade, check, preview, export, list, or
@@ -47,15 +47,12 @@ Ask at most one blocking question and only for missing information that changes 
 
 | Intent | Preset |
 |---|---|
-| Standalone HTML dashboard, explainer, clickable concept, research comparison, report, or plain-JavaScript decision tool | `html` |
+| Standalone HTML dashboard, status page, explainer, clickable concept, research comparison, report, or plain-JavaScript decision tool | `html` |
 | Architecture diagram, system boundary, runtime topology, data flow, concept explainer | `architecture` |
 | Investor pitch, product introduction, landing page | `pitch` |
 | Stage presentation, conference talk, speaker deck, PPT | `slides` |
 | Responsibility, process, governance, training, internal alignment | `briefing` |
 | Markdown library, research corpus, knowledge base, searchable document set | `archive` |
-| Owner explicitly requests a progress or status page for a long task or multiple agent sessions | `progress` |
-
-Create a `progress` Artifact only when the owner explicitly requests that page. Do not create one by default for every task.
 
 Route agent-authored standalone HTML to `html`.
 Use `<output>/.blueprint/theme/STYLE.md` when recorded and valid, or [HTML workbench](references/html-workbench.md) when no visual direction is requested.
@@ -95,7 +92,6 @@ When rebuilding a legacy page or time-sensitive product story:
 | Preset | References |
 |---|---|
 | `html` | `<output>/.blueprint/theme/STYLE.md` ([user themes](references/user-themes.md)) when active, otherwise [HTML workbench](references/html-workbench.md); plus [rendered acceptance](references/rendered-acceptance.md) |
-| `progress` | [design system](references/design-system.md), [progress contract](references/preset-progress.md) |
 | `architecture` | [diagram direction](references/architecture-diagrams.md), [architecture contract](references/preset-architecture.md) |
 | `pitch` | `<output>/.blueprint/theme/STYLE.md` ([user themes](references/user-themes.md)) when active, [design system](references/design-system.md), [pitch contract](references/preset-pitch.md) |
 | `briefing` | `<output>/.blueprint/theme/STYLE.md` ([user themes](references/user-themes.md)) when active, [design system](references/design-system.md), [briefing contract](references/preset-briefing.md) |
@@ -116,9 +112,8 @@ When an Artifact contains charts, read [chart method](references/chart-method.md
    ```
 
 4. For `html`, run `blueprint create html <output>` first (`--theme <id>` or `--no-theme` optional). Follow [user themes](references/user-themes.md) when `.blueprint.json` records `theme` and passes `blueprint check`, otherwise use [HTML workbench](references/html-workbench.md). Author `<output>/index.html` and local assets, keep notes under `.local/`, and run `blueprint check <output>`. Repeating `create` preserves files and themes unless `--theme` or `--no-theme` is passed; on a non-empty directory with `index.html`, `create html` adopts it without overwriting.
-5. For `progress`, run `blueprint create progress <output>`, update only `src/progress.json` (`updated_at` included) on status or owner decisions, then rerun `create` and `check` (`check` validates JSON and freshness without recompiling).
-6. For `html`, complete [rendered acceptance](references/rendered-acceptance.md) after `check` and local preview: inspect wide and narrow host-browser screenshots, test controls, keyboard paths, and console events, and fix defects. Report exact unverified scope when blocked.
-7. For `architecture`, render and inspect the PNG exported with `blueprint export <output> --format png` before delivery.
+5. For `html`, complete [rendered acceptance](references/rendered-acceptance.md) after `check` and local preview: inspect wide and narrow host-browser screenshots, test controls, keyboard paths, and console events, and fix defects. Report exact unverified scope when blocked.
+6. For `architecture`, render and inspect the PNG exported with `blueprint export <output> --format png` before delivery.
 
 Let `blueprint create` own `.blueprint.json`; never add, remove, or rename fields (only verified upgrades can update `createdWith`).
 
@@ -212,6 +207,6 @@ Return the verified published URL.
 - Do not run `git init` unless the requested operation requires it. Install dependencies or start a server only when the requested operation or required acceptance needs them.
 - Do not add unrequested documentation, linters, formatters, hooks, state libraries, or UI frameworks.
 - Do not write narration comments.
-- Preview only the compiled root `index.html` for `architecture`, `pitch`, `briefing`, `slides`, `archive`, and `progress`.
+- Preview only the compiled root `index.html` for `architecture`, `pitch`, `briefing`, `slides`, and `archive`.
 - Do not recreate compiler-owned navigation, progress, responsive behavior, deck chrome, language controls, or runtime in semantic sources. Architecture SVG sources own their drawing styles.
 - Do not add CTA, contact, or approval slides to `briefing` unless explicitly requested.

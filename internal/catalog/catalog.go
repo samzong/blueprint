@@ -10,12 +10,11 @@ import (
 type PresetID string
 
 const (
-	PresetHTML          PresetID = "html"
-	PresetArchitecture  PresetID = "architecture"
-	PresetPitch         PresetID = "pitch"
-	PresetBriefing      PresetID = "briefing"
-	PresetSlides        PresetID = "slides"
-	PresetProgress     PresetID = "progress"
+	PresetHTML         PresetID = "html"
+	PresetArchitecture PresetID = "architecture"
+	PresetPitch        PresetID = "pitch"
+	PresetBriefing     PresetID = "briefing"
+	PresetSlides       PresetID = "slides"
 	PresetArchive      PresetID = "archive"
 )
 
@@ -75,7 +74,6 @@ var canonicalOrder = []PresetID{
 	PresetPitch,
 	PresetBriefing,
 	PresetSlides,
-	PresetProgress,
 	PresetArchive,
 }
 
@@ -117,7 +115,7 @@ func IsValidPreset(id string) bool {
 
 func IsRetiredPreset(id string) bool {
 	switch id {
-	case "prototype-lite", "prototype-full", "dossier":
+	case "prototype-lite", "prototype-full", "dossier", "progress":
 		return true
 	}
 	return false

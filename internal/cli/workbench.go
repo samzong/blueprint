@@ -135,18 +135,10 @@ func runForegroundPreview(ctx context.Context, o Options, path string) error {
 }
 
 func runQuickStart(ctx context.Context, o Options) error {
-	preset := "html"
 	directory := "my-artifact"
 	form := huh.NewForm(huh.NewGroup(
-		huh.NewSelect[string]().
-			Title("No Artifacts here — start a new one").
-			Options(
-				huh.NewOption("html - Standalone HTML page", "html"),
-				huh.NewOption("progress - Data-driven progress report", "progress"),
-			).
-			Value(&preset),
 		huh.NewInput().
-			Title("Directory").
+			Title("No Artifacts here - enter a directory for a new HTML page").
 			Value(&directory).
 			Validate(func(s string) error {
 				if strings.TrimSpace(s) == "" {
@@ -162,7 +154,7 @@ func runQuickStart(ctx context.Context, o Options) error {
 		return err
 	}
 	targetDir := o.path(strings.TrimSpace(directory))
-	if err := o.create(ctx, preset, targetDir, "", "", false); err != nil {
+	if err := o.create(ctx, "html", targetDir, "", "", false); err != nil {
 		return err
 	}
 	return runForegroundPreview(ctx, o, targetDir)
