@@ -18,7 +18,7 @@ flowchart TB
 
     subgraph CLI["blueprint / bp Single Static Binary (Go, CGO_ENABLED=0)"]
         direction TB
-        Entry["CLI & Dual-Mode UX<br/>cmd/blueprint · bp [target] · new · preview · deploy · list<br/>cobra + fang/v2 · bubbletea/v2 minimal TUI · zero-ANSI fast path"]:::cli
+        Entry["CLI & Dual-Mode UX<br/>cmd/blueprint · bp [target] · new · preview · deploy · list · theme<br/>cobra + fang/v2 · bubbletea/v2 minimal TUI · zero-ANSI fast path"]:::cli
         Catalog["Preset Registry (internal/catalog)<br/>Preset interface: Create · Check · StageSite<br/>Core shapes: html · app · deck (+ archive · architecture · progress)"]:::cli
         Workspace["Workspace & Themes (internal/workspace · themes · palette)<br/>os.Root boundary · .blueprint.json · 0600 credentials & OAuth token<br/>worker-pool list · OKLab/CVD · universal STYLE.md"]:::cli
         HtmlSvg["Validation & Graphics (internal/htmlkit · svgkit)<br/>tdewolff/parse/v2 zero-alloc CSS/URL · x/net/html single-pass<br/>goldmark Markdown index · wazero AOT-cached resvg.wasm"]:::cli

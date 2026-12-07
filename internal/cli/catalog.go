@@ -66,7 +66,7 @@ func listCommand(o Options) *cobra.Command {
 }
 
 func themeCommand(o Options) *cobra.Command {
-	cmd := &cobra.Command{Use: "theme", Short: "Manage user Themes", Args: cobra.NoArgs, Hidden: true}
+	cmd := &cobra.Command{Use: "theme", Short: "Manage user Themes", Args: cobra.NoArgs}
 	list := &cobra.Command{Use: "list", Short: "List saved Themes", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
 		entries, err := themes.ListUserThemes()
 		if err != nil {
