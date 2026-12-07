@@ -17,6 +17,7 @@ import (
 	kitup "github.com/lathe-cli/kitup/go"
 	kitupcobra "github.com/lathe-cli/kitup/go-cobra"
 	"github.com/samzong/blueprint"
+	"github.com/samzong/blueprint/internal/delivery"
 	"github.com/samzong/blueprint/internal/tui"
 	"github.com/samzong/blueprint/internal/version"
 	"github.com/spf13/cobra"
@@ -41,6 +42,7 @@ type Options struct {
 	Interactive bool
 	HTTPClient  *http.Client
 	APIBaseURL  string
+	OAuthConfig *delivery.CloudflareOAuthConfig
 }
 
 type plainWriter struct{ io.Writer }
@@ -180,7 +182,7 @@ func NewRoot(options Options) *cobra.Command {
 		}
 		return cmd.Help()
 	}
-	root.AddCommand(createCommand(o), checkCommand(o), previewCommand(o), exportCommand(o), deployCommand(o), credentialsCommand(o), listCommand(o), themeCommand(o), paletteCommand())
+	root.AddCommand(createCommand(o), checkCommand(o), previewCommand(o), exportCommand(o), deployCommand(o), undeployCommand(o), credentialsCommand(o), listCommand(o), themeCommand(o), paletteCommand())
 	bundle, bundleErr := fs.Sub(blueprint.EmbeddedSkillFS, "skill/blueprint")
 	if bundleErr == nil {
 		root.AddCommand(kitupcobra.NewSkillCommand(kitupcobra.Options{AppID: "blueprint", SkillName: "blueprint", Bundle: kitup.FSBundle(bundle, "."), CWD: o.CWD, StdinTTY: o.StdinTTY, In: o.In, Out: o.Out, Err: o.Err}))

@@ -93,6 +93,7 @@ type deployConfig struct {
 	Rotate    bool
 	NoTrack   bool
 	AllowRepo bool
+	Remove    bool
 }
 
 func deployCommand(o Options) *cobra.Command {
@@ -106,10 +107,19 @@ func deployCommand(o Options) *cobra.Command {
 	cmd.Flags().BoolVar(&cfg.Rotate, "rotate-credentials", false, "Generate new Basic Auth credentials")
 	cmd.Flags().BoolVar(&cfg.NoTrack, "no-track", false, "Do not record deployment metadata")
 	cmd.Flags().BoolVar(&cfg.AllowRepo, "allow-repo", false, "Allow deploying a repository root")
+	cmd.Flags().BoolVar(&cfg.Remove, "rm", false, "Remove a deployed Artifact from Cloudflare Workers")
 	cmd.MarkFlagsMutuallyExclusive("protect", "public")
 	cmd.MarkFlagsMutuallyExclusive("rotate-credentials", "public")
+	cmd.MarkFlagsMutuallyExclusive("rm", "protect")
+	cmd.MarkFlagsMutuallyExclusive("rm", "public")
+	cmd.MarkFlagsMutuallyExclusive("rm", "rotate-credentials")
+	cmd.AddCommand(deployLoginCommand(o), deployLogoutCommand(o), deployStatusCommand(o))
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		project, _ := cmd.Flags().GetString("project")
+		if cfg.Remove {
+			asJSON, _ := cmd.Flags().GetBool("json")
+			return o.runUndeploy(cmd, args, project, cfg.Name, cfg.Account, asJSON)
+		}
 		t, err := o.selectTarget(cmd.Context(), actionDeploy, args, project)
 		if err != nil {
 			return err
@@ -186,7 +196,7 @@ func (o Options) deployTarget(ctx context.Context, t *target, cfg deployConfig) 
 		requestedAccount = previous.Account
 	}
 	reportStatus("Checking Cloudflare account...")
-	resolved, err := o.resolveAccount(ctx, requestedAccount)
+	token, resolved, err := o.resolveAccountWithToken(ctx, requestedAccount)
 	if err != nil {
 		return nil, false, err
 	}
@@ -256,6 +266,7 @@ func (o Options) deployTarget(ctx context.Context, t *target, cfg deployConfig) 
 		ResolvedAccount: &resolved,
 		Protected:       protected,
 		Credentials:     credentials,
+		APIToken:        token,
 		APIBaseURL:      o.APIBaseURL,
 		HTTPClient:      o.HTTPClient,
 	}
@@ -281,7 +292,11 @@ func (o Options) deployTarget(ctx context.Context, t *target, cfg deployConfig) 
 			return nil, false, err
 		}
 	}
-	fmt.Fprintln(o.Out, "Published", tui.Line(result.URL))
+	if o.Interactive && copyToClipboard(result.URL) {
+		fmt.Fprintln(o.Out, "Published", tui.Line(result.URL), "(copied)")
+	} else {
+		fmt.Fprintln(o.Out, "Published", tui.Line(result.URL))
+	}
 	if fresh {
 		fmt.Fprintf(o.Out, "Basic auth enabled; username: %s, password: %s\n", tui.Line(credentials.Username), tui.Line(credentials.Password))
 	} else if protected {
@@ -291,12 +306,21 @@ func (o Options) deployTarget(ctx context.Context, t *target, cfg deployConfig) 
 }
 
 func (o Options) resolveAccount(ctx context.Context, requested string) (delivery.Account, error) {
+	_, account, err := o.resolveAccountWithToken(ctx, requested)
+	return account, err
+}
+
+func (o Options) resolveAccountWithToken(ctx context.Context, requested string) (string, delivery.Account, error) {
 	if requested == "" {
 		requested = os.Getenv("CLOUDFLARE_ACCOUNT_ID")
 	}
-	token := strings.TrimSpace(os.Getenv("CLOUDFLARE_API_TOKEN"))
-	if token == "" {
-		return delivery.Account{}, errors.New(delivery.MissingAPITokenGuidance)
+	token, err := o.resolveCloudflareToken(ctx)
+	if err != nil {
+		return "", delivery.Account{}, err
 	}
-	return delivery.ResolveAccount(ctx, o.HTTPClient, o.APIBaseURL, token, requested)
+	account, err := delivery.ResolveAccount(ctx, o.HTTPClient, o.APIBaseURL, token, requested)
+	if err != nil {
+		return "", delivery.Account{}, err
+	}
+	return token, account, nil
 }
