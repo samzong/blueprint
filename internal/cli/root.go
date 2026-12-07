@@ -163,7 +163,7 @@ func Execute(ctx context.Context, args []string, options Options) int {
 
 func NewRoot(options Options) *cobra.Command {
 	o, err := options.defaults()
-	root := &cobra.Command{Use: "blueprint [target]", Aliases: []string{"bp"}, Short: "Create and deliver managed Artifacts without Node", Version: version.Version, Args: cobra.ArbitraryArgs, SilenceErrors: true, SilenceUsage: true}
+	root := &cobra.Command{Use: "blueprint [target]", Aliases: []string{"bp"}, Short: "Create, preview, and publish interactive web Artifacts", Version: version.Version, Args: cobra.ArbitraryArgs, SilenceErrors: true, SilenceUsage: true}
 	root.SetIn(o.In)
 	root.SetOut(o.Out)
 	root.SetErr(o.Err)

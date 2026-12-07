@@ -35,7 +35,7 @@ Preset-owned navigation, stage scaling (`Reveal.js`), scroll navigation (`deck.j
 - Core Preset registry and interfaces: `internal/catalog/`
 - Workspace safety (`os.Root`), manifest, and user Themes: `internal/workspace/`, `internal/themes/`
 - HTML/CSS/SVG validation and rendering: `internal/htmlkit/`, `internal/svgkit/`
-- Zero-Node TSX bundler and utility CSS emitter: `internal/bundler/`
+- In-process TSX bundler and utility CSS emitter: `internal/bundler/`
 - Live SSE preview and Cloudflare direct upload: `internal/delivery/`
 - CLI and TTY workbench: `cmd/blueprint/`, `internal/cli/`, `internal/tui/`
 - Embedded Skill and browser runtimes: `embed.go`, `skill/blueprint/`, `assets/`

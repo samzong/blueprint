@@ -7,7 +7,7 @@ The embedded Agent Skill guides coding agents through Preset selection, open vis
 ## Architecture highlights
 
 - Single static binary: Go 1.27 binary with embedded templates, React 19 ESM, `Reveal.js`, `deck.js`, `resvg.wasm`, and the Agent Skill (`embed.FS`).
-- Zero-Node TSX engine: `prototype-lite`, `prototype-full`, and `dossier` compile TSX and emit on-demand utility CSS (`@layer blueprint-base, blueprint-utilities`) in-process via `esbuild` with zero `node_modules` (and automatic `node_modules` resolution only when third-party packages are installed).
+- Built-in TSX engine: `app` (`prototype-full`), `prototype-lite`, and `dossier` compile TSX and emit on-demand utility CSS (`@layer blueprint-base, blueprint-utilities`) in-process via `esbuild` (resolving local `node_modules` automatically when third-party packages are installed).
 - Open-aesthetics CSS cascade: every visual Preset ships only a zero-specificity `:where(...)` baseline using `--bp-*` custom properties so project `src/style.css` rules win without `!important`.
 - Built-in live preview: `blueprint preview` serves over `127.0.0.1` with `fsnotify` watching and SSE live reload (`/__blueprint/events`), compiling TSX changes on the fly.
 - Pure-Go graphics and Markdown: `wazero` with disk-cached AOT `resvg.wasm` renders deterministic PNGs from SVG, and `goldmark` compiles GFM Markdown archives at build time.

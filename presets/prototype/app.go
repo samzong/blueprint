@@ -19,7 +19,7 @@ func init() {
 }
 
 func (p App) Spec() catalog.PresetSpec {
-	return catalog.PresetSpec{ID: p.ID, Delivery: catalog.KindBundledApp, SupportsUserTheme: true, CompiledSources: []string{"src/main.tsx", "src/App.tsx"}, Summary: "React app compiled without Node"}
+	return catalog.PresetSpec{ID: p.ID, Delivery: catalog.KindBundledApp, SupportsUserTheme: true, CompiledSources: []string{"src/main.tsx", "src/App.tsx"}, Summary: "Interactive React (TSX) app"}
 }
 
 func (p App) Create(ctx catalog.BuildContext) (string, error) {
