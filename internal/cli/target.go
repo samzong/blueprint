@@ -8,11 +8,20 @@ import (
 	"os"
 	"path/filepath"
 
-	"charm.land/huh/v2"
 	"github.com/samzong/blueprint/internal/catalog"
 	"github.com/samzong/blueprint/internal/tui"
 	"github.com/samzong/blueprint/internal/workspace"
 	"github.com/spf13/cobra"
+)
+
+type targetAction string
+
+const (
+	actionPreview     targetAction = "Preview"
+	actionDeploy      targetAction = "Deploy"
+	actionCheck       targetAction = "Check"
+	actionExport      targetAction = "Export"
+	actionCredentials targetAction = "Credentials"
 )
 
 type target struct {
@@ -27,7 +36,14 @@ func projectFlag(cmd *cobra.Command) {
 	cmd.Flags().String("project", "", "Select an Artifact by name or project ID")
 }
 
-func (o Options) selectTarget(ctx context.Context, args []string, project string) (*target, error) {
+func pickerTitle(action targetAction) string {
+	if action == "" {
+		return "Select an Artifact"
+	}
+	return string(action) + " · Select an Artifact"
+}
+
+func (o Options) selectTarget(ctx context.Context, action targetAction, args []string, project string) (*target, error) {
 	if len(args) > 0 && project != "" {
 		return nil, fmt.Errorf("use a target or --project, not both")
 	}
@@ -84,30 +100,38 @@ func (o Options) selectTarget(ctx context.Context, args []string, project string
 	if err != nil {
 		return nil, err
 	}
+	if value == "" {
+		if len(projects) == 0 {
+			return nil, fmt.Errorf("Artifact %q not found under %s; pass its path", value, o.CWD)
+		}
+		selected, err := tui.Pick(ctx, o.CWD, pickerTitle(action), projects, o.In, o.ttyOutput())
+		if err != nil {
+			return nil, err
+		}
+		found, err := workspace.FindProject(selected)
+		if err != nil {
+			return nil, err
+		}
+		return managedTarget(found)
+	}
 	matches := []workspace.ProjectSummary{}
 	for _, p := range projects {
-		if p.Error == "" && (value == "" || p.Name == value || p.ProjectID == value || p.Path == o.path(value)) {
+		if p.Error == "" && (p.Name == value || p.ProjectID == value || p.Path == o.path(value)) {
 			matches = append(matches, p)
 		}
 	}
 	if len(matches) == 0 {
+		for _, p := range projects {
+			if p.Error != "" && p.Path == o.path(value) {
+				return nil, fmt.Errorf("Artifact at %s has an invalid manifest: %s", p.Path, p.Error)
+			}
+		}
 		return nil, fmt.Errorf("Artifact %q not found under %s; pass its path", value, o.CWD)
 	}
-	if len(matches) > 1 && value != "" {
+	if len(matches) > 1 {
 		return nil, fmt.Errorf("multiple Artifacts match %q; pass a path or project ID", value)
 	}
-	selected := matches[0].Path
-	if value == "" {
-		choices := make([]huh.Option[string], 0, len(matches))
-		for _, p := range matches {
-			choices = append(choices, huh.NewOption(tui.Line(p.Name)+" ["+tui.Line(p.Preset)+"] "+tui.Line(p.Path), p.Path))
-		}
-		form := huh.NewForm(huh.NewGroup(huh.NewSelect[string]().Title("Select an Artifact").Options(choices...).Value(&selected))).WithInput(o.In).WithOutput(o.ttyOutput())
-		if err := form.RunWithContext(ctx); err != nil {
-			return nil, err
-		}
-	}
-	found, err := workspace.FindProject(selected)
+	found, err := workspace.FindProject(matches[0].Path)
 	if err != nil {
 		return nil, err
 	}
