@@ -16,7 +16,7 @@ description: >
 
 Use the `blueprint` single-binary CLI for scaffolding, compilation, validation, live preview, discovery, export, and deployment.
 The installer also provides `bp` as a shorthand alias.
-Core verbs: `bp [target]` (direct zero-manifest live preview for HTML/TSX/MD or workbench), `bp new [html|app|deck]` (alias `create`), `bp preview [target]`, `bp deploy [target]` (with `--rm`, `login`, `logout`, `status`, `credentials`), and `bp list`.
+Core verbs: `bp [target]` (direct live preview for HTML, TSX, Markdown, or workbench), `bp new [html|app|deck]` (alias `create`), `bp preview [target]`, `bp deploy [target]` (with `--rm`, `login`, `logout`, `status`, `credentials`), `bp list`, and `bp theme`.
 Keep `blueprint` canonical in examples, `--version`, and `--help`.
 Handle intent, content, and visual judgment in the Skill.
 
@@ -190,8 +190,9 @@ Deploy only after the user has reviewed the preview and explicitly requested pub
 Outside a project directory, bare `blueprint deploy` prompts in an interactive TTY.
 In non-interactive shells, pass a target path or `--project <name>`.
 
-Set `CLOUDFLARE_API_TOKEN` before you run `blueprint deploy`.
-Blueprint uploads static assets directly over HTTP/2 to Cloudflare Workers Static Assets with zero external tools.
+Sign in interactively with `blueprint deploy login` (Cloudflare OAuth 2.0 PKCE; check with `deploy status`, sign out with `deploy logout`) or set `CLOUDFLARE_API_TOKEN` for CI and non-interactive shells.
+Remove a published deployment with `blueprint deploy --rm [target]` (or `blueprint undeploy [target]`).
+Blueprint uploads static assets directly over HTTP/2 to Cloudflare Workers Static Assets.
 New Cloudflare accounts also require one-time `workers.dev` subdomain registration in the Cloudflare dashboard.
 
 `--name` is only the Worker name. Do not use it to pick a managed project.

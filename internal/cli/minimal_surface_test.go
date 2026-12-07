@@ -9,15 +9,24 @@ import (
 func TestMinimalHelpSurfaceAndCanonicalAliases(t *testing.T) {
 	root := isolated(t)
 	help := succeed(t, root, "--help")
-	for _, want := range []string{"new", "preview", "deploy", "list"} {
+	for _, want := range []string{"new", "preview", "deploy", "list", "theme"} {
 		if !strings.Contains(help, want) {
 			t.Fatalf("root --help missing primary command %q:\n%s", want, help)
 		}
 	}
-	for _, hidden := range []string{"  palette", "  theme", "  credentials", "  undeploy", "  export", "  check"} {
+	for _, hidden := range []string{"  palette", "  credentials", "  undeploy", "  export", "  check", "  skill", "  completion"} {
 		if strings.Contains(help, hidden) {
 			t.Fatalf("root --help should hide secondary command %q:\n%s", strings.TrimSpace(hidden), help)
 		}
+	}
+	order := []string{"  new", "  preview", "  deploy", "  list", "  theme"}
+	prev := -1
+	for _, item := range order {
+		idx := strings.Index(help, item)
+		if idx < 0 || idx <= prev {
+			t.Fatalf("expected command %q in workflow order:\n%s", strings.TrimSpace(item), help)
+		}
+		prev = idx
 	}
 
 	appDir := filepath.Join(root, "my-app")

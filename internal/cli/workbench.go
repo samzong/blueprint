@@ -142,7 +142,7 @@ func runQuickStart(ctx context.Context, o Options) error {
 			Title("No Artifacts here — start a new one").
 			Options(
 				huh.NewOption("html - Standalone HTML page", "html"),
-				huh.NewOption("app - React TSX app without Node", "app"),
+				huh.NewOption("app - Interactive React (TSX) app", "app"),
 			).
 			Value(&preset),
 		huh.NewInput().
