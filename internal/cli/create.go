@@ -19,12 +19,13 @@ import (
 )
 
 func (o Options) choosePreset(ctx context.Context) (string, error) {
-	choices := []huh.Option[string]{}
-	for _, id := range catalog.AllIDs() {
-		p, ok := catalog.Lookup(id)
-		if ok {
-			choices = append(choices, huh.NewOption(string(id)+" - "+p.Spec().Summary, string(id)))
-		}
+	choices := []huh.Option[string]{
+		huh.NewOption("html - Standalone HTML page", "html"),
+		huh.NewOption("app - React TSX app without Node", "app"),
+		huh.NewOption("deck - Slides and presentation deck", "deck"),
+		huh.NewOption("archive - Searchable Markdown site", "archive"),
+		huh.NewOption("architecture - System architecture diagram", "architecture"),
+		huh.NewOption("progress - Data-driven progress report", "progress"),
 	}
 	value := "html"
 	err := huh.NewForm(huh.NewGroup(huh.NewSelect[string]().Title("Select a Preset").Options(choices...).Value(&value))).WithInput(o.In).WithOutput(o.ttyOutput()).RunWithContext(ctx)
@@ -34,7 +35,7 @@ func (o Options) choosePreset(ctx context.Context) (string, error) {
 func createCommand(o Options) *cobra.Command {
 	var output, theme string
 	var noTheme bool
-	cmd := &cobra.Command{Use: "create <preset> [directory]", Short: "Create or rebuild an Artifact", Args: cobra.MaximumNArgs(2)}
+	cmd := &cobra.Command{Use: "new [preset] [directory]", Aliases: []string{"create"}, Short: "Create or rebuild an Artifact", Args: cobra.MaximumNArgs(2)}
 	cmd.Flags().StringVar(&output, "output", "", "Output path for a compiled Preset")
 	cmd.Flags().StringVar(&theme, "theme", "", "Apply a user Theme or legacy token preset")
 	cmd.Flags().BoolVar(&noTheme, "no-theme", false, "Remove the user Theme snapshot")

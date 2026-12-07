@@ -113,7 +113,7 @@ func deployCommand(o Options) *cobra.Command {
 	cmd.MarkFlagsMutuallyExclusive("rm", "protect")
 	cmd.MarkFlagsMutuallyExclusive("rm", "public")
 	cmd.MarkFlagsMutuallyExclusive("rm", "rotate-credentials")
-	cmd.AddCommand(deployLoginCommand(o), deployLogoutCommand(o), deployStatusCommand(o))
+	cmd.AddCommand(deployLoginCommand(o), deployLogoutCommand(o), deployStatusCommand(o), credentialsCommand(o))
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		project, _ := cmd.Flags().GetString("project")
 		if cfg.Remove {

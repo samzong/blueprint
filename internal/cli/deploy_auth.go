@@ -208,9 +208,10 @@ func deployStatusCommand(o Options) *cobra.Command {
 func undeployCommand(o Options) *cobra.Command {
 	var name, account string
 	cmd := &cobra.Command{
-		Use:   "undeploy [target]",
-		Short: "Remove a deployed Artifact from Cloudflare Workers",
-		Args:  cobra.MaximumNArgs(1),
+		Use:    "undeploy [target]",
+		Short:  "Remove a deployed Artifact from Cloudflare Workers",
+		Args:   cobra.MaximumNArgs(1),
+		Hidden: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			project, _ := cmd.Flags().GetString("project")
 			asJSON, _ := cmd.Flags().GetBool("json")
