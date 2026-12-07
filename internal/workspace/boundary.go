@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 )
 
 func OpenSafeRoot(dir string) (*os.Root, error) {
@@ -170,7 +171,7 @@ func AtomicWrite(root *os.Root, name string, content []byte, mode fs.FileMode) e
 		if statErr != nil {
 			return statErr
 		}
-		if info.Mode().IsRegular() && info.Mode().Perm() == mode.Perm() {
+		if info.Mode().IsRegular() && (runtime.GOOS == "windows" || info.Mode().Perm() == mode.Perm()) {
 			return nil
 		}
 	}

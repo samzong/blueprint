@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -212,12 +213,14 @@ func TestBoundaryRejectsLinksAndEscape(t *testing.T) {
 func TestUnsafeSiteDirectories(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	for _, suffix := range []string{"Downloads", "Desktop", "Documents"} {
 		if err := os.Mkdir(filepath.Join(home, suffix), 0755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for _, dir := range []string{"/", home, os.TempDir(), filepath.Join(home, "Downloads"), filepath.Join(home, "Desktop"), filepath.Join(home, "Documents")} {
+	fsRoot := filepath.VolumeName(home) + string(filepath.Separator)
+	for _, dir := range []string{fsRoot, home, os.TempDir(), filepath.Join(home, "Downloads"), filepath.Join(home, "Desktop"), filepath.Join(home, "Documents")} {
 		if err := AssertSafeSiteDirectory(dir); err == nil {
 			t.Fatalf("unsafe site root accepted: %s", dir)
 		}
@@ -246,10 +249,12 @@ func TestCredentialLifecycleAndPermissions(t *testing.T) {
 		})
 	}
 	group.Wait()
-	for path, mode := range map[string]fs.FileMode{CredentialsPath(): 0600, filepath.Dir(CredentialsPath()): 0700} {
-		info, err := os.Stat(path)
-		if err != nil || info.Mode().Perm() != mode {
-			t.Fatalf("credential permissions: got %v, expected %o, error %v", info, mode, err)
+	if runtime.GOOS != "windows" {
+		for path, mode := range map[string]fs.FileMode{CredentialsPath(): 0600, filepath.Dir(CredentialsPath()): 0700} {
+			info, err := os.Stat(path)
+			if err != nil || info.Mode().Perm() != mode {
+				t.Fatalf("credential permissions: got %v, expected %o, error %v", info, mode, err)
+			}
 		}
 	}
 	entries, err := ListCredentials()
@@ -414,6 +419,9 @@ func BenchmarkListProjects(b *testing.B) {
 }
 
 func TestAtomicWriteRepairsPermissions(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX permission bits do not apply on Windows")
+	}
 	dir := t.TempDir()
 	root, err := OpenSafeRoot(dir)
 	if err != nil {

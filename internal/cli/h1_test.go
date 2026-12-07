@@ -57,6 +57,7 @@ func TestH1BroadManagedDirectories(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	if code, _, _ := runCLI(t, root, "create", "html", home); code == 0 {
 		t.Error("create accepted home")
 	}

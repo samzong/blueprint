@@ -300,6 +300,7 @@ func openDirectory(project, rawPath string, create bool) (*os.Root, string, erro
 				return nil, "", err
 			}
 			if filepath.Separator == '\\' {
+				linkTarget = strings.TrimPrefix(linkTarget, `\\?\`)
 				linkTarget = strings.ReplaceAll(linkTarget, "/", string(filepath.Separator))
 			}
 			if filepath.IsAbs(linkTarget) {
@@ -374,6 +375,9 @@ func PrepareStageDirectory(project, dst string) (*os.Root, string, error) {
 		if filepath.Dir(anc) == anc {
 			break
 		}
+	}
+	if canonDst, err := filepath.EvalSymlinks(resolvedDst); err == nil {
+		resolvedDst = canonDst
 	}
 	return target, resolvedDst, nil
 }
