@@ -153,6 +153,25 @@ func RenderRemoved(worker string) string {
 	return "\n  " + p.Live.Bold(true).Render("✓ Removed") + "  " + p.Name.Render(Line(worker)) + "\n\n"
 }
 
+func RenderCredentials(worker, account, user, pass, url string, legacyVersion string) string {
+	p := DefaultPalette()
+	lines := []string{
+		p.Muted.Render("Worker    ") + p.Name.Render(Line(worker)),
+		p.Muted.Render("Account   ") + Line(account),
+		p.Muted.Render("Username  ") + p.Auth.Render(Line(user)),
+		p.Muted.Render("Password  ") + p.Auth.Render(Line(pass)),
+	}
+	if url != "" {
+		lines = append(lines, p.Muted.Render("URL       ")+p.URL.Render(Line(url)))
+	}
+	if legacyVersion != "" {
+		lines = append(lines, "")
+		lines = append(lines, p.Muted.Render("Source    .blueprint.json (v"+Line(legacyVersion)+"); redeploy to migrate to 0600 store"))
+	}
+	box := p.SurfaceBox.Render(strings.Join(lines, "\n"))
+	return "\n  " + p.Section.Render("CREDENTIALS") + "\n\n" + indentBlock(box, "  ") + "\n\n"
+}
+
 func indentBlock(block, prefix string) string {
 	parts := strings.Split(block, "\n")
 	for i, part := range parts {

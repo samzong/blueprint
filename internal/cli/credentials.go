@@ -44,6 +44,20 @@ func credentialsCommand(o Options) *cobra.Command {
 				return err
 			}
 		}
+		legacyVersion := ""
+		if len(entries) == 0 && selected != nil && selected.Project != nil {
+			dep := selected.Project.Manifest.Deployment
+			if dep != nil && dep.Credentials != nil && dep.WorkerName == worker && (!cmd.Flags().Changed("account") || dep.Account == account) {
+				entries = []workspace.StoredCredentialEntry{{
+					StoredCredentialRecord: workspace.StoredCredentialRecord{
+						DeployCredentials: *dep.Credentials,
+					},
+					AccountID:  dep.Account,
+					WorkerName: dep.WorkerName,
+				}}
+				legacyVersion = selected.Project.Manifest.CreatedWith
+			}
+		}
 		if len(entries) == 0 {
 			return fmt.Errorf("no stored credentials for Worker %q; deploy with --protect first", worker)
 		}
@@ -65,9 +79,16 @@ func credentialsCommand(o Options) *cobra.Command {
 				URL string `json:"url,omitempty"`
 			}{entry, deploymentURL})
 		}
+		if o.Interactive {
+			fmt.Fprint(o.Out, tui.RenderCredentials(entry.WorkerName, entry.AccountID, entry.Username, entry.Password, deploymentURL, legacyVersion))
+			return nil
+		}
 		fmt.Fprintf(o.Out, "Worker: %s\nAccount: %s\nUsername: %s\nPassword: %s\n", tui.Line(entry.WorkerName), tui.Line(entry.AccountID), tui.Line(entry.Username), tui.Line(entry.Password))
 		if deploymentURL != "" {
 			fmt.Fprintln(o.Out, "URL:", tui.Line(deploymentURL))
+		}
+		if legacyVersion != "" {
+			fmt.Fprintf(o.Err, "Legacy inline credentials from .blueprint.json (createdWith %s); redeploy to migrate to the local 0600 store.\n", tui.Line(legacyVersion))
 		}
 		return nil
 	}

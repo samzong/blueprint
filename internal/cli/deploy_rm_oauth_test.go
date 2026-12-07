@@ -154,3 +154,32 @@ func TestCloudflareOAuthTokenAutoRefreshAndEnvPrecedence(t *testing.T) {
 		t.Fatalf("auth login must remain reserved for trybp.page, got code=%d stderr=%q", code, stderr)
 	}
 }
+
+func TestCredentialsFallsBackToLegacyInlineManifestCredentials(t *testing.T) {
+	root := isolated(t)
+	site := filepath.Join(root, "legacy-auth")
+	put(t, site, "index.html", completeHTML)
+	put(t, site, ".blueprint.json", `{
+  "schemaVersion": 1,
+  "projectId": "11111111-1111-4111-a111-111111111111",
+  "name": "legacy-auth",
+  "entry": "index.html",
+  "createdWith": "0.14.0",
+  "preset": "html",
+  "deployment": {
+    "provider": "cloudflare-workers",
+    "account": "samzong",
+    "workerName": "legacy-auth-worker",
+    "url": "https://legacy-auth-worker.example.workers.dev",
+    "protected": true,
+    "credentials": {
+      "username": "bp",
+      "password": "legacy-secret-value"
+    }
+  }
+}`)
+	out := succeed(t, root, "deploy", "credentials", site, "--json")
+	if !strings.Contains(out, `"username": "bp"`) || !strings.Contains(out, `"password": "legacy-secret-value"`) {
+		t.Fatalf("expected legacy inline credentials in output, got:\n%s", out)
+	}
+}
