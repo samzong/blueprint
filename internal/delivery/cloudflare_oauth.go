@@ -142,6 +142,12 @@ func CloudflareOAuthLogin(ctx context.Context, cfg CloudflareOAuthConfig, onProm
 	mux := http.NewServeMux()
 	mux.HandleFunc(DefaultCloudflareOAuthPath, func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
+		if q.Get("state") != state {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, "<!doctype html><meta charset=utf-8><title>Blueprint Login Failed</title><p>Invalid OAuth state. You can close this tab.</p>")
+			return
+		}
 		if errCode := q.Get("error"); errCode != "" {
 			desc := q.Get("error_description")
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -149,16 +155,6 @@ func CloudflareOAuthLogin(ctx context.Context, cfg CloudflareOAuthConfig, onProm
 			_, _ = io.WriteString(w, "<!doctype html><meta charset=utf-8><title>Blueprint Login Failed</title><p>Cloudflare login was denied. You can close this tab.</p>")
 			select {
 			case resultCh <- callbackResult{err: fmt.Errorf("Cloudflare OAuth denied: %s %s", errCode, desc)}:
-			default:
-			}
-			return
-		}
-		if q.Get("state") != state {
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			w.WriteHeader(http.StatusBadRequest)
-			_, _ = io.WriteString(w, "<!doctype html><meta charset=utf-8><title>Blueprint Login Failed</title><p>Invalid OAuth state. You can close this tab.</p>")
-			select {
-			case resultCh <- callbackResult{err: errors.New("Cloudflare OAuth state mismatch")}:
 			default:
 			}
 			return

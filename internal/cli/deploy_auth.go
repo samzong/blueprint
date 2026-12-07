@@ -180,7 +180,7 @@ func deployStatusCommand(o Options) *cobra.Command {
 				if err != nil {
 					return err
 				}
-				if stored != nil {
+				if stored != nil && (!stored.Expired(time.Now().UTC()) || stored.RefreshToken != "") {
 					status = deployAuthStatus{Authenticated: true, Source: "oauth"}
 					if !stored.ExpiresAt.IsZero() {
 						status.ExpiresAt = stored.ExpiresAt.UTC().Format(time.RFC3339)
@@ -266,10 +266,13 @@ func (o Options) runUndeploy(cmd *cobra.Command, args []string, project, name, a
 	}
 	cleared := false
 	if selected != nil && selected.Project != nil {
-		if err := workspace.ClearDeployment(selected.Project.Root); err != nil {
-			return err
+		dep := selected.Project.Manifest.Deployment
+		if dep != nil && dep.WorkerName == worker && (dep.Account == "" || dep.Account == resolved.ID) {
+			if err := workspace.ClearDeployment(selected.Project.Root); err != nil {
+				return err
+			}
+			cleared = true
 		}
-		cleared = true
 	}
 	res := undeployResult{AccountID: resolved.ID, WorkerName: worker, Cleared: cleared}
 	if asJSON {
