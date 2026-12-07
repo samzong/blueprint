@@ -461,3 +461,50 @@ func TestProjectSummaryJSONShape(t *testing.T) {
 		}
 	}
 }
+
+func TestListProjectsIndexedInvalidatesOnExternalAdditions(t *testing.T) {
+	t.Setenv("BLUEPRINT_STATE_DIR", t.TempDir())
+	root := t.TempDir()
+
+	firstDir := filepath.Join(root, ".local", "alpha")
+	writeFixture(t, filepath.Join(firstDir, "index.html"), "<html></html>")
+	m1 := fixtureManifest()
+	m1.Name, m1.ProjectID = "alpha", "id-alpha"
+	if err := WriteManifest(firstDir, m1); err != nil {
+		t.Fatal(err)
+	}
+
+	initial, err := ListProjects(context.Background(), root, ListOptions{})
+	if err != nil || len(initial) != 1 {
+		t.Fatalf("initial scan: projects=%+v err=%v", initial, err)
+	}
+
+	cached, ok, err := ListProjectsIndexed(context.Background(), root, ListOptions{})
+	if err != nil || !ok || len(cached) != 1 {
+		t.Fatalf("expected warm index hit, got ok=%t len=%d err=%v", ok, len(cached), err)
+	}
+
+	time.Sleep(15 * time.Millisecond)
+	secondDir := filepath.Join(root, ".local", "beta")
+	writeFixture(t, filepath.Join(secondDir, "index.html"), "<html></html>")
+	m2 := fixtureManifest()
+	m2.Name, m2.ProjectID = "beta", "id-beta"
+	if err := WriteManifest(secondDir, m2); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, ok, err := ListProjectsIndexed(context.Background(), root, ListOptions{}); err != nil || ok {
+		t.Fatalf("expected index invalidation after external copy into .local, got ok=%t err=%v", ok, err)
+	}
+
+	refreshed, err := ListProjects(context.Background(), root, ListOptions{})
+	if err != nil || len(refreshed) != 2 {
+		t.Fatalf("refreshed scan: projects=%+v err=%v", refreshed, err)
+	}
+
+	legacy := projectIndex{Paths: []string{firstDir}, ScannedRoots: []string{root}}
+	writeProjectIndex(legacy)
+	if _, ok, err := ListProjectsIndexed(context.Background(), root, ListOptions{}); err != nil || ok {
+		t.Fatalf("expected legacy index without snapshots to miss cache, got ok=%t err=%v", ok, err)
+	}
+}

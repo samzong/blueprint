@@ -6,12 +6,12 @@ The embedded Agent Skill guides coding agents through Preset selection, open vis
 
 ## Architecture highlights
 
-- Single static binary: Go 1.27 binary with embedded templates, React 19 ESM, `Reveal.js`, `deck.js`, `resvg.wasm`, and the Agent Skill (`embed.FS`).
-- Built-in TSX engine: `app` (`prototype-full`), `prototype-lite`, and `dossier` compile TSX and emit on-demand utility CSS (`@layer blueprint-base, blueprint-utilities`) in-process via `esbuild` (resolving local `node_modules` automatically when third-party packages are installed).
+- Single static binary: Go 1.27 binary with embedded templates, `Reveal.js`, `deck.js`, `resvg.wasm`, and the Agent Skill (`embed.FS`).
+- Built-in TSX engine: `app` (`prototype-full`), `prototype-lite`, and `dossier` compile TSX in-process via `esbuild`, map React 19 and bare npm packages (such as `lucide-react` or `recharts`) into a browser `importmap` via `esm.sh`, and load the official Tailwind v4 browser runtime (`@tailwindcss/browser@4` + `@theme inline` `--bp-*` tokens), with local `node_modules` taking precedence when installed.
 - Open-aesthetics CSS cascade: every visual Preset ships only a zero-specificity `:where(...)` baseline using `--bp-*` custom properties so project `src/style.css` rules win without `!important`.
 - Built-in live preview: `blueprint preview` serves over `127.0.0.1` with `fsnotify` watching and SSE live reload (`/__blueprint/events`), compiling TSX changes on the fly.
 - Pure-Go graphics and Markdown: `wazero` with disk-cached AOT `resvg.wasm` renders deterministic PNGs from SVG, and `goldmark` compiles GFM Markdown archives at build time.
-- Native Cloudflare upload: `blueprint deploy` uploads assets directly to Cloudflare Workers Static Assets over HTTP/2 with `CLOUDFLARE_API_TOKEN`.
+- Native Cloudflare upload: `blueprint deploy` uploads assets directly to Cloudflare Workers Static Assets over HTTP/2 via `blueprint deploy login` (OAuth 2.0 PKCE) or `CLOUDFLARE_API_TOKEN`, and removes deployments with `blueprint deploy --rm`.
 
 ## Showcase
 
@@ -37,7 +37,7 @@ With Go 1.27 or later:
 go install github.com/samzong/blueprint/cmd/blueprint@latest
 ```
 
-From GitHub Releases: download the `tar.gz` or `zip` archive for `darwin`, `linux`, or `windows` (`amd64` or `arm64`), verify it against `checksums.txt`, and place `blueprint` on your `PATH`.
+From GitHub Releases: download the `tar.gz` or `zip` archive for `darwin`, `linux`, or `windows` (`amd64` or `arm64`), verify it against `checksums.txt`, and place `blueprint` on your `PATH` (optionally symlinking `bp` to `blueprint`).
 
 With Node.js 20 or later (minimal zero-dependency npm launcher):
 
@@ -76,18 +76,19 @@ After review, you can ask: "Deploy `.local/sales-report` with password protectio
 
 ### From the terminal
 
-Scaffold Presets create starter files in an empty directory: `html`, `prototype-lite`, `prototype-full`, `progress`, and `dossier`.
+Scaffold Presets create starter files in an empty directory: `html`, `app` (`prototype-full`), `prototype-lite`, `progress`, and `dossier`.
+`blueprint new` (alias `create`) creates or rebuilds any Preset, and bare `bp <target>` opens live preview directly for managed projects, HTML, TSX, or Markdown.
 
 ```bash
-blueprint create html .local/demo
+blueprint new html .local/demo
 blueprint check .local/demo
 blueprint preview .local/demo --open
 ```
 
-For `prototype-lite`, `prototype-full`, and `dossier`, no `npm install` or `pnpm install` is required:
+For `app` (`prototype-full`), `prototype-lite`, and `dossier`, no `npm install` or `pnpm install` is required:
 
 ```bash
-blueprint create dossier .local/research
+blueprint new dossier .local/research
 blueprint check .local/research
 blueprint preview .local/research --open
 ```
@@ -123,9 +124,9 @@ See [CONTEXT.md](CONTEXT.md) for canonical terminology and [docs/architecture/li
 | `slides` | Single HTML | `Reveal.js` `1920x1080` presentation with multi-locale switching, speaker notes, and unrestricted `src/style.css` |
 | `progress` | Single HTML | Structured project status and decision tracker compiled from `src/progress.json` |
 | `archive` | Static directory (`index.html`, `llms.txt`, `llms-full.txt`) | Compile-time `goldmark` GFM Markdown reader with search, relative link checks, and ZIP export |
-| `prototype-lite` | Single HTML | Single-entry React 19 TSX compiled in-process by `esbuild` with on-demand utility CSS |
-| `prototype-full` | Bundled app | Multi-file React 19 + TypeScript app compiled in-process with zero `node_modules` |
-| `dossier` | Bundled app | Maintained multi-section React 19 + TypeScript research report compiled in-process |
+| `prototype-lite` | Single HTML | Single-entry React 19 TSX compiled in-process by `esbuild` with `esm.sh` `importmap` and Tailwind v4 browser runtime |
+| `prototype-full` | Bundled app | Multi-file React 19 + TypeScript app (`app` alias) compiled in-process with `esm.sh` `importmap` and Tailwind v4 browser runtime |
+| `dossier` | Bundled app | Maintained multi-section React 19 + TypeScript research report compiled in-process with `esm.sh` `importmap` and Tailwind v4 browser runtime |
 
 For `architecture`, export the canonical SVG or a rasterized PNG directly from the CLI:
 
@@ -179,8 +180,8 @@ Use `--root <path>` for another directory, `--deployed` for deployment records, 
 
 ## Deploy
 
-Set `CLOUDFLARE_API_TOKEN` with the `Workers Scripts: Edit` permission before you run `blueprint deploy`.
-Blueprint uploads static assets directly to Cloudflare Workers Static Assets over HTTP/2 using SHA-256 bucket deduplication.
+Sign in interactively with `blueprint deploy login` (check with `blueprint deploy status`, sign out with `blueprint deploy logout`), or set `CLOUDFLARE_API_TOKEN` with the `Workers Scripts: Edit` permission for CI and non-interactive shells.
+Blueprint uploads static assets directly to Cloudflare Workers Static Assets over HTTP/2 using SHA-256 bucket deduplication, and removes published Workers with `blueprint deploy --rm [target]`.
 New Cloudflare accounts also need a one-time `workers.dev` subdomain registration in the [Cloudflare dashboard](https://dash.cloudflare.com/?to=/:account/workers-and-pages).
 
 After reviewing the preview, deploy an explicit target:

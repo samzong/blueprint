@@ -58,10 +58,12 @@ func (e *CompileError) Error() string {
 }
 
 type compiled struct {
-	js      []byte
-	css     []byte
-	sources [][]byte
-	files   []string
+	js        []byte
+	css       []byte
+	sources   [][]byte
+	files     []string
+	externals []string
+	importMap map[string]string
 }
 
 func compile(ctx context.Context, project, entry string, source []byte, minify bool) (*compiled, error) {
@@ -141,7 +143,8 @@ func compile(ctx context.Context, project, entry string, source []byte, minify b
 			out.css = file.Contents
 		}
 	}
-	out.files, out.sources = files.snapshot()
+	out.files, out.sources, out.externals = files.snapshot()
+	out.importMap = buildImportMap(out.externals, files.packageVersions())
 	return out, nil
 }
 
@@ -189,9 +192,9 @@ func BundleInlineHTML(ctx context.Context, opts InlineBundleOptions) ([]byte, er
 		return nil, err
 	}
 	css := combinedCSS(out, opts.ThemeCSS, opts.ExtraCSS)
-	return inlineHTML(opts.Title, opts.Lang, css, out.js), nil
+	return inlineHTML(opts.Title, opts.Lang, css, out.js, out.importMap), nil
 }
 
 func combinedCSS(out *compiled, theme, extra string) string {
-	return BaseTokensCSS() + "\n" + theme + "\n" + EmitUtilityCSS(out.sources...) + "\n" + string(out.css) + "\n" + extra
+	return BaseTokensCSS() + "\n" + theme + "\n" + string(out.css) + "\n" + extra
 }

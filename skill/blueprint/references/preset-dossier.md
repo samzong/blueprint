@@ -9,9 +9,9 @@ blueprint preview <output> --open
 ```
 
 `create` scaffolds `index.html`, `src/main.tsx`, `src/App.tsx`, `src/data/content.ts`, and `src/style.css`.
-Blueprint compiles multi-file TSX, embedded React 19 ESM, and on-demand utility CSS in-process via `esbuild` inside `blueprint create`, `blueprint check`, `blueprint preview`, and `blueprint deploy`.
+Blueprint compiles multi-file TSX in-process via `esbuild`, maps React 19 and bare npm packages (such as `lucide-react` or `recharts`) into a browser `importmap` via `esm.sh`, and loads the official Tailwind v4 browser runtime (`@tailwindcss/browser@4`) with `@theme inline` `--bp-*` tokens inside `blueprint create`, `blueprint check`, `blueprint preview`, and `blueprint deploy`.
 Zero `node_modules`, `pnpm`, `npm`, or Vite configuration is required.
-If third-party npm packages are explicitly installed into a local `node_modules/`, the bundler resolves them automatically.
+If third-party npm packages are explicitly installed into a local `node_modules/`, local packages take precedence over the `importmap`.
 
 Fill these source files:
 

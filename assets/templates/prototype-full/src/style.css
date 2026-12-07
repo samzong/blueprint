@@ -1,5 +1,7 @@
-:where(body) { margin: 0; }
-:where(main) { padding-block: 10vh; }
-:where(button) { padding: .7rem 1rem; font: inherit; cursor: pointer; border: 1px solid var(--bp-border); border-radius: .4rem; color: var(--bp-fg); background: var(--bp-surface); }
-:where(button[aria-pressed="true"]) { background: var(--bp-accent); color: white; }
-:where(button:focus-visible) { outline: 2px solid var(--bp-fg); outline-offset: 4px; }
+@layer base {
+  :where(body) { margin: 0; }
+  :where(main) { padding-block: 10vh; }
+  :where(button) { padding: .7rem 1rem; font: inherit; cursor: pointer; border: 1px solid var(--bp-border); border-radius: .4rem; color: var(--bp-fg); background: var(--bp-surface); }
+  :where(button[aria-pressed="true"]) { background: var(--bp-accent); color: white; }
+  :where(button:focus-visible) { outline: 2px solid var(--bp-fg); outline-offset: 4px; }
+}

@@ -41,12 +41,12 @@ func TestLiteCreateRecompileAndFastCheck(t *testing.T) {
 		t.Fatal(err)
 	}
 	data := read(t, entry)
-	for _, want := range []string{`type="module"`, "Count:", "19.", "blueprint:stamp"} {
+	for _, want := range []string{`type="module"`, `type="importmap"`, "Count:", "https://esm.sh/react@19", "blueprint:stamp", "@tailwindcss/browser@4"} {
 		if !bytes.Contains(data, []byte(want)) {
 			t.Fatalf("missing bundled runtime %q", want)
 		}
 	}
-	for _, unwanted := range []string{"@babel/standalone", `src="https:`, `src="http:`, "esm.sh", "unpkg.com", "__PROJECT_"} {
+	for _, unwanted := range []string{"@babel/standalone", `src="http:`, "unpkg.com", "__PROJECT_"} {
 		if bytes.Contains(data, []byte(unwanted)) {
 			t.Fatalf("unexpected runtime dependency %q", unwanted)
 		}

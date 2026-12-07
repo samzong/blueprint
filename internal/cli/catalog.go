@@ -37,7 +37,7 @@ func listCommand(o Options) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if !ok {
+			if !ok || len(projects) == 0 {
 				projects, err = workspace.ListProjects(cmd.Context(), scanRoot, opts)
 			}
 		} else {
