@@ -323,3 +323,36 @@ func TestDeployInteractiveEmitsProgressTransitions(t *testing.T) {
 		t.Fatalf("expected 1 account resolution per deploy (2 total), got %d", accountsCalls)
 	}
 }
+
+func TestDeployRequiresAPITokenWithoutWranglerFallback(t *testing.T) {
+	root := isolated(t)
+	t.Setenv("CLOUDFLARE_API_TOKEN", "")
+	dir := fixture(t, root, "html")
+	succeed(t, root, "create", "html", dir)
+
+	trapDir := t.TempDir()
+	marker := filepath.Join(trapDir, "called")
+	trap := filepath.Join(trapDir, "wrangler")
+	if err := os.WriteFile(trap, []byte("#!/bin/sh\necho invoked > \""+marker+"\"\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", trapDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	var out, stderr bytes.Buffer
+	code := Execute(context.Background(), []string{"deploy", dir, "--name", "no-wrangler", "--no-track"}, Options{
+		CWD: root,
+		In:  strings.NewReader(""),
+		Out: &out,
+		Err: &stderr,
+	})
+	if code == 0 {
+		t.Fatal("deploy succeeded without CLOUDFLARE_API_TOKEN")
+	}
+	errText := stderr.String()
+	if !strings.Contains(errText, "CLOUDFLARE_API_TOKEN") || !strings.Contains(errText, "profile/api-tokens") {
+		t.Fatalf("expected CLOUDFLARE_API_TOKEN guidance with template URL, got: %q", errText)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("wrangler binary on PATH was invoked")
+	}
+}

@@ -23,7 +23,7 @@ flowchart TB
         Workspace["Workspace & Themes (internal/workspace · themes · palette)<br/>os.Root boundary · .blueprint.json · 0600 credentials<br/>worker-pool list · OKLab/CVD · universal STYLE.md"]:::cli
         HtmlSvg["Validation & Graphics (internal/htmlkit · svgkit)<br/>tdewolff/parse/v2 zero-alloc CSS/URL · x/net/html single-pass<br/>goldmark Markdown index · wazero AOT-cached resvg.wasm"]:::cli
         Bundler["Zero-Node Frontend Engine (internal/bundler)<br/>in-process evanw/esbuild + embed.FS React 19 ESM<br/>pure-Go utility CSS emitter · local node_modules fallback"]:::cli
-        Delivery["Delivery Engine (internal/delivery)<br/>127.0.0.1 HTTP + fsnotify + SSE live reload<br/>native HTTP/2 Cloudflare Direct Upload + wrangler fallback"]:::cli
+        Delivery["Delivery Engine (internal/delivery)<br/>127.0.0.1 HTTP + fsnotify + SSE live reload<br/>native HTTP/2 Cloudflare Direct Upload"]:::cli
         Embed["Embedded Assets (embed.go)<br/>skill/blueprint · reveal.js · deck.js · react-19 ESM · thin :where() CSS"]:::catalog
 
         Entry --> Catalog
