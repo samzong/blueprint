@@ -145,6 +145,12 @@ func deployCommand(o Options) *cobra.Command {
 		if err := delivery.ValidateWorkerName(worker); err != nil {
 			return err
 		}
+		reportStatus := func(message string) {
+			if o.Interactive {
+				fmt.Fprintln(o.Err, tui.Line(message))
+			}
+		}
+		reportStatus(fmt.Sprintf("Preparing %s...", worker))
 		stage, err := os.MkdirTemp("", "blueprint-deploy-")
 		if err != nil {
 			return err
@@ -162,6 +168,7 @@ func deployCommand(o Options) *cobra.Command {
 		if requestedAccount == "" && previous != nil {
 			requestedAccount = previous.Account
 		}
+		reportStatus("Checking Cloudflare account...")
 		resolved, wrangler, err := o.resolveAccount(cmd.Context(), requestedAccount)
 		if err != nil {
 			return err
@@ -223,7 +230,25 @@ func deployCommand(o Options) *cobra.Command {
 				return err
 			}
 		}
-		result, err := delivery.Deploy(cmd.Context(), delivery.DeployOptions{Target: site.RootDir, EntryPath: site.EntryFile, Mode: delivery.ModeStaticDirectory, WorkerName: worker, Account: resolved.ID, Protected: protected, Credentials: credentials, APIBaseURL: o.APIBaseURL, HTTPClient: o.HTTPClient, Wrangler: wrangler})
+		deployOpts := delivery.DeployOptions{
+			Target:          site.RootDir,
+			EntryPath:       site.EntryFile,
+			Mode:            delivery.ModeStaticDirectory,
+			WorkerName:      worker,
+			Account:         resolved.ID,
+			ResolvedAccount: &resolved,
+			Protected:       protected,
+			Credentials:     credentials,
+			APIBaseURL:      o.APIBaseURL,
+			HTTPClient:      o.HTTPClient,
+			Wrangler:        wrangler,
+		}
+		if o.Interactive {
+			deployOpts.StreamOut = o.Err
+			deployOpts.StreamErr = o.Err
+			deployOpts.OnStatus = reportStatus
+		}
+		result, err := delivery.Deploy(cmd.Context(), deployOpts)
 		if err != nil {
 			return err
 		}
