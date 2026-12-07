@@ -72,7 +72,14 @@ func isKnownManifestPreset(p catalog.PresetID) bool {
 }
 
 func supportsManifestTheme(p catalog.PresetID) bool {
-	return IsVisualPreset(p) || catalog.IsRetiredPreset(string(p))
+	if IsVisualPreset(p) {
+		return true
+	}
+	switch p {
+	case "prototype-lite", "prototype-full", "dossier":
+		return true
+	}
+	return false
 }
 
 func IsLegacyBuiltInTheme(id string) bool {

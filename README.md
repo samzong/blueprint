@@ -75,7 +75,7 @@ After review, you can ask: "Deploy `.local/sales-report` with password protectio
 
 ### From the terminal
 
-Scaffold Presets create starter files in an empty directory: `html` and `progress`.
+The `html` Preset creates starter files in an empty directory.
 `blueprint new` (alias `create`) creates or rebuilds any Preset, and bare `bp <target>` opens live preview directly for managed projects, HTML, or Markdown.
 
 ```bash
@@ -113,7 +113,6 @@ See [CONTEXT.md](CONTEXT.md) for canonical terminology and [docs/architecture/li
 | `pitch` | Single HTML | Scroll story with open `<section>` authoring, `--bp-*` tokens, `deck.js`, and `src/style.css` |
 | `briefing` | Single HTML | Full-screen slide deck with open `<section>` authoring, `--bp-*` tokens, `deck.js`, and `src/style.css` |
 | `slides` | Single HTML | `Reveal.js` `1920x1080` presentation with multi-locale switching, speaker notes, and unrestricted `src/style.css` |
-| `progress` | Single HTML | Structured project status and decision tracker compiled from `src/progress.json` |
 | `archive` | Static directory (`index.html`, `llms.txt`, `llms-full.txt`) | Compile-time `goldmark` GFM Markdown reader with search, relative link checks, and ZIP export |
 
 For `architecture`, export the canonical SVG or a rasterized PNG directly from the CLI:
