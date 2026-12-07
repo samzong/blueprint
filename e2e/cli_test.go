@@ -348,12 +348,16 @@ func startPreview(t *testing.T, c cli, dir string) string {
 	return ""
 }
 
-func TestZeroNodeAppsAndPreview(t *testing.T) {
-	for _, id := range []string{"prototype-lite", "prototype-full", "dossier"} {
+func TestLivePreviewServer(t *testing.T) {
+	for _, id := range []string{"html", "archive"} {
 		t.Run(id, func(t *testing.T) {
 			c := isolated(t)
 			c.theme(t)
 			dir := filepath.Join(c.root, id)
+			if id == "archive" {
+				put(t, dir, "src/archive.json", `{"title":"Preview docs","lang":"en"}`)
+				put(t, dir, "src/docs/README.md", "# Preview Docs\n\nLive reload check.\n")
+			}
 			c.run(t, true, "create", id, dir)
 			c.run(t, true, "check", dir)
 			c.snapshot(t, dir)
@@ -367,28 +371,10 @@ func TestZeroNodeAppsAndPreview(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			html := string(raw)
-			requireContains(t, html, "<html", "/__blueprint/events")
-			if id == "prototype-lite" {
-				requireContains(t, html, "<script", "<style")
-			} else {
-				for _, asset := range []struct{ path, mime string }{{"/assets/app.js", "javascript"}, {"/assets/app.css", "text/css"}} {
-					response, err := http.Get(url + asset.path)
-					if err != nil {
-						t.Fatal(err)
-					}
-					data, err := io.ReadAll(response.Body)
-					response.Body.Close()
-					if err != nil {
-						t.Fatal(err)
-					}
-					if response.StatusCode != 200 || len(data) == 0 || !strings.Contains(response.Header.Get("Content-Type"), asset.mime) {
-						t.Fatalf("asset %s: status=%d mime=%s bytes=%d", asset.path, response.StatusCode, response.Header.Get("Content-Type"), len(data))
-					}
-				}
+			if res.StatusCode != 200 {
+				t.Fatalf("preview status=%d", res.StatusCode)
 			}
-			put(t, dir, "src/App.tsx", "export default function App( { invalid TSX")
-			c.run(t, false, "check", dir)
+			requireContains(t, string(raw), "<html", "/__blueprint/events")
 		})
 	}
 }

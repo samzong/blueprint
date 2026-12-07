@@ -29,9 +29,17 @@ func TestMinimalHelpSurfaceAndCanonicalAliases(t *testing.T) {
 		prev = idx
 	}
 
-	appDir := filepath.Join(root, "my-app")
-	succeed(t, root, "new", "app", appDir)
-	succeed(t, root, "check", appDir)
+	htmlDir := filepath.Join(root, "my-page")
+	succeed(t, root, "new", "html", htmlDir)
+	succeed(t, root, "check", htmlDir)
+
+	deckDir := fixture(t, root, "slides")
+	succeed(t, root, "new", "deck", deckDir)
+	succeed(t, root, "check", deckDir)
+
+	if code, _, stderr := runCLI(t, root, "new", "app", filepath.Join(root, "removed-app")); code == 0 || !strings.Contains(stderr, `unknown Preset "app"`) {
+		t.Fatalf("expected removed app alias to fail, got code=%d stderr=%q", code, stderr)
+	}
 
 	deployHelp := succeed(t, root, "deploy", "--help")
 	for _, sub := range []string{"login", "logout", "status", "credentials"} {

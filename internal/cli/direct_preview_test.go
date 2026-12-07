@@ -30,32 +30,11 @@ func (b *syncBuffer) String() string {
 	return b.buf.String()
 }
 
-func TestDirectZeroManifestStagingTSXAndMarkdown(t *testing.T) {
+func TestDirectZeroManifestStagingMarkdown(t *testing.T) {
 	root := isolated(t)
 	o, err := (Options{CWD: root, Out: io.Discard, Err: io.Discard}).defaults()
 	if err != nil {
 		t.Fatal(err)
-	}
-
-	tsxFile := filepath.Join(root, "app.tsx")
-	put(t, root, "app.tsx", `import { createRoot } from "react-dom/client";
-createRoot(document.getElementById("root")!).render(<main>Direct TSX OK</main>);
-`)
-	tsxTarget, err := o.selectTarget(context.Background(), actionPreview, []string{tsxFile}, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if tsxTarget.Project != nil || tsxTarget.Kind != kindTSX {
-		t.Fatalf("expected unmanaged kindTSX target, got %+v", tsxTarget)
-	}
-	tsxStage := t.TempDir()
-	site, err := stageTarget(context.Background(), tsxTarget, tsxStage)
-	if err != nil {
-		t.Fatal(err)
-	}
-	jsBytes, err := os.ReadFile(filepath.Join(site.RootDir, "assets", "app.js"))
-	if err != nil || !strings.Contains(string(jsBytes), "Direct TSX OK") {
-		t.Fatalf("expected bundled TSX output, err=%v", err)
 	}
 
 	docsDir := filepath.Join(root, "notes")

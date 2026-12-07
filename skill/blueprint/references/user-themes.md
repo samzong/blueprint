@@ -1,6 +1,6 @@
 # User themes across visual Presets
 
-Use a local user theme to reuse one visual system across all eight visual Presets: `html`, `prototype-lite`, `prototype-full`, `dossier`, `slides`, `pitch`, `briefing`, and `archive`.
+Use a local user theme to reuse one visual system across all five visual Presets: `html`, `slides`, `pitch`, `briefing`, and `archive`.
 
 ## Directory contract
 
@@ -23,7 +23,7 @@ When present, `theme.json` must be a UTF-8 JSON object of at most 256 KiB.
 
 | Field | Value |
 | --- | --- |
-| `preset` | Optional visual Preset (`html`, `prototype-lite`, `prototype-full`, `dossier`, `slides`, `pitch`, `briefing`, `archive`) |
+| `preset` | Optional visual Preset (`html`, `slides`, `pitch`, `briefing`, `archive`) |
 | `mode` | Optional `"light"`, `"dark"`, or `"both"` |
 | `description` | Optional non-empty string |
 | `brand` | Optional object with `name`, `tagline`, and `logo`, each an optional non-empty string |
@@ -68,7 +68,7 @@ Short hex expands to six digits, and comparisons ignore hex letter case.
 Conflicting declarations within a CSS mode fail.
 Missing CSS declarations do not fail this parity check.
 
-For `slides`, `pitch`, `briefing`, `prototype-lite`, `prototype-full`, and `dossier`, the CLI also maps `palettes` from `theme.json` into zero-specificity `--bp-*` CSS custom properties automatically when building or staging.
+For `slides`, `pitch`, and `briefing`, the CLI also maps `palettes` from `theme.json` into zero-specificity `--bp-*` CSS custom properties automatically when building or staging.
 For `archive` and `html`, apply custom `--bp-*` overrides directly in `src/style.css` or `index.html` using the snapshot in `.blueprint/theme/STYLE.md`.
 
 ## Create or extract a user theme

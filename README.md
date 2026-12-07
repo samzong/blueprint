@@ -1,15 +1,14 @@
 # blueprint
 
 Blueprint turns a conversational brief into a portable Artifact: one managed output project.
-The single static Go binary (`blueprint` / `bp`, `CGO_ENABLED=0`) owns scaffolding, compilation, in-process TSX bundling, validation, SSE live preview, PNG export, and Cloudflare deployment.
+The single static Go binary (`blueprint` / `bp`, `CGO_ENABLED=0`) owns scaffolding, compilation, validation, SSE live preview, PNG export, and Cloudflare deployment.
 The embedded Agent Skill guides coding agents through Preset selection, open visual authoring, chart verification, and rendered acceptance.
 
 ## Architecture highlights
 
 - Single static binary: Go 1.27 binary with embedded templates, `Reveal.js`, `deck.js`, `resvg.wasm`, and the Agent Skill (`embed.FS`).
-- Built-in TSX engine: `app` (`prototype-full`), `prototype-lite`, and `dossier` compile TSX in-process via `esbuild`, map React 19 and bare npm packages (such as `lucide-react` or `recharts`) into a browser `importmap` via `esm.sh`, and load the official Tailwind v4 browser runtime (`@tailwindcss/browser@4` + `@theme inline` `--bp-*` tokens), with local `node_modules` taking precedence when installed.
 - Open-aesthetics CSS cascade: every visual Preset ships only a zero-specificity `:where(...)` baseline using `--bp-*` custom properties so project `src/style.css` rules win without `!important`.
-- Built-in live preview: `blueprint preview` serves over `127.0.0.1` with `fsnotify` watching and SSE live reload (`/__blueprint/events`), compiling TSX changes on the fly.
+- Built-in live preview: `blueprint preview` serves over `127.0.0.1` with `fsnotify` watching and SSE live reload (`/__blueprint/events`).
 - Pure-Go graphics and Markdown: `wazero` with disk-cached AOT `resvg.wasm` renders deterministic PNGs from SVG, and `goldmark` compiles GFM Markdown archives at build time.
 - Native Cloudflare upload: `blueprint deploy` uploads assets directly to Cloudflare Workers Static Assets over HTTP/2 via `blueprint deploy login` (OAuth 2.0 PKCE) or `CLOUDFLARE_API_TOKEN`, and removes deployments with `blueprint deploy --rm`.
 
@@ -76,21 +75,13 @@ After review, you can ask: "Deploy `.local/sales-report` with password protectio
 
 ### From the terminal
 
-Scaffold Presets create starter files in an empty directory: `html`, `app` (`prototype-full`), `prototype-lite`, `progress`, and `dossier`.
-`blueprint new` (alias `create`) creates or rebuilds any Preset, and bare `bp <target>` opens live preview directly for managed projects, HTML, TSX, or Markdown.
+Scaffold Presets create starter files in an empty directory: `html` and `progress`.
+`blueprint new` (alias `create`) creates or rebuilds any Preset, and bare `bp <target>` opens live preview directly for managed projects, HTML, or Markdown.
 
 ```bash
 blueprint new html .local/demo
 blueprint check .local/demo
 blueprint preview .local/demo --open
-```
-
-For `app` (`prototype-full`), `prototype-lite`, and `dossier`, no `npm install` or `pnpm install` is required:
-
-```bash
-blueprint new dossier .local/research
-blueprint check .local/research
-blueprint preview .local/research --open
 ```
 
 Preview stays in the foreground until `SIGINT` or `SIGTERM` and reloads the browser over SSE when source files change.
@@ -124,9 +115,6 @@ See [CONTEXT.md](CONTEXT.md) for canonical terminology and [docs/architecture/li
 | `slides` | Single HTML | `Reveal.js` `1920x1080` presentation with multi-locale switching, speaker notes, and unrestricted `src/style.css` |
 | `progress` | Single HTML | Structured project status and decision tracker compiled from `src/progress.json` |
 | `archive` | Static directory (`index.html`, `llms.txt`, `llms-full.txt`) | Compile-time `goldmark` GFM Markdown reader with search, relative link checks, and ZIP export |
-| `prototype-lite` | Single HTML | Single-entry React 19 TSX compiled in-process by `esbuild` with `esm.sh` `importmap` and Tailwind v4 browser runtime |
-| `prototype-full` | Bundled app | Multi-file React 19 + TypeScript app (`app` alias) compiled in-process with `esm.sh` `importmap` and Tailwind v4 browser runtime |
-| `dossier` | Bundled app | Maintained multi-section React 19 + TypeScript research report compiled in-process with `esm.sh` `importmap` and Tailwind v4 browser runtime |
 
 For `architecture`, export the canonical SVG or a rasterized PNG directly from the CLI:
 
@@ -137,7 +125,7 @@ blueprint export .local/system-map --format png
 
 ### Universal user Themes (`STYLE.md`)
 
-User Themes work across all eight visual Presets: `html`, `prototype-lite`, `prototype-full`, `dossier`, `slides`, `pitch`, `briefing`, and `archive`.
+User Themes work across all five visual Presets: `html`, `slides`, `pitch`, `briefing`, and `archive`.
 Store user Themes under `$BLUEPRINT_CONFIG_DIR/themes/<id>/` (default `~/.config/blueprint/themes/<id>/`).
 Only `STYLE.md` is required.
 Optional `theme.json` declares `preset`, `mode`, `description`, `palettes`, and local `brand` metadata.
@@ -148,7 +136,6 @@ blueprint theme list
 blueprint theme check my-theme
 blueprint theme use my-theme
 blueprint create slides .local/talk --theme my-theme
-blueprint create dossier .local/research --theme my-theme
 blueprint create html .local/plain --no-theme
 blueprint theme use --clear
 ```
@@ -160,7 +147,7 @@ Blueprint loads user Themes only from the user configuration directory, never fr
 ### Acceptance and chart screening
 
 `blueprint check` proves structure and source freshness, not visual quality or factual freshness.
-Before delivering `html`, `prototype-lite`, or `prototype-full`, the agent follows [rendered acceptance](skill/blueprint/references/rendered-acceptance.md).
+Before delivering `html`, the agent follows [rendered acceptance](skill/blueprint/references/rendered-acceptance.md).
 For charts, the agent follows [chart method](skill/blueprint/references/chart-method.md) and [chart verification](skill/blueprint/references/chart-verification.md) and runs numeric palette screening:
 
 ```bash
@@ -188,13 +175,12 @@ After reviewing the preview, deploy an explicit target:
 
 ```bash
 blueprint deploy .local/demo --name repo-task
-blueprint deploy .local/research
 blueprint deploy ~/Downloads/artifact.html
 blueprint deploy ./exported-site --no-track
 blueprint deploy --project demo
 ```
 
-Managed projects publish their built output (including in-process bundled `prototype-full` and `dossier` apps), verify the HTTPS URL, and record the deployment in `.blueprint.json`.
+Managed projects publish their built output, verify the HTTPS URL, and record the deployment in `.blueprint.json`.
 Directory deployment blocks broad paths, skips dotfiles and `node_modules`, rejects symbolic links, and limits each asset to 25 MiB.
 
 ### Password protection
@@ -221,7 +207,6 @@ node --test ./npm/test/launcher.test.mjs
 
 ## Acknowledgements
 
-- [evanw/esbuild](https://github.com/evanw/esbuild) for in-process TSX/CSS bundling
 - [tetratelabs/wazero](https://github.com/tetratelabs/wazero) and [resvg](https://github.com/linebender/resvg) for zero-CGo SVG-to-PNG rendering
 - [yuin/goldmark](https://github.com/yuin/goldmark) for compile-time GFM Markdown rendering
 - [tdewolff/parse](https://github.com/tdewolff/parse) for zero-allocation CSS and URL lexing

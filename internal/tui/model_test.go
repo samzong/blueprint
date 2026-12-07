@@ -220,7 +220,7 @@ func TestInspectorThemeLabels(t *testing.T) {
 
 func randomProjects(rng *rand.Rand, root string) []workspace.ProjectSummary {
 	n := rng.IntN(8)
-	presets := []string{"", "html", "slides", "pitch", "briefing", "dossier", "bad\n\x1b[31m"}
+	presets := []string{"", "html", "slides", "pitch", "briefing", "archive", "bad\n\x1b[31m"}
 	themes := []string{"", "dify-x", "paper-mint", "calm\r\n"}
 	out := make([]workspace.ProjectSummary, 0, n)
 	for i := range n {

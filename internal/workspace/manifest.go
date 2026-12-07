@@ -61,7 +61,7 @@ var digestPattern = regexp.MustCompile(`^[a-f0-9]{64}$`)
 
 func IsVisualPreset(p catalog.PresetID) bool {
 	switch p {
-	case catalog.PresetHTML, catalog.PresetPrototypeLite, catalog.PresetPrototypeFull, catalog.PresetDossier, catalog.PresetSlides, catalog.PresetPitch, catalog.PresetBriefing, catalog.PresetArchive:
+	case catalog.PresetHTML, catalog.PresetSlides, catalog.PresetPitch, catalog.PresetBriefing, catalog.PresetArchive:
 		return true
 	}
 	return false

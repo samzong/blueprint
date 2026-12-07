@@ -105,7 +105,7 @@ func TestCreateCheckAndDiscovery(t *testing.T) {
 		})
 	}
 	var projects []workspace.ProjectSummary
-	if err := json.Unmarshal([]byte(succeed(t, root, "list", "--json")), &projects); err != nil || len(projects) != 10 {
+	if err := json.Unmarshal([]byte(succeed(t, root, "list", "--json")), &projects); err != nil || len(projects) != 7 {
 		t.Fatalf("projects=%d err=%v", len(projects), err)
 	}
 	if got := succeed(t, root, "list", "--deployed", "--json"); strings.TrimSpace(got) != "[]" {

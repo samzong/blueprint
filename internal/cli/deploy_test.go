@@ -193,7 +193,7 @@ func TestDeployCredentialLifecycleAndBundledStaging(t *testing.T) {
 	if err != nil || project.Manifest.Deployment == nil || *project.Manifest.Deployment.Protected {
 		t.Fatal("public metadata not recorded")
 	}
-	for _, id := range []string{"slides", "prototype-full", "dossier"} {
+	for _, id := range []string{"slides", "archive"} {
 		artifact := fixture(t, root, id)
 		succeed(t, root, "create", id, artifact)
 		deploy("deploy", artifact, "--name", "test-site", "--no-track")
@@ -204,7 +204,7 @@ func TestDeployCredentialLifecycleAndBundledStaging(t *testing.T) {
 		service.mu.Lock()
 		_, hasIndex := service.assets["/index.html"]
 		for path := range service.assets {
-			if strings.HasPrefix(path, "/src/") || strings.HasSuffix(path, ".tsx") {
+			if strings.HasPrefix(path, "/src/") {
 				t.Error("source deployed")
 			}
 		}

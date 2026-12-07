@@ -15,11 +15,8 @@ const (
 	PresetPitch         PresetID = "pitch"
 	PresetBriefing      PresetID = "briefing"
 	PresetSlides        PresetID = "slides"
-	PresetProgress      PresetID = "progress"
-	PresetArchive       PresetID = "archive"
-	PresetPrototypeLite PresetID = "prototype-lite"
-	PresetPrototypeFull PresetID = "prototype-full"
-	PresetDossier       PresetID = "dossier"
+	PresetProgress     PresetID = "progress"
+	PresetArchive      PresetID = "archive"
 )
 
 type DeliveryKind string
@@ -27,7 +24,6 @@ type DeliveryKind string
 const (
 	KindStaticSingle DeliveryKind = "static-single"
 	KindStaticDir    DeliveryKind = "static-dir"
-	KindBundledApp   DeliveryKind = "bundled-app"
 )
 
 type BuildContext struct {
@@ -81,9 +77,6 @@ var canonicalOrder = []PresetID{
 	PresetSlides,
 	PresetProgress,
 	PresetArchive,
-	PresetPrototypeLite,
-	PresetPrototypeFull,
-	PresetDossier,
 }
 
 func Register(p Preset) {
@@ -98,8 +91,6 @@ func Register(p Preset) {
 
 func ResolveAlias(id string) PresetID {
 	switch id {
-	case "app":
-		return PresetPrototypeFull
 	case "deck":
 		return PresetSlides
 	default:

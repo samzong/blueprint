@@ -41,13 +41,11 @@ Multi-party comparisons can use four stable slots: teal `#0f766e`, orange `#c241
 ## Icons and motion
 
 - Single-file output uses inline SVG.
-- In React Presets (`prototype-lite`, `prototype-full`, `dossier`), bare icon packages such as `lucide-react` resolve automatically through the generated `importmap` (`esm.sh`).
 - Set icon strokes to `currentColor` at `1.5px` width and `18px` to `20px` default size.
 - Prefer CSS transitions, and honor `prefers-reduced-motion`.
 
 ## Cascade and reuse
 
-In `prototype-lite`, `prototype-full`, and `dossier`, the in-process bundler places starter tokens and resets in `@layer base`, maps React 19 and bare npm packages through a browser `importmap` (`esm.sh`), and loads the official Tailwind v4 browser runtime (`@tailwindcss/browser@4`) with an `@theme inline` bridge for `--bp-*` tokens before project CSS.
 In `pitch`, `briefing`, and `slides`, runtime styles sit inside `@layer blueprint-runtime` and `:where(...)` selectors before `src/style.css`.
 In `archive`, the shell uses `:where(...)` selectors with `--bp-*` tokens before `src/style.css`.
 In every compiled Preset, authoring rules in `src/style.css` overrides the starter shell cleanly without `!important`.
