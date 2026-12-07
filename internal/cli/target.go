@@ -103,9 +103,17 @@ func (o Options) selectTarget(ctx context.Context, action targetAction, args []s
 			return nil, err
 		}
 	}
-	projects, err := workspace.ListProjects(ctx, o.CWD, workspace.ListOptions{})
-	if err != nil {
-		return nil, err
+	var projects []workspace.ProjectSummary
+	var err error
+	usedIndex := false
+	if indexed, ok, idxErr := workspace.ListProjectsIndexed(ctx, o.CWD, workspace.ListOptions{}); idxErr == nil && ok {
+		projects = indexed
+		usedIndex = true
+	} else {
+		projects, err = workspace.ListProjects(ctx, o.CWD, workspace.ListOptions{})
+		if err != nil {
+			return nil, err
+		}
 	}
 	if value == "" {
 		if len(projects) == 0 {
@@ -121,10 +129,20 @@ func (o Options) selectTarget(ctx context.Context, action targetAction, args []s
 		}
 		return managedTarget(found)
 	}
-	matches := []workspace.ProjectSummary{}
-	for _, p := range projects {
-		if p.Error == "" && (p.Name == value || p.ProjectID == value || p.Path == o.path(value)) {
-			matches = append(matches, p)
+	findMatches := func(list []workspace.ProjectSummary) []workspace.ProjectSummary {
+		out := []workspace.ProjectSummary{}
+		for _, p := range list {
+			if p.Error == "" && (p.Name == value || p.ProjectID == value || p.Path == o.path(value)) {
+				out = append(out, p)
+			}
+		}
+		return out
+	}
+	matches := findMatches(projects)
+	if len(matches) == 0 && usedIndex {
+		if fresh, freshErr := workspace.ListProjects(ctx, o.CWD, workspace.ListOptions{}); freshErr == nil {
+			projects = fresh
+			matches = findMatches(projects)
 		}
 	}
 	if len(matches) == 0 {

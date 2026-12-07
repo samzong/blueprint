@@ -25,6 +25,7 @@ const (
 type ProjectsMsg struct {
 	Projects []workspace.ProjectSummary
 	Err      error
+	Cached   bool
 }
 
 type ActionMsg struct {
@@ -114,10 +115,19 @@ func (m Model) Init() tea.Cmd {
 	if m.mode == ModePick {
 		return nil
 	}
-	return func() tea.Msg {
-		projects, err := workspace.ListProjects(m.ctx, m.root, workspace.ListOptions{})
-		return ProjectsMsg{projects, err}
-	}
+	return tea.Batch(
+		func() tea.Msg {
+			projects, ok, err := workspace.ListProjectsIndexed(m.ctx, m.root, workspace.ListOptions{})
+			if err != nil || !ok {
+				return nil
+			}
+			return ProjectsMsg{Projects: projects, Cached: true}
+		},
+		func() tea.Msg {
+			projects, err := workspace.ListProjects(m.ctx, m.root, workspace.ListOptions{})
+			return ProjectsMsg{Projects: projects, Err: err}
+		},
+	)
 }
 
 func (m Model) visible() []ArtifactRow {
@@ -163,6 +173,9 @@ func (m Model) currentPath() string {
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case ProjectsMsg:
+		if msg.Cached && m.loaded {
+			return m, nil
+		}
 		prevPath := m.currentPath()
 		first := !m.loaded
 		m.loaded = true
