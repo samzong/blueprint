@@ -230,7 +230,7 @@ func (o Options) runUndeploy(cmd *cobra.Command, args []string, project, name, a
 	requestedAccount := strings.TrimSpace(account)
 
 	if worker == "" || len(args) > 0 || project != "" {
-		t, err := o.selectTarget(cmd.Context(), actionDeploy, args, project)
+		t, err := o.selectTarget(cmd.Context(), actionUndeploy, args, project)
 		if err != nil {
 			return err
 		}

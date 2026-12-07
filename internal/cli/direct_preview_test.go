@@ -121,3 +121,47 @@ func TestRootDirectTargetPreviewAndUnknownCommand(t *testing.T) {
 		t.Fatalf("expected unknown command error, got code=%d stderr=%q", code, stderr)
 	}
 }
+
+func TestRetiredTSXAndJSXTargetsRejected(t *testing.T) {
+	root := isolated(t)
+	tsxFile := filepath.Join(root, "source.tsx")
+	jsxFile := filepath.Join(root, "widget.jsx")
+	put(t, root, "source.tsx", "// comment\nexport default function App() { return <main>Hi</main>; }\n")
+	put(t, root, "widget.jsx", "export default function Widget() { return <p>Hi</p>; }\n")
+
+	for _, args := range [][]string{
+		{tsxFile},
+		{"preview", tsxFile},
+		{"deploy", tsxFile},
+		{"check", tsxFile},
+		{"preview", jsxFile},
+		{"deploy", jsxFile},
+	} {
+		code, _, stderr := runCLI(t, root, args...)
+		if code == 0 || !strings.Contains(stderr, "retired") || !strings.Contains(stderr, "HTML") {
+			t.Fatalf("expected retired HTML guidance for %v, got code=%d stderr=%q", args, code, stderr)
+		}
+	}
+
+	bareTSXDir := filepath.Join(root, "bare-tsx")
+	put(t, bareTSXDir, "src/main.tsx", "export default function Main() { return <div/>; }\n")
+	if code, _, stderr := runCLI(t, root, "preview", bareTSXDir); code == 0 || !strings.Contains(stderr, "retired") {
+		t.Fatalf("expected bare TSX dir rejection, got code=%d stderr=%q", code, stderr)
+	}
+
+	htmlWithRefTSX := filepath.Join(root, "static-site")
+	put(t, htmlWithRefTSX, "index.html", completeHTML)
+	put(t, htmlWithRefTSX, "src/reference.tsx", "export const x = 1;\n")
+	o, err := (Options{CWD: root, Out: io.Discard, Err: io.Discard}).defaults()
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantEntry, err := filepath.EvalSymlinks(filepath.Join(htmlWithRefTSX, "index.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolved, err := o.selectTarget(context.Background(), actionPreview, []string{htmlWithRefTSX}, "")
+	if err != nil || resolved.Kind != kindHTML || resolved.Entry != wantEntry {
+		t.Fatalf("expected HTML dir with reference TSX to remain valid HTML target, target=%+v err=%v", resolved, err)
+	}
+}

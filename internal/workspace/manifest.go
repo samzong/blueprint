@@ -67,6 +67,14 @@ func IsVisualPreset(p catalog.PresetID) bool {
 	return false
 }
 
+func isKnownManifestPreset(p catalog.PresetID) bool {
+	return catalog.IsValidPreset(string(p)) || catalog.IsRetiredPreset(string(p))
+}
+
+func supportsManifestTheme(p catalog.PresetID) bool {
+	return IsVisualPreset(p) || catalog.IsRetiredPreset(string(p))
+}
+
 func IsLegacyBuiltInTheme(id string) bool {
 	switch id {
 	case "dify-x", "paper-mint", "briefing", "win98-web":
@@ -89,14 +97,14 @@ func ValidateThemeRef(ref *ThemeRef) error {
 }
 
 func validateManifest(m *Manifest) error {
-	if m.SchemaVersion != SchemaVersion || m.ProjectID == "" || m.Name == "" || m.Entry == "" || m.CreatedWith == "" || !catalog.IsValidPreset(string(m.Preset)) {
+	if m.SchemaVersion != SchemaVersion || m.ProjectID == "" || m.Name == "" || m.Entry == "" || m.CreatedWith == "" || !isKnownManifestPreset(m.Preset) {
 		return fmt.Errorf("invalid blueprint project metadata")
 	}
 	if !filepath.IsLocal(filepath.FromSlash(m.Entry)) {
 		return fmt.Errorf("project entry must stay inside the project")
 	}
 	if m.Theme != nil {
-		if !IsVisualPreset(m.Preset) {
+		if !supportsManifestTheme(m.Preset) {
 			return fmt.Errorf("theme metadata requires a visual Preset")
 		}
 		if err := ValidateThemeRef(m.Theme); err != nil {
@@ -226,6 +234,9 @@ func FindProject(target string) (*FoundProject, error) {
 }
 
 func RecordProject(projectRoot string, preset catalog.PresetID, entry, createdWith string, options ...RecordOptions) (*Manifest, error) {
+	if !catalog.IsValidPreset(string(preset)) {
+		return nil, fmt.Errorf("invalid blueprint project metadata")
+	}
 	root, err := filepath.Abs(projectRoot)
 	if err != nil {
 		return nil, err

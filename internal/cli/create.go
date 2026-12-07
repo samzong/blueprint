@@ -65,6 +65,9 @@ func createCommand(o Options) *cobra.Command {
 func (o Options) create(ctx context.Context, id, dir, output, theme string, noTheme bool) (resultErr error) {
 	p, ok := catalog.Lookup(catalog.PresetID(id))
 	if !ok {
+		if id == "app" || catalog.IsRetiredPreset(id) {
+			return retiredPresetError(id)
+		}
 		return fmt.Errorf("unknown Preset %q", id)
 	}
 	if output != "" && !p.Spec().SupportsOutputFlag {

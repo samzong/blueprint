@@ -18,4 +18,12 @@ func TestCanonicalPresetIDs(t *testing.T) {
 	if ResolveAlias("deck") != PresetSlides {
 		t.Fatalf("expected deck alias to resolve to %q, got %q", PresetSlides, ResolveAlias("deck"))
 	}
+	for _, retired := range []string{"prototype-lite", "prototype-full", "dossier"} {
+		if !IsRetiredPreset(retired) || IsValidPreset(retired) {
+			t.Fatalf("expected %q to be retired and not active", retired)
+		}
+	}
+	if IsRetiredPreset(string(PresetHTML)) || IsRetiredPreset("nonexistent") {
+		t.Fatal("active or unknown preset must not be marked retired")
+	}
 }
