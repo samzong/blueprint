@@ -16,6 +16,7 @@ description: >
 
 Use the `blueprint` single-binary CLI for scaffolding, compilation, validation, live preview, discovery, export, and deployment.
 The installer also provides `bp` as a shorthand alias.
+Core verbs: `bp [target]` (direct zero-manifest live preview for HTML/TSX/MD or workbench), `bp new [html|app|deck]` (alias `create`), `bp preview [target]`, `bp deploy [target]` (with `--rm`, `login`, `logout`, `status`, `credentials`), and `bp list`.
 Keep `blueprint` canonical in examples, `--version`, and `--help`.
 Handle intent, content, and visual judgment in the Skill.
 

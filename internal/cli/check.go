@@ -48,7 +48,7 @@ func readTargetHTML(entry string) ([]byte, error) {
 }
 
 func checkCommand(o Options) *cobra.Command {
-	cmd := &cobra.Command{Use: "check [target]", Short: "Validate an Artifact or HTML file", Args: cobra.MaximumNArgs(1)}
+	cmd := &cobra.Command{Use: "check [target]", Short: "Validate an Artifact or HTML file", Args: cobra.MaximumNArgs(1), Hidden: true}
 	projectFlag(cmd)
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		project, _ := cmd.Flags().GetString("project")
@@ -76,7 +76,7 @@ func checkCommand(o Options) *cobra.Command {
 
 func exportCommand(o Options) *cobra.Command {
 	var format, output string
-	cmd := &cobra.Command{Use: "export [target]", Short: "Export an architecture diagram as SVG or PNG", Args: cobra.MaximumNArgs(1)}
+	cmd := &cobra.Command{Use: "export [target]", Short: "Export an architecture diagram as SVG or PNG", Args: cobra.MaximumNArgs(1), Hidden: true}
 	projectFlag(cmd)
 	cmd.Flags().StringVar(&format, "format", "svg", "Export format: svg or png")
 	cmd.Flags().StringVar(&output, "output", "", "Export path")

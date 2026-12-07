@@ -96,10 +96,22 @@ func Register(p Preset) {
 	registry[id] = p
 }
 
+func ResolveAlias(id string) PresetID {
+	switch id {
+	case "app":
+		return PresetPrototypeFull
+	case "deck":
+		return PresetSlides
+	default:
+		return PresetID(id)
+	}
+}
+
 func Lookup(id PresetID) (Preset, bool) {
+	resolved := ResolveAlias(string(id))
 	mu.RLock()
 	defer mu.RUnlock()
-	p, ok := registry[id]
+	p, ok := registry[resolved]
 	return p, ok
 }
 

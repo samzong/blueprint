@@ -46,7 +46,7 @@ func listCommand(o Options) *cobra.Command {
 }
 
 func themeCommand(o Options) *cobra.Command {
-	cmd := &cobra.Command{Use: "theme", Short: "Manage user Themes", Args: cobra.NoArgs}
+	cmd := &cobra.Command{Use: "theme", Short: "Manage user Themes", Args: cobra.NoArgs, Hidden: true}
 	list := &cobra.Command{Use: "list", Short: "List saved Themes", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
 		entries, err := themes.ListUserThemes()
 		if err != nil {
@@ -119,7 +119,7 @@ func themeCommand(o Options) *cobra.Command {
 }
 
 func paletteCommand() *cobra.Command {
-	cmd := &cobra.Command{Use: "palette", Short: "Check palette accessibility"}
+	cmd := &cobra.Command{Use: "palette", Short: "Check palette accessibility", Hidden: true}
 	var mode, kind, surface string
 	check := &cobra.Command{Use: "check <hex,...>", Short: "Check color separation and contrast", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		colors := strings.Split(args[0], ",")
