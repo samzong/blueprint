@@ -162,8 +162,10 @@ func Execute(ctx context.Context, args []string, options Options) int {
 }
 
 func NewRoot(options Options) *cobra.Command {
+	cobra.EnableCommandSorting = false
 	o, err := options.defaults()
 	root := &cobra.Command{Use: "blueprint [target]", Aliases: []string{"bp"}, Short: "Create, preview, and publish interactive web Artifacts", Version: version.Version, Args: cobra.ArbitraryArgs, SilenceErrors: true, SilenceUsage: true}
+	root.CompletionOptions.HiddenDefaultCmd = true
 	root.SetIn(o.In)
 	root.SetOut(o.Out)
 	root.SetErr(o.Err)
@@ -194,10 +196,29 @@ func NewRoot(options Options) *cobra.Command {
 	}
 	hiddenCreds := credentialsCommand(o)
 	hiddenCreds.Hidden = true
-	root.AddCommand(createCommand(o), checkCommand(o), previewCommand(o), exportCommand(o), deployCommand(o), undeployCommand(o), hiddenCreds, listCommand(o), themeCommand(o), paletteCommand())
+	root.AddCommand(
+		createCommand(o),
+		previewCommand(o),
+		deployCommand(o),
+		listCommand(o),
+		themeCommand(o),
+		checkCommand(o),
+		exportCommand(o),
+		undeployCommand(o),
+		hiddenCreds,
+		paletteCommand(),
+	)
 	bundle, bundleErr := fs.Sub(blueprint.EmbeddedSkillFS, "skill/blueprint")
 	if bundleErr == nil {
-		root.AddCommand(kitupcobra.NewSkillCommand(kitupcobra.Options{AppID: "blueprint", SkillName: "blueprint", Bundle: kitup.FSBundle(bundle, "."), CWD: o.CWD, StdinTTY: o.StdinTTY, In: o.In, Out: o.Out, Err: o.Err}))
+		skillCmd := kitupcobra.NewSkillCommand(kitupcobra.Options{AppID: "blueprint", SkillName: "blueprint", Bundle: kitup.FSBundle(bundle, "."), CWD: o.CWD, StdinTTY: o.StdinTTY, In: o.In, Out: o.Out, Err: o.Err})
+		skillCmd.Hidden = true
+		root.AddCommand(skillCmd)
+	}
+	root.InitDefaultHelpCmd()
+	for _, sub := range root.Commands() {
+		if sub.Name() == "help" {
+			sub.Hidden = true
+		}
 	}
 	return root
 }
