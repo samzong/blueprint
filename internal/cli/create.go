@@ -21,7 +21,6 @@ import (
 func (o Options) choosePreset(ctx context.Context) (string, error) {
 	choices := []huh.Option[string]{
 		huh.NewOption("html - Standalone HTML page", "html"),
-		huh.NewOption("app - Interactive React (TSX) app", "app"),
 		huh.NewOption("deck - Slides and presentation deck", "deck"),
 		huh.NewOption("archive - Searchable Markdown site", "archive"),
 		huh.NewOption("architecture - System architecture diagram", "architecture"),

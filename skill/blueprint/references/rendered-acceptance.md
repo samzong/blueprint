@@ -1,6 +1,6 @@
 # Rendered acceptance
 
-Apply this procedure before delivering `html`, `prototype-lite`, or `prototype-full`, including a rebuild or upgrade.
+Apply this procedure before delivering `html`, including a rebuild or upgrade.
 `blueprint check` proves structure.
 It does not execute scripts or prove visual quality.
 This procedure does not select a Theme or change the `html` scaffold.
@@ -25,7 +25,6 @@ Keep its process ID and give the user the printed URL with this short manual che
 
 - Inspect wide and narrow layouts for clipping, overlap, readability, and contrast.
 - Operate controls and links. Use Tab, Shift+Tab, Enter, and Space to inspect keyboard order and visible focus.
-- For prototypes, complete the selected flow through failure and recovery.
 
 Report rendered acceptance as `unverified (no host browser automation)`.
 A successful preview or browser launch does not prove visual acceptance.
@@ -45,7 +44,7 @@ Enable console capture before navigating to the exact preview URL, or enable cap
 Save startup messages before any operation that clears the event buffer.
 Inspect errors, exceptions, warnings, and failed resources.
 Explain unrelated warnings with evidence instead of hiding them.
-Wait for the Artifact's actual content before capturing asynchronous views, because a load event alone does not prove that React mounted.
+Wait for the Artifact's actual content before capturing asynchronous views, because a load event alone does not prove that asynchronous scripts rendered.
 
 ## Run the DOM and SVG probes
 
@@ -88,8 +87,7 @@ At both viewport sizes, perform these checks on the rendered page:
 3. Inspect the snapshot for named buttons and labeled inputs. Fix empty names or missing labels in the rendered controls.
 4. Operate every visible control and link in its intended scope. For external actions, inspect the destination without executing an unauthorized action.
 5. Use Tab, Shift+Tab, Enter, and Space where applicable. Make sure that focus stays visible and follows the task order.
-6. For prototypes, execute the selected flow's failure and recovery using the [prototype contract](preset-prototype.md).
-7. Collect console events after the flow. Fix Artifact errors and broken states before rerunning the affected checks.
+6. Collect console events after the flow. Fix Artifact errors and broken states before rerunning the affected checks.
 
 Measure page overflow at both widths and after state changes (`pageWidth <= viewport`).
 Do not mask overflow with page-level `overflow-x: hidden`.
@@ -108,7 +106,7 @@ Keep the acceptance evidence outside published content and record in the handoff
 
 - Artifact entry URL and the exact version or files tested.
 - Viewport sizes, screenshot paths, and what you observed when opening each image.
-- Controls and keyboard paths exercised, including the prototype failure and recovery result.
+- Controls and keyboard paths exercised.
 - Page-width measurements, color pairs, palette results, unresolved elements, console findings, corrections, and anything still unverified.
 
 Close the browser session and stop your preview process after acceptance, keeping a result page only when the user needs it to continue.

@@ -4,8 +4,8 @@ import "testing"
 
 func TestCanonicalPresetIDs(t *testing.T) {
 	ids := AllIDs()
-	if len(ids) != 10 {
-		t.Fatalf("expected 10 canonical presets, got %d", len(ids))
+	if len(ids) != 7 {
+		t.Fatalf("expected 7 canonical presets, got %d", len(ids))
 	}
 	for _, id := range ids {
 		if !IsValidPreset(string(id)) {
@@ -14,5 +14,8 @@ func TestCanonicalPresetIDs(t *testing.T) {
 	}
 	if IsValidPreset("nonexistent") {
 		t.Fatal("expected unknown preset to be invalid")
+	}
+	if ResolveAlias("deck") != PresetSlides {
+		t.Fatalf("expected deck alias to resolve to %q, got %q", PresetSlides, ResolveAlias("deck"))
 	}
 }

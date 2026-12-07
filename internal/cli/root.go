@@ -25,11 +25,9 @@ import (
 	_ "github.com/samzong/blueprint/presets/architecture"
 	_ "github.com/samzong/blueprint/presets/archive"
 	_ "github.com/samzong/blueprint/presets/briefing"
-	_ "github.com/samzong/blueprint/presets/dossier"
 	_ "github.com/samzong/blueprint/presets/html"
 	_ "github.com/samzong/blueprint/presets/pitch"
 	_ "github.com/samzong/blueprint/presets/progress"
-	_ "github.com/samzong/blueprint/presets/prototype"
 	_ "github.com/samzong/blueprint/presets/slides"
 )
 

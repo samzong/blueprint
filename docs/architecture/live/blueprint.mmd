@@ -19,11 +19,10 @@ flowchart TB
     subgraph CLI["blueprint / bp Single Static Binary (Go, CGO_ENABLED=0)"]
         direction TB
         Entry["CLI & Dual-Mode UX<br/>cmd/blueprint · bp [target] · new · preview · deploy · list · theme<br/>cobra + fang/v2 · bubbletea/v2 minimal TUI · zero-ANSI fast path"]:::cli
-        Catalog["Preset Registry (internal/catalog)<br/>Preset interface: Create · Check · StageSite<br/>Core shapes: html · app · deck (+ archive · architecture · progress)"]:::cli
+        Catalog["Preset Registry (internal/catalog)<br/>Preset interface: Create · Check · StageSite<br/>Presets: html · deck (slides · pitch · briefing) · archive · architecture · progress"]:::cli
         Workspace["Workspace & Themes (internal/workspace · themes · palette)<br/>os.Root boundary · .blueprint.json · 0600 credentials & OAuth token<br/>mtime-validated project index · OKLab/CVD · universal STYLE.md"]:::cli
         HtmlSvg["Validation & Graphics (internal/htmlkit · svgkit)<br/>tdewolff/parse/v2 zero-alloc CSS/URL · x/net/html single-pass<br/>goldmark Markdown index · wazero AOT-cached resvg.wasm + CJK font check"]:::cli
-        Bundler["In-Process Frontend Engine (internal/bundler)<br/>in-process evanw/esbuild · browser importmap (esm.sh React 19 + npm packages)<br/>Tailwind v4 browser CDN + @theme inline tokens · local node_modules override"]:::cli
-        Delivery["Delivery Engine (internal/delivery)<br/>127.0.0.1 HTTP + fsnotify + SSE live reload (zero-manifest HTML/TSX/MD)<br/>native HTTP/2 Cloudflare Direct Upload · Delete · OAuth 2.0 PKCE"]:::cli
+        Delivery["Delivery Engine (internal/delivery)<br/>127.0.0.1 HTTP + fsnotify + SSE live reload (zero-manifest HTML/MD)<br/>native HTTP/2 Cloudflare Direct Upload · Delete · OAuth 2.0 PKCE"]:::cli
         Embed["Embedded Assets (embed.go)<br/>skill/blueprint · reveal.js · deck.js · thin :where() CSS"]:::catalog
 
         Entry --> Catalog
@@ -31,14 +30,12 @@ flowchart TB
         Entry --> Delivery
         Catalog --> Workspace
         Catalog --> HtmlSvg
-        Catalog --> Bundler
         Catalog --> Embed
-        Delivery --> Bundler
         Delivery --> Catalog
     end
 
     ThemeStore["Trusted user theme store<br/>$BLUEPRINT_CONFIG_DIR or ~/.config/blueprint<br/>themes/{id}/STYLE.md · optional theme.json"]:::external
-    Artifact["Managed Artifact<br/>portable HTML / bundled TSX / SVG<br/>.blueprint.json · optional .blueprint/theme/"]:::artifact
+    Artifact["Managed Artifact<br/>portable HTML / Markdown archive / SVG<br/>.blueprint.json · optional .blueprint/theme/"]:::artifact
     Preview["Local Preview & Browser<br/>127.0.0.1 HTTP + SSE live reload"]:::external
     Cloudflare["Cloudflare Workers Static Assets<br/>HTTP/2 direct upload (<=25 MiB) · optional Basic Auth gate"]:::external
 

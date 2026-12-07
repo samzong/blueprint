@@ -10,7 +10,6 @@ require (
 	github.com/a-h/templ v0.3.1118
 	github.com/charmbracelet/x/ansi v0.12.0
 	github.com/charmbracelet/x/term v0.2.2
-	github.com/evanw/esbuild v0.25.12
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/lathe-cli/kitup/go v0.1.6
 	github.com/lathe-cli/kitup/go-cobra v0.1.6

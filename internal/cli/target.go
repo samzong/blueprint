@@ -20,7 +20,6 @@ type targetKind int
 
 const (
 	kindHTML targetKind = iota
-	kindTSX
 	kindMarkdown
 )
 
@@ -171,8 +170,6 @@ func (o Options) selectTarget(ctx context.Context, action targetAction, args []s
 func unmanagedTarget(path string, isDir bool) *target {
 	if !isDir {
 		switch strings.ToLower(filepath.Ext(path)) {
-		case ".tsx", ".jsx":
-			return &target{Path: path, Entry: path, Kind: kindTSX}
 		case ".md", ".markdown":
 			return &target{Path: path, Entry: path, Kind: kindMarkdown}
 		default:
@@ -182,12 +179,6 @@ func unmanagedTarget(path string, isDir bool) *target {
 	indexPath := filepath.Join(path, "index.html")
 	if _, err := os.Lstat(indexPath); err == nil {
 		return &target{Path: path, Entry: indexPath, Directory: true, Kind: kindHTML}
-	}
-	for _, candidate := range []string{"src/main.tsx", "src/App.tsx", "main.tsx", "App.tsx", "index.tsx"} {
-		full := filepath.Join(path, filepath.FromSlash(candidate))
-		if info, err := os.Lstat(full); err == nil && info.Mode().IsRegular() {
-			return &target{Path: path, Entry: full, Directory: true, Kind: kindTSX}
-		}
 	}
 	if archive.HasMarkdownFiles(path) {
 		return &target{Path: path, Entry: path, Directory: true, Kind: kindMarkdown}

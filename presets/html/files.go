@@ -2,7 +2,6 @@ package html
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"html"
 	"io/fs"
@@ -70,11 +69,6 @@ func Scaffold(project, preset string) error {
 		switch filepath.Ext(rel) {
 		case ".html":
 			replacement = html.EscapeString
-		case ".ts", ".tsx":
-			replacement = func(value string) string {
-				encoded, _ := json.Marshal(value)
-				return string(encoded[1 : len(encoded)-1])
-			}
 		}
 		data = []byte(strings.NewReplacer("__PROJECT_TITLE__", replacement(title), "__PROJECT_NAME__", replacement(name)).Replace(string(data)))
 		file, err := root.OpenFile(filepath.FromSlash(rel), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)

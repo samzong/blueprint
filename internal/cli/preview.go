@@ -10,7 +10,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/samzong/blueprint/internal/bundler"
 	"github.com/samzong/blueprint/internal/catalog"
 	"github.com/samzong/blueprint/internal/delivery"
 	"github.com/samzong/blueprint/internal/htmlkit"
@@ -37,31 +36,6 @@ func stageTarget(ctx context.Context, t *target, dst string) (catalog.SiteOutput
 			return catalog.SiteOutput{}, err
 		}
 		return t.Preset.StageSite(catalog.BuildContext{Context: ctx, ProjectRoot: t.Project.Root}, dst)
-	}
-	if t.Kind == kindTSX {
-		projectRoot := t.Path
-		if !t.Directory {
-			projectRoot = filepath.Dir(t.Path)
-		}
-		if err := workspace.AssertSafeSiteDirectory(projectRoot); err != nil {
-			return catalog.SiteOutput{}, err
-		}
-		relEntry, err := filepath.Rel(projectRoot, t.Entry)
-		if err != nil {
-			return catalog.SiteOutput{}, err
-		}
-		title := strings.TrimSuffix(filepath.Base(t.Path), filepath.Ext(t.Path))
-		result, err := bundler.BundleAppDir(ctx, bundler.AppBundleOptions{
-			ProjectRoot: projectRoot,
-			EntryPath:   filepath.ToSlash(relEntry),
-			OutDir:      dst,
-			Title:       title,
-			Minify:      true,
-		})
-		if err != nil {
-			return catalog.SiteOutput{}, err
-		}
-		return catalog.SiteOutput{RootDir: dst, EntryFile: result.EntryHTML}, nil
 	}
 	if t.Kind == kindMarkdown {
 		dir := t.Path
@@ -132,7 +106,7 @@ func (o Options) preview(ctx context.Context, t *target, additional string, port
 			return err
 		}
 	}
-	directCompiled := t.Project == nil && (t.Kind == kindTSX || t.Kind == kindMarkdown)
+	directCompiled := t.Project == nil && t.Kind == kindMarkdown
 	if t.Project == nil && t.Directory && !directCompiled {
 		if _, err := os.Stat(filepath.Join(t.Path, "index.html")); os.IsNotExist(err) {
 			candidates, err := filepath.Glob(filepath.Join(t.Path, "*.html"))
