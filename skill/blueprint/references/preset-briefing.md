@@ -41,7 +41,7 @@ Omit `data-rail-title` unless the navigation rail label must differ from the hea
 Generated briefings track the active slide in the URL hash and open directly to a valid slide hash.
 
 Split a slide before its content crowds the viewport.
-`blueprint check` enforces a conservative static capacity budget of 900 visible characters, 8 top-level list items, and 3 list nesting levels per leaf `<section>` unless `data-density="allow"` is set.
+`blueprint check` enforces a conservative static capacity budget of 1600 visible characters, 8 top-level list items, and 3 list nesting levels per leaf `<section>` unless `data-density="allow"` is set.
 
 ## Styling
 

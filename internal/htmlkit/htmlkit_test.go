@@ -313,7 +313,7 @@ func TestSourceHashAndFastStamp(t *testing.T) {
 
 func TestCheckPresentationCapacity_OpenAesthetics(t *testing.T) {
 	cleanOpen := []byte(`<!DOCTYPE html><html><body>
-		<section class="custom-cover" id="opening"><h1>Arbitrary Structure</h1><p>No #hero, #solution, #cta, .slide-tag, or .slide-inner required.</p></section>
+		<section class="custom-cover" id="opening"><h1>Arbitrary Structure</h1><p>No #hero, #solution, #cta, .slide-tag, or .slide-inner required.</p><aside class="notes">` + strings.Repeat("speaker note ", 150) + `</aside></section>
 		<section><ul><li>1</li><li>2</li><li>3</li><li>4</li><li>5</li><li>6</li><li>7</li><li>8</li></ul></section>
 		<section data-density="allow"><p>` + strings.Repeat("word ", 250) + `</p></section>
 	</body></html>`)
@@ -326,15 +326,27 @@ func TestCheckPresentationCapacity_OpenAesthetics(t *testing.T) {
 			<ul><li>1</li><li>2</li><li>3</li><li>4</li><li>5</li><li>6</li><li>7</li><li>8</li><li>9</li></ul>
 		</section>
 		<section>
-			<p>` + strings.Repeat("a", 901) + `</p>
+			<p>` + strings.Repeat("a", 1601) + `</p>
 		</section>
 		<section>
 			<ul><li>L1<ul><li>L2<ul><li>L3<ul><li>L4</li></ul></li></ul></li></ul></li></ul>
 		</section>
+		<section class="notes">
+			<p>` + strings.Repeat("b", 1601) + `</p>
+		</section>
+		<section>
+			<div class="notes">` + strings.Repeat("c", 1601) + `</div>
+		</section>
 	`)
 	issues := CheckPresentationCapacity(overflow)
-	if len(issues) != 3 {
-		t.Fatalf("expected 3 capacity issues, got %v", issues)
+	if len(issues) != 5 {
+		t.Fatalf("expected 5 capacity issues, got %v", issues)
+	}
+	if issues[3].Index != 3 || issues[3].Code != "text-overflow" {
+		t.Errorf("unexpected issue[3]: %+v", issues[3])
+	}
+	if issues[4].Index != 4 || issues[4].Code != "text-overflow" {
+		t.Errorf("unexpected issue[4]: %+v", issues[4])
 	}
 	if issues[0].Index != 0 || issues[0].Code != "too-many-list-items" {
 		t.Errorf("unexpected issue[0]: %+v", issues[0])

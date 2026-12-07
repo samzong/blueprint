@@ -366,6 +366,42 @@ func TestListProjectsAccuracyAndCancellation(t *testing.T) {
 	}
 }
 
+func TestListProjectsDetectsSourceAndHTMLTheme(t *testing.T) {
+	root := t.TempDir()
+	slidesDir := filepath.Join(root, "slides-demo")
+	writeFixture(t, filepath.Join(slidesDir, "index.html"), `<!doctype html><html data-blueprint-preset="slides"></html>`)
+	writeFixture(t, filepath.Join(slidesDir, "src", "slides.json"), `{"title":"Demo","theme":"dify-x"}`)
+	writeFixture(t, filepath.Join(slidesDir, "src", "style.css"), `body{}`)
+	m1 := fixtureManifest()
+	m1.Name, m1.Preset, m1.ProjectID = "slides-demo", "slides", "id-slides"
+	if err := WriteManifest(slidesDir, m1); err != nil {
+		t.Fatal(err)
+	}
+
+	archiveDir := filepath.Join(root, "archive-demo")
+	writeFixture(t, filepath.Join(archiveDir, "index.html"), `<!doctype html><html lang="en" data-blueprint-preset="archive" data-blueprint-theme="win98-web"></html>`)
+	m2 := fixtureManifest()
+	m2.Name, m2.Preset, m2.ProjectID = "archive-demo", "archive", "id-archive"
+	if err := WriteManifest(archiveDir, m2); err != nil {
+		t.Fatal(err)
+	}
+
+	projects, err := ListProjects(context.Background(), root, ListOptions{})
+	if err != nil || len(projects) != 2 {
+		t.Fatalf("projects=%+v err=%v", projects, err)
+	}
+	byName := map[string]ProjectSummary{}
+	for _, p := range projects {
+		byName[p.Name] = p
+	}
+	if byName["slides-demo"].Theme == nil || *byName["slides-demo"].Theme != "dify-x" || !byName["slides-demo"].CustomStyle {
+		t.Fatalf("unexpected slides-demo summary: %+v", byName["slides-demo"])
+	}
+	if byName["archive-demo"].Theme == nil || *byName["archive-demo"].Theme != "win98-web" {
+		t.Fatalf("unexpected archive-demo summary: %+v", byName["archive-demo"])
+	}
+}
+
 func BenchmarkListProjects(b *testing.B) {
 	root := seedProjects(b, 32)
 	b.ResetTimer()

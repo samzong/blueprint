@@ -303,3 +303,21 @@ func TestWarmBuildSpeed(t *testing.T) {
 		t.Fatalf("warm build exceeded 50ms: %s", fastest)
 	}
 }
+
+func TestTailwindCSSImportShimWithoutNodeModules(t *testing.T) {
+	root := t.TempDir()
+	writeFixture(t, root, "src/index.css", `@import "tailwindcss";`+"\n"+`.custom-card{border-radius:12px}`)
+	writeFixture(t, root, "src/main.tsx", `import "./index.css";`+"\n"+counterEntry)
+	out := t.TempDir()
+	result, err := BundleAppDir(context.Background(), AppBundleOptions{ProjectRoot: root, EntryPath: "src/main.tsx", OutDir: out, Minify: true})
+	if err != nil {
+		t.Fatalf("expected tailwindcss import shim to succeed without node_modules: %v", err)
+	}
+	css, err := os.ReadFile(filepath.Join(out, "assets", "app.css"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(css, []byte("custom-card")) || !bytes.Contains(css, []byte("rounded-lg")) {
+		t.Fatalf("missing custom or utility CSS in %s: %s", result.EntryHTML, css)
+	}
+}
