@@ -10,12 +10,14 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/samzong/blueprint/internal/bundler"
 	"github.com/samzong/blueprint/internal/catalog"
 	"github.com/samzong/blueprint/internal/delivery"
 	"github.com/samzong/blueprint/internal/htmlkit"
 	"github.com/samzong/blueprint/internal/themes"
 	"github.com/samzong/blueprint/internal/tui"
 	"github.com/samzong/blueprint/internal/workspace"
+	"github.com/samzong/blueprint/presets/archive"
 	"github.com/spf13/cobra"
 )
 
@@ -35,6 +37,41 @@ func stageTarget(ctx context.Context, t *target, dst string) (catalog.SiteOutput
 			return catalog.SiteOutput{}, err
 		}
 		return t.Preset.StageSite(catalog.BuildContext{Context: ctx, ProjectRoot: t.Project.Root}, dst)
+	}
+	if t.Kind == kindTSX {
+		projectRoot := t.Path
+		if !t.Directory {
+			projectRoot = filepath.Dir(t.Path)
+		}
+		if err := workspace.AssertSafeSiteDirectory(projectRoot); err != nil {
+			return catalog.SiteOutput{}, err
+		}
+		relEntry, err := filepath.Rel(projectRoot, t.Entry)
+		if err != nil {
+			return catalog.SiteOutput{}, err
+		}
+		title := strings.TrimSuffix(filepath.Base(t.Path), filepath.Ext(t.Path))
+		result, err := bundler.BundleAppDir(ctx, bundler.AppBundleOptions{
+			ProjectRoot: projectRoot,
+			EntryPath:   filepath.ToSlash(relEntry),
+			OutDir:      dst,
+			Title:       title,
+			Minify:      true,
+		})
+		if err != nil {
+			return catalog.SiteOutput{}, err
+		}
+		return catalog.SiteOutput{RootDir: dst, EntryFile: result.EntryHTML}, nil
+	}
+	if t.Kind == kindMarkdown {
+		dir := t.Path
+		if !t.Directory {
+			dir = filepath.Dir(t.Path)
+		}
+		if err := workspace.AssertSafeSiteDirectory(dir); err != nil {
+			return catalog.SiteOutput{}, err
+		}
+		return archive.StageMarkdown(ctx, t.Path, dst)
 	}
 	if err := checkTarget(ctx, t); err != nil {
 		return catalog.SiteOutput{}, err
@@ -58,19 +95,25 @@ func stageTarget(ctx context.Context, t *target, dst string) (catalog.SiteOutput
 func previewCommand(o Options) *cobra.Command {
 	var root string
 	var port int
-	var open bool
+	var open, noOpen bool
 	cmd := &cobra.Command{Use: "preview [target]", Short: "Preview an Artifact with live reload", Args: cobra.MaximumNArgs(1)}
 	projectFlag(cmd)
 	cmd.Flags().StringVar(&root, "root", "", "Additional safe static directory")
 	cmd.Flags().IntVar(&port, "port", 0, "Local port (0 selects an available port)")
 	cmd.Flags().BoolVar(&open, "open", false, "Open the browser")
+	cmd.Flags().BoolVar(&noOpen, "no-open", false, "Do not open the browser automatically")
+	cmd.MarkFlagsMutuallyExclusive("open", "no-open")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		project, _ := cmd.Flags().GetString("project")
 		t, err := o.selectTarget(cmd.Context(), actionPreview, args, project)
 		if err != nil {
 			return err
 		}
-		return o.preview(cmd.Context(), t, root, port, open)
+		shouldOpen := open
+		if !cmd.Flags().Changed("open") && !cmd.Flags().Changed("no-open") {
+			shouldOpen = o.Interactive
+		}
+		return o.preview(cmd.Context(), t, root, port, shouldOpen)
 	}
 	return cmd
 }
@@ -89,7 +132,8 @@ func (o Options) preview(ctx context.Context, t *target, additional string, port
 			return err
 		}
 	}
-	if t.Project == nil && t.Directory {
+	directCompiled := t.Project == nil && (t.Kind == kindTSX || t.Kind == kindMarkdown)
+	if t.Project == nil && t.Directory && !directCompiled {
 		if _, err := os.Stat(filepath.Join(t.Path, "index.html")); os.IsNotExist(err) {
 			candidates, err := filepath.Glob(filepath.Join(t.Path, "*.html"))
 			if err != nil {
@@ -100,7 +144,7 @@ func (o Options) preview(ctx context.Context, t *target, additional string, port
 			return err
 		}
 	}
-	standalone := t.Project == nil && !t.Directory
+	standalone := t.Project == nil && !t.Directory && !directCompiled
 	rooted := false
 	if standalone {
 		raw, err := readTargetHTML(t.Entry)
@@ -129,7 +173,7 @@ func (o Options) preview(ctx context.Context, t *target, additional string, port
 	var server *delivery.PreviewServer
 	var mu sync.Mutex
 	ready := make(chan struct{})
-	if standalone && !rooted || t.Project != nil && t.Project.Manifest.Preset != catalog.PresetHTML {
+	if standalone && !rooted || directCompiled || t.Project != nil && t.Project.Manifest.Preset != catalog.PresetHTML {
 		var err error
 		parent, err = os.MkdirTemp("", "blueprint-preview-")
 		if err != nil {
@@ -171,6 +215,8 @@ func (o Options) preview(ctx context.Context, t *target, additional string, port
 		opts.RootDir, opts.EntryPath = site.RootDir, site.EntryFile
 		if standalone {
 			opts.WatchPaths = []string{t.Entry}
+		} else if directCompiled {
+			opts.WatchPaths = []string{t.Path}
 		} else {
 			for _, name := range []string{"src", "index.html"} {
 				path := filepath.Join(t.Project.Root, name)

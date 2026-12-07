@@ -2,15 +2,18 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
 	"github.com/samzong/blueprint/internal/tui"
+	"github.com/samzong/blueprint/internal/workspace"
 )
 
 type terminalAction struct {
@@ -33,6 +36,9 @@ func (a *terminalAction) Run() error {
 }
 
 func runWorkbench(ctx context.Context, o Options) error {
+	if projects, err := workspace.ListProjects(ctx, o.CWD, workspace.ListOptions{}); err == nil && len(projects) == 0 {
+		return runQuickStart(ctx, o)
+	}
 	action := func(run func(Options) (string, error)) tea.Cmd {
 		ta := &terminalAction{options: o, run: run}
 		return tea.Exec(ta, func(err error) tea.Msg {
@@ -107,17 +113,56 @@ func runWorkbench(ctx context.Context, o Options) error {
 		return err
 	}
 	if previewPath != "" {
-		t, err := o.selectTarget(ctx, actionPreview, []string{previewPath}, "")
-		if err != nil {
-			return err
-		}
-		previewCtx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
-		defer stop()
-		err = o.preview(previewCtx, t, "", 0, true)
-		if previewCtx.Err() != nil {
+		return runForegroundPreview(ctx, o, previewPath)
+	}
+	return nil
+}
+
+func runForegroundPreview(ctx context.Context, o Options, path string) error {
+	t, err := o.selectTarget(ctx, actionPreview, []string{path}, "")
+	if err != nil {
+		return err
+	}
+	previewCtx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	err = o.preview(previewCtx, t, "", 0, true)
+	if previewCtx.Err() != nil {
+		return nil
+	}
+	return err
+}
+
+func runQuickStart(ctx context.Context, o Options) error {
+	preset := "html"
+	directory := "my-artifact"
+	form := huh.NewForm(huh.NewGroup(
+		huh.NewSelect[string]().
+			Title("No Artifacts here — start a new one").
+			Options(
+				huh.NewOption("html - Standalone HTML page", "html"),
+				huh.NewOption("prototype-full - React TSX app without Node", "prototype-full"),
+				huh.NewOption("prototype-lite - Single-file React prototype", "prototype-lite"),
+			).
+			Value(&preset),
+		huh.NewInput().
+			Title("Directory").
+			Value(&directory).
+			Validate(func(s string) error {
+				if strings.TrimSpace(s) == "" {
+					return fmt.Errorf("enter a directory")
+				}
+				return nil
+			}),
+	)).WithInput(o.In).WithOutput(o.ttyOutput())
+	if err := form.RunWithContext(ctx); err != nil {
+		if errors.Is(err, huh.ErrUserAborted) || ctx.Err() != nil {
 			return nil
 		}
 		return err
 	}
-	return nil
+	targetDir := o.path(strings.TrimSpace(directory))
+	if err := o.create(ctx, preset, targetDir, "", "", false); err != nil {
+		return err
+	}
+	return runForegroundPreview(ctx, o, targetDir)
 }

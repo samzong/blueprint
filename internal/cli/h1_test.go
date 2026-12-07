@@ -478,7 +478,7 @@ sys.exit(os.waitstatus_to_exitcode(status))
 `
 	probe := exec.Command(python, "-c", script, os.Args[0])
 	out, err := probe.CombinedOutput()
-	if err != nil || bytes.ContainsAny(out, "\x1b") || bytes.Contains(out, []byte("Select an Artifact")) {
+	if err != nil || bytes.ContainsAny(out, "\x1b") || bytes.Contains(out, []byte("Blueprint ·")) {
 		t.Fatalf("JSON launched an interactive form: %v: %q", err, out)
 	}
 }

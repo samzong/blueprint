@@ -161,7 +161,7 @@ func Execute(ctx context.Context, args []string, options Options) int {
 
 func NewRoot(options Options) *cobra.Command {
 	o, err := options.defaults()
-	root := &cobra.Command{Use: "blueprint", Aliases: []string{"bp"}, Short: "Create and deliver managed Artifacts without Node", Version: version.Version, SilenceErrors: true, SilenceUsage: true}
+	root := &cobra.Command{Use: "blueprint [target]", Aliases: []string{"bp"}, Short: "Create and deliver managed Artifacts without Node", Version: version.Version, Args: cobra.MaximumNArgs(1), SilenceErrors: true, SilenceUsage: true}
 	root.SetIn(o.In)
 	root.SetOut(o.Out)
 	root.SetErr(o.Err)
@@ -173,7 +173,14 @@ func NewRoot(options Options) *cobra.Command {
 			return err
 		}
 		if len(args) > 0 {
-			return fmt.Errorf("unknown command %q", args[0])
+			t, selectErr := o.selectTarget(cmd.Context(), actionPreview, args, "")
+			if selectErr != nil {
+				if _, statErr := os.Lstat(o.path(args[0])); os.IsNotExist(statErr) {
+					return fmt.Errorf("unknown command %q", args[0])
+				}
+				return selectErr
+			}
+			return o.preview(cmd.Context(), t, "", 0, o.Interactive)
 		}
 		if o.Interactive {
 			return runWorkbench(cmd.Context(), o)
