@@ -8,9 +8,27 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
+
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
 
 func TestDirectZeroManifestStagingTSXAndMarkdown(t *testing.T) {
 	root := isolated(t)
@@ -77,7 +95,7 @@ func TestRootDirectTargetPreviewAndUnknownCommand(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	var out, errBuf bytes.Buffer
+	var out, errBuf syncBuffer
 	done := make(chan int, 1)
 	go func() {
 		done <- Execute(ctx, []string{page}, Options{CWD: root, In: strings.NewReader(""), Out: &out, Err: &errBuf})
