@@ -422,3 +422,92 @@ func TestThemePlanResolution(t *testing.T) {
 		t.Fatal("validated bytes leaked to plan JSON")
 	}
 }
+
+func TestDefaultThemeCompatibilityAndPaletteTokenCSS(t *testing.T) {
+	config := themeStore(t)
+	put(t, config, "themes/html-only/STYLE.md", "# HTML Only")
+	put(t, config, "themes/html-only/theme.json", `{"preset":"html"}`)
+	if _, err := SetDefaultTheme("html-only"); err != nil {
+		t.Fatal(err)
+	}
+	htmlPlan, err := ResolveThemePlan(t.TempDir(), catalog.PresetHTML, "", false)
+	if err != nil || htmlPlan.AnnouncedThemeID != "html-only" || htmlPlan.ValidatedTheme == nil || htmlPlan.SkippedDefaultID != "" {
+		t.Fatalf("html-only default failed on html: %+v err=%v", htmlPlan, err)
+	}
+	for _, preset := range []catalog.PresetID{catalog.PresetArchive, catalog.PresetSlides, catalog.PresetPitch, catalog.PresetBriefing} {
+		plan, err := ResolveThemePlan(t.TempDir(), preset, "", false)
+		if err != nil {
+			t.Fatalf("html-only default failed on %s: %v", preset, err)
+		}
+		if plan.AnnouncedThemeID != "" || plan.ValidatedTheme != nil || plan.ThemeRecord != nil || plan.SkippedDefaultID != "html-only" {
+			t.Fatalf("html-only default not skipped cleanly on %s: %+v", preset, plan)
+		}
+		if _, err := ResolveThemePlan(t.TempDir(), preset, "html-only", false); err == nil {
+			t.Fatalf("explicit --theme html-only accepted on %s", preset)
+		}
+	}
+
+	put(t, config, "config.json", `{"defaults":{"html":"win98-web"}}`)
+	legacyHTML, err := ResolveThemePlan(t.TempDir(), catalog.PresetHTML, "", false)
+	if err != nil || legacyHTML.AnnouncedThemeID != "win98-web" || legacyHTML.TokenCSS == "" || !legacyHTML.RemoveSnapshot || legacyHTML.SkippedDefaultID != "" {
+		t.Fatalf("legacy default failed on html: %+v err=%v", legacyHTML, err)
+	}
+	for _, preset := range []catalog.PresetID{catalog.PresetArchive, catalog.PresetSlides} {
+		plan, err := ResolveThemePlan(t.TempDir(), preset, "", false)
+		if err != nil {
+			t.Fatalf("legacy default failed on %s: %v", preset, err)
+		}
+		if plan.AnnouncedThemeID != "" || plan.TokenCSS != "" || plan.RemoveSnapshot || plan.SkippedDefaultID != "win98-web" {
+			t.Fatalf("legacy default not skipped cleanly on %s: %+v", preset, plan)
+		}
+	}
+
+	if got := PaletteTokenCSS(nil); got != "" {
+		t.Fatalf("expected empty CSS for nil palettes, got %q", got)
+	}
+	css := PaletteTokenCSS(map[string]ModePalette{
+		"light": {
+			Surfaces: map[string]string{"bg": "#ffffff"},
+			Text:     map[string]string{"fg": "#111111"},
+			Marks:    map[string]string{"accent": "#0033ff"},
+		},
+		"dark": {
+			Surfaces: map[string]string{"bg": "#0b0d12", "surface": "#161a24"},
+			Text:     map[string]string{"fg": "#f5f7fa", "muted": "#9aa4b2"},
+			Marks:    map[string]string{"accent": "#60a5fa"},
+		},
+	})
+	for _, want := range []string{
+		":where(:root){",
+		"--bp-bg:#ffffff;",
+		"--bp-surface:#ffffff;",
+		"--bp-fg:#111111;",
+		"--bp-muted:#111111;",
+		"--bp-border:#111111;",
+		"--bp-accent:#0033ff;",
+		"@media(prefers-color-scheme:dark){:where(:root){",
+		"--bp-bg:#0b0d12;",
+		"--bp-surface:#161a24;",
+		"--bp-muted:#9aa4b2;",
+	} {
+		if !strings.Contains(css, want) {
+			t.Fatalf("PaletteTokenCSS missing %q in %s", want, css)
+		}
+	}
+
+	darkOnly := PaletteTokenCSS(map[string]ModePalette{
+		"dark": {
+			Surfaces: map[string]string{"bg": "#0b0d12", "surface": "#161a24"},
+			Text:     map[string]string{"fg": "#f5f7fa", "muted": "#9aa4b2"},
+			Marks:    map[string]string{"accent": "#60a5fa"},
+		},
+	})
+	if strings.Contains(darkOnly, "@media(prefers-color-scheme:dark)") {
+		t.Fatalf("dark-only PaletteTokenCSS wrapped in media query: %s", darkOnly)
+	}
+	for _, want := range []string{":where(:root){", "--bp-bg:#0b0d12;", "--bp-fg:#f5f7fa;", "--bp-accent:#60a5fa;"} {
+		if !strings.Contains(darkOnly, want) {
+			t.Fatalf("dark-only PaletteTokenCSS missing %q in %s", want, darkOnly)
+		}
+	}
+}

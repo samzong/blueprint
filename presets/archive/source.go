@@ -23,6 +23,7 @@ type archiveConfig struct {
 	Lang         string
 	SourceURL    string
 	DownloadName string
+	Theme        string
 }
 
 type archivePayload struct {
@@ -161,11 +162,21 @@ func parseArchiveConfig(raw []byte, filename string, projectRoot string) (archiv
 		downloadName = s
 	}
 
+	theme := ""
+	if rawTheme, exists := fields["theme"]; exists {
+		var s string
+		if err := json.Unmarshal(rawTheme, &s); err != nil || strings.TrimSpace(s) == "" {
+			return archiveConfig{}, fmt.Errorf("%s: theme must be a non-empty string", filename)
+		}
+		theme = strings.TrimSpace(s)
+	}
+
 	return archiveConfig{
 		Title:        title,
 		Lang:         lang,
 		SourceURL:    sourceURL,
 		DownloadName: downloadName,
+		Theme:        theme,
 	}, nil
 }
 

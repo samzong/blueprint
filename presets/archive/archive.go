@@ -73,14 +73,17 @@ func (p *Preset) Create(ctx catalog.BuildContext) (string, error) {
 		return "", err
 	}
 
-	plan, err := themes.ResolveThemePlan(projectRoot, catalog.PresetArchive, ctx.ThemeID, ctx.NoTheme)
+	cfg, docs, sourceFiles, customCSS, runtimeJS, err := loadAndValidateInputs(projectRoot)
 	if err != nil {
 		return "", err
 	}
 
-	built, sourceFiles, err := compileArchive(projectRoot, plan.TokenCSS)
+	plan, activeThemeID, themeCSS, err := resolveCreateTheme(projectRoot, ctx, cfg)
 	if err != nil {
 		return "", err
+	}
+	if closingStylePattern.MatchString(themeCSS) {
+		return "", fmt.Errorf("theme CSS contains </style")
 	}
 
 	entryFile := filepath.Join(projectRoot, "index.html")
@@ -91,7 +94,7 @@ func (p *Preset) Create(ctx catalog.BuildContext) (string, error) {
 		}
 	}
 
-	if err := writeArchiveBundle(projectRoot, sourceFiles, entryFile, built); err != nil {
+	if err := validateWriteTargets(projectRoot, sourceFiles, entryFile); err != nil {
 		return "", err
 	}
 
@@ -104,6 +107,21 @@ func (p *Preset) Create(ctx catalog.BuildContext) (string, error) {
 		if _, err := themes.ApplySnapshot(projectRoot, plan.ValidatedTheme); err != nil {
 			return "", err
 		}
+	}
+
+	themeFiles, err := collectThemeSnapshotFiles(projectRoot)
+	if err != nil {
+		return "", err
+	}
+	hashFiles := append(append([]string(nil), sourceFiles...), themeFiles...)
+
+	built, err := buildArchive(projectRoot, cfg, docs, hashFiles, customCSS, runtimeJS, activeThemeID, themeCSS)
+	if err != nil {
+		return "", err
+	}
+
+	if err := writeArchiveBundle(entryFile, built); err != nil {
+		return "", err
 	}
 
 	if isInsideDir(projectRoot, entryFile) {
@@ -138,18 +156,38 @@ func (p *Preset) StageSite(ctx catalog.BuildContext, dst string) (catalog.SiteOu
 		return catalog.SiteOutput{}, err
 	}
 
-	plan, err := themes.ResolveThemePlan(projectRoot, catalog.PresetArchive, ctx.ThemeID, ctx.NoTheme)
+	cfg, docs, sourceFiles, customCSS, runtimeJS, err := loadAndValidateInputs(projectRoot)
 	if err != nil {
 		return catalog.SiteOutput{}, err
 	}
 
-	built, sourceFiles, err := compileArchive(projectRoot, plan.TokenCSS)
+	activeThemeID, themeCSS, err := resolveStageTheme(projectRoot, ctx, cfg)
+	if err != nil {
+		return catalog.SiteOutput{}, err
+	}
+	if closingStylePattern.MatchString(themeCSS) {
+		return catalog.SiteOutput{}, fmt.Errorf("theme CSS contains </style")
+	}
+
+	hashFiles := append([]string(nil), sourceFiles...)
+	if !ctx.NoTheme {
+		themeFiles, err := collectThemeSnapshotFiles(projectRoot)
+		if err != nil {
+			return catalog.SiteOutput{}, err
+		}
+		hashFiles = append(hashFiles, themeFiles...)
+	}
+
+	built, err := buildArchive(projectRoot, cfg, docs, hashFiles, customCSS, runtimeJS, activeThemeID, themeCSS)
 	if err != nil {
 		return catalog.SiteOutput{}, err
 	}
 
 	entryFile := filepath.Join(dstAbs, "index.html")
-	if err := writeArchiveBundle(projectRoot, sourceFiles, entryFile, built); err != nil {
+	if err := validateWriteTargets(projectRoot, sourceFiles, entryFile); err != nil {
+		return catalog.SiteOutput{}, err
+	}
+	if err := writeArchiveBundle(entryFile, built); err != nil {
 		return catalog.SiteOutput{}, err
 	}
 
@@ -211,17 +249,6 @@ func (p *Preset) Check(ctx catalog.CheckContext) error {
 		if err != nil {
 			return err
 		}
-		_, _, sourceFiles, err := loadArchiveSource(projectRoot)
-		if err != nil {
-			return err
-		}
-		sourceHash, err := htmlkit.ComputeSourceHash(projectRoot, sourceFiles)
-		if err != nil {
-			return err
-		}
-		if !htmlkit.VerifyFastCheck(htmlBytes, string(catalog.PresetArchive), sourceHash) {
-			return fmt.Errorf("%s: stale or tampered archive build stamp; rebuild with blueprint create archive", entryName)
-		}
 		manifest, err := workspace.ReadCompatibleManifest(projectRoot, catalog.PresetArchive)
 		if err != nil {
 			return err
@@ -230,6 +257,22 @@ func (p *Preset) Check(ctx catalog.CheckContext) error {
 			if err := themes.VerifySnapshot(projectRoot, manifest.Theme); err != nil {
 				return err
 			}
+		}
+		_, _, sourceFiles, err := loadArchiveSource(projectRoot)
+		if err != nil {
+			return err
+		}
+		themeFiles, err := collectThemeSnapshotFiles(projectRoot)
+		if err != nil {
+			return err
+		}
+		sourceFiles = append(sourceFiles, themeFiles...)
+		sourceHash, err := htmlkit.ComputeSourceHash(projectRoot, sourceFiles)
+		if err != nil {
+			return err
+		}
+		if !htmlkit.VerifyFastCheck(htmlBytes, string(catalog.PresetArchive), sourceHash) {
+			return fmt.Errorf("%s: stale or tampered archive build stamp; rebuild with blueprint create archive", entryName)
 		}
 	}
 
@@ -242,56 +285,56 @@ type builtArchive struct {
 	llmsFull []byte
 }
 
-func compileArchive(projectRoot string, themeTokenCSS string) (builtArchive, []string, error) {
+func loadAndValidateInputs(projectRoot string) (archiveConfig, []ArchiveDocument, []string, string, string, error) {
 	cfg, docs, sourceFiles, err := loadArchiveSource(projectRoot)
 	if err != nil {
-		return builtArchive{}, nil, err
+		return archiveConfig{}, nil, nil, "", "", err
 	}
 
 	root, err := workspace.OpenSafeRoot(projectRoot)
 	if err != nil {
-		return builtArchive{}, nil, err
+		return archiveConfig{}, nil, nil, "", "", err
 	}
 	defer root.Close()
 
 	var customCSS string
 	customBytes, err := workspace.ReadRegularFile(root, "src/style.css", 2*1024*1024)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return builtArchive{}, nil, fmt.Errorf("src/style.css: %w", err)
+		return archiveConfig{}, nil, nil, "", "", fmt.Errorf("src/style.css: %w", err)
 	}
 	if err == nil {
 		if !utf8.Valid(customBytes) {
-			return builtArchive{}, nil, fmt.Errorf("src/style.css: expected valid UTF-8")
+			return archiveConfig{}, nil, nil, "", "", fmt.Errorf("src/style.css: expected valid UTF-8")
 		}
 		if closingStylePattern.Match(customBytes) {
-			return builtArchive{}, nil, fmt.Errorf("src/style.css: contains </style")
+			return archiveConfig{}, nil, nil, "", "", fmt.Errorf("src/style.css: contains </style")
 		}
 		ins := htmlkit.InspectCSS(customBytes)
 		if ins.HasFileURL {
-			return builtArchive{}, nil, fmt.Errorf("src/style.css: contains file:// URLs")
+			return archiveConfig{}, nil, nil, "", "", fmt.Errorf("src/style.css: contains file:// URLs")
 		}
 		if len(ins.HiddenPaths) > 0 {
-			return builtArchive{}, nil, fmt.Errorf("src/style.css: hidden path %q is excluded from deployment", ins.HiddenPaths[0])
+			return archiveConfig{}, nil, nil, "", "", fmt.Errorf("src/style.css: hidden path %q is excluded from deployment", ins.HiddenPaths[0])
 		}
 		customCSS = string(customBytes)
 	}
 
-	if closingStylePattern.MatchString(themeTokenCSS) {
-		return builtArchive{}, nil, fmt.Errorf("theme CSS contains </style")
-	}
-
 	runtimeJSBytes, err := blueprint.EmbeddedAssetsFS.ReadFile("assets/runtime/archive-runtime.js")
 	if err != nil {
-		return builtArchive{}, nil, fmt.Errorf("load archive runtime: %w", err)
+		return archiveConfig{}, nil, nil, "", "", fmt.Errorf("load archive runtime: %w", err)
 	}
 	runtimeJS := strings.TrimSpace(string(runtimeJSBytes))
 	if closingScriptPattern.MatchString(runtimeJS) {
-		return builtArchive{}, nil, fmt.Errorf("archive runtime contains </script")
+		return archiveConfig{}, nil, nil, "", "", fmt.Errorf("archive runtime contains </script")
 	}
 
-	sourceHash, err := htmlkit.ComputeSourceHash(projectRoot, sourceFiles)
+	return cfg, docs, sourceFiles, customCSS, runtimeJS, nil
+}
+
+func buildArchive(projectRoot string, cfg archiveConfig, docs []ArchiveDocument, hashFiles []string, customCSS string, runtimeJS string, themeID string, themeCSS string) (builtArchive, error) {
+	sourceHash, err := htmlkit.ComputeSourceHash(projectRoot, hashFiles)
 	if err != nil {
-		return builtArchive{}, nil, err
+		return builtArchive{}, err
 	}
 
 	labels := labelsForLang(cfg.Lang, len(docs))
@@ -305,13 +348,13 @@ func compileArchive(projectRoot string, themeTokenCSS string) (builtArchive, []s
 	}
 	payloadJSON, err := encodeScriptJSON(payload)
 	if err != nil {
-		return builtArchive{}, nil, err
+		return builtArchive{}, err
 	}
 
 	var styleParts []string
 	styleParts = append(styleParts, strings.TrimSpace(archiveBaseCSS))
-	if strings.TrimSpace(themeTokenCSS) != "" {
-		styleParts = append(styleParts, strings.TrimSpace(themeTokenCSS))
+	if strings.TrimSpace(themeCSS) != "" {
+		styleParts = append(styleParts, strings.TrimSpace(themeCSS))
 	}
 	if strings.TrimSpace(customCSS) != "" {
 		styleParts = append(styleParts, strings.TrimSpace(customCSS))
@@ -325,13 +368,14 @@ func compileArchive(projectRoot string, themeTokenCSS string) (builtArchive, []s
 		Lang:        cfg.Lang,
 		SourceHash:  sourceHash,
 		SourceURL:   cfg.SourceURL,
+		ThemeID:     themeID,
 		Labels:      labels,
 		StyleBlock:  styleBlock,
 		InitialHTML: docs[0].HTML,
 		ScriptBlock: scriptBlock,
 	}).Render(context.Background(), &buf)
 	if err != nil {
-		return builtArchive{}, nil, fmt.Errorf("render archive HTML: %w", err)
+		return builtArchive{}, fmt.Errorf("render archive HTML: %w", err)
 	}
 
 	stampedHTML := htmlkit.InjectBuildStamp(buf.Bytes(), string(catalog.PresetArchive), sourceHash)
@@ -341,7 +385,7 @@ func compileArchive(projectRoot string, themeTokenCSS string) (builtArchive, []s
 		html:     stampedHTML,
 		llmsTxt:  []byte(llmsIndex),
 		llmsFull: []byte(llmsFull),
-	}, sourceFiles, nil
+	}, nil
 }
 
 func encodeScriptJSON(value any) (string, error) {
@@ -355,12 +399,8 @@ func encodeScriptJSON(value any) (string, error) {
 	return s, nil
 }
 
-func writeArchiveBundle(projectRoot string, sourceFiles []string, entryFile string, built builtArchive) error {
+func validateWriteTargets(projectRoot string, sourceFiles []string, entryFile string) error {
 	outDir := filepath.Dir(entryFile)
-	if err := os.MkdirAll(outDir, 0o755); err != nil {
-		return err
-	}
-
 	rootReal, err := filepath.EvalSymlinks(projectRoot)
 	if err != nil {
 		return err
@@ -388,6 +428,14 @@ func writeArchiveBundle(projectRoot string, sourceFiles []string, entryFile stri
 		} else if !errors.Is(lerr, fs.ErrNotExist) {
 			return lerr
 		}
+	}
+	return nil
+}
+
+func writeArchiveBundle(entryFile string, built builtArchive) error {
+	outDir := filepath.Dir(entryFile)
+	if err := os.MkdirAll(outDir, 0o755); err != nil {
+		return err
 	}
 
 	outRoot, err := workspace.OpenSafeRoot(outDir)

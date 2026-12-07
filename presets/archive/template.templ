@@ -5,15 +5,23 @@ type templateData struct {
 	Lang        string
 	SourceHash  string
 	SourceURL   string
+	ThemeID     string
 	Labels      Labels
 	StyleBlock  string
 	InitialHTML string
 	ScriptBlock string
 }
 
+func htmlThemeAttrs(themeID string) templ.Attributes {
+	if themeID == "" {
+		return nil
+	}
+	return templ.Attributes{"data-blueprint-theme": themeID}
+}
+
 templ archivePage(data templateData) {
 	<!doctype html>
-	<html lang={ data.Lang } data-blueprint-preset="archive" data-blueprint-source-sha256={ data.SourceHash }>
+	<html lang={ data.Lang } data-blueprint-preset="archive" data-blueprint-source-sha256={ data.SourceHash } { htmlThemeAttrs(data.ThemeID)... }>
 		<head>
 			<meta charset="utf-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>

@@ -171,3 +171,60 @@ func TestRejectOutputAncestorSymlink(t *testing.T) {
 		t.Fatalf("outside output changed: %q, %v", content, err)
 	}
 }
+
+func TestSlidesThemeNoGlobalBypassAndConflicts(t *testing.T) {
+	cfgDir := t.TempDir()
+	t.Setenv("BLUEPRINT_CONFIG_DIR", cfgDir)
+	put(t, cfgDir, "themes/dynamic/STYLE.md", "# Dynamic\nGlobal theme that must never be read without snapshot.\n")
+	put(t, cfgDir, "themes/dynamic/theme.json", `{"description":"Global dynamic","palettes":{"light":{"surfaces":{"bg":"#f4f1ea"},"text":{"fg":"#1a1a1a"},"marks":{"accent":"#123456"}}}}`)
+
+	root := fixture(t, `{"title":"Deck","theme":"dynamic"}`, `<section><h1>Open deck</h1></section>`)
+	p := slides.New()
+	entry, err := p.Create(catalog.BuildContext{ProjectRoot: root})
+	if err != nil {
+		t.Fatalf("open label dynamic failed: %v", err)
+	}
+	content, err := os.ReadFile(entry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(content, []byte(`data-blueprint-theme="dynamic"`)) {
+		t.Fatal("missing open theme attribute")
+	}
+	for _, leaked := range []string{"#123456", "Global dynamic", `name="blueprint:theme"`} {
+		if bytes.Contains(content, []byte(leaked)) {
+			t.Fatalf("unsnapshotted global theme leaked %q", leaked)
+		}
+	}
+
+	if _, err := p.Create(catalog.BuildContext{ProjectRoot: root, ThemeID: "dynamic"}); err == nil || !strings.Contains(err.Error(), "verified project snapshot") {
+		t.Fatalf("expected missing snapshot error for explicit user theme, got %v", err)
+	}
+
+	if _, err := p.Create(catalog.BuildContext{ProjectRoot: root, ThemeID: "atelier"}); err == nil || !strings.Contains(err.Error(), "conflicts with src/slides.json theme") {
+		t.Fatalf("expected flag vs slides.json conflict, got %v", err)
+	}
+
+	snapRoot := fixture(t, `{"title":"Deck"}`, `<section><h1>Snapshotted</h1></section>`)
+	themeDir := t.TempDir()
+	put(t, themeDir, "STYLE.md", "# Atelier")
+	put(t, themeDir, "theme.json", `{"palettes":{"light":{"surfaces":{"bg":"#ffffff"},"text":{"fg":"#111111"},"marks":{"accent":"#2244cc"}}}}`)
+	validated, err := themes.ValidateTheme(themeDir, "atelier")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref, err := themes.ApplySnapshot(snapRoot, validated)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := workspace.WriteManifest(snapRoot, &workspace.Manifest{SchemaVersion: 1, ProjectID: "id", Name: "Deck", Entry: "index.html", CreatedWith: "2.0.0", Preset: catalog.PresetSlides, Theme: ref}); err != nil {
+		t.Fatal(err)
+	}
+	put(t, snapRoot, "src/slides.json", `{"title":"Deck","theme":"other"}`)
+	if _, err := p.Create(catalog.BuildContext{ProjectRoot: snapRoot}); err == nil || !strings.Contains(err.Error(), "conflicts with recorded Theme snapshot") {
+		t.Fatalf("expected slides.json vs snapshot conflict, got %v", err)
+	}
+	if _, err := p.Create(catalog.BuildContext{ProjectRoot: snapRoot, NoTheme: true}); err != nil {
+		t.Fatalf("NoTheme should clear conflict: %v", err)
+	}
+}

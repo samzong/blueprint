@@ -206,3 +206,48 @@ func checkPaletteContrasts(palettes map[string]ModePalette, style string) *Theme
 	report.Pass = len(report.Failures) == 0
 	return report
 }
+
+func PaletteTokenCSS(palettes map[string]ModePalette) string {
+	var out strings.Builder
+	_, hasLight := palettes["light"]
+	for _, mode := range []string{"light", "dark"} {
+		palette, ok := palettes[mode]
+		if !ok {
+			continue
+		}
+		wrapDarkMedia := mode == "dark" && hasLight
+		if wrapDarkMedia {
+			out.WriteString("@media(prefers-color-scheme:dark){")
+		}
+		out.WriteString(":where(:root){")
+		values := map[string]string{}
+		for _, group := range []map[string]string{palette.Surfaces, palette.Text, palette.Marks} {
+			for key, value := range group {
+				values[key] = value
+			}
+		}
+		for _, role := range []string{"bg", "surface", "fg", "muted", "border", "accent"} {
+			if value, ok := values[role]; ok {
+				if _, explicit := values["bp-"+role]; !explicit {
+					values["bp-"+role] = value
+				}
+			}
+		}
+		for _, pair := range [][2]string{{"surface", "bg"}, {"muted", "fg"}, {"border", "fg"}} {
+			role, fallback := pair[0], pair[1]
+			if _, explicit := values["bp-"+role]; !explicit {
+				if value, ok := values["bp-"+fallback]; ok {
+					values["bp-"+role] = value
+				}
+			}
+		}
+		for _, key := range sortedKeys(values) {
+			out.WriteString("--" + key + ":" + values[key] + ";")
+		}
+		out.WriteString("}")
+		if wrapDarkMedia {
+			out.WriteString("}")
+		}
+	}
+	return out.String()
+}

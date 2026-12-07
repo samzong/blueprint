@@ -10,23 +10,23 @@ Write a conclusion-led title. Keep paths, commands, protocols, versions, and own
 
 ## Shared visual DNA
 
-Recall and rx are visual anchors, not rigid templates. Preserve these shared traits:
+The System boundary map and Execution pipeline poster patterns are visual anchors, not rigid templates. Preserve these shared traits:
 
 - One clear thesis, visible before any component detail.
 - Large canvas, disciplined whitespace, and a deliberate reading direction.
-- Strong sans headings or an intentional hand-drawn voice; monospace only for code facts.
+- Strong sans headings or an intentional hand-drawn voice. Use monospace only for code facts.
 - Thin outlines, restrained rounded corners, sparse shadows, and semantic color.
-- Blue for entry or control, orange for selection or execution, green for local/provider success, purple for data or semantic work, and black for evidence rails.
+- Starter semantic color slots: blue for entry or control, orange for selection or execution, green for local or provider success, purple for data or semantic work, and black for evidence rails. Adapt these color slots when the user requests a specific brand palette or visual direction.
 - Labels belong to the line or boundary they explain. Avoid legends that make the reader translate the drawing.
-- Every region has a reason to occupy its area. Empty space may create hierarchy but must not reveal an unfinished composition.
+- Every region has a reason to occupy its area. Empty space can create hierarchy, but it must not reveal an unfinished composition.
 
 ## Composition patterns
 
-Use a system map when the important story is ownership and flow. Favor a warm or soft canvas, rounded boundary regions, a vertical or hybrid path, generous gaps, and carefully routed connectors. This is the Recall family: sources feed a core, the core exposes interfaces, and peers or external systems remain visibly outside it.
+Use a System boundary map when the main story is ownership and flow. Favor a warm or soft canvas, rounded boundary regions, a vertical or hybrid path, generous gaps, and carefully routed connectors. In this pattern, sources feed a core, the core exposes interfaces, and peers or external systems stay visibly outside it.
 
-Use a runtime poster when the important story is an exact execution path. Favor a hard top rule, a conclusion headline, strict modular lanes, numbered stages, dense alignment, and a dark evidence rail. This is the rx family: entrypoints, pipeline, processes, provider surfaces, and lifecycle evidence read left to right.
+Use an Execution pipeline poster when the main story is an exact execution path. Favor a hard top rule, a conclusion headline, strict modular lanes, numbered stages, dense alignment, and a dark evidence rail. In this pattern, entrypoints, pipeline stages, processes, provider surfaces, and lifecycle evidence read left to right.
 
-Adapt either pattern to the system. Do not turn them into named user options or mix both mechanically. A diagram may borrow the poster's evidence rail inside a system map when the content earns it.
+Adapt either pattern to the system. Do not turn them into named user options or mix both mechanically. A diagram can borrow the poster's evidence rail inside a System boundary map when the content earns it.
 
 ## Direct drawing workflow
 

@@ -20,7 +20,7 @@ The compiler owns the document wrapper, runtime, optional deck chrome, multi-loc
 
 `slides.json` requires `title`.
 `lang` is optional and defaults to `en`.
-`theme` is optional: omit it to author custom aesthetics in `src/style.css` over the thin `:where(...)` `--bp-*` baseline, pass a user Theme ID, or pass a legacy `--bp-*` token preset such as `dify-x` or `paper-mint`.
+`theme` is optional. Omit it to author custom aesthetics in `src/style.css` over the thin `:where(...)` `--bp-*` baseline, pass a legacy `--bp-*` token preset such as `dify-x` or `paper-mint`, or set a project-local CSS label. This field never reads `$BLUEPRINT_CONFIG_DIR`. Apply a user Theme with CLI `--theme <id>` instead.
 
 ```json
 {

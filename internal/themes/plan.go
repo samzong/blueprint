@@ -9,6 +9,7 @@ import (
 
 type ThemePlan struct {
 	AnnouncedThemeID string              `json:"announcedThemeId,omitempty"`
+	SkippedDefaultID string              `json:"skippedDefaultId,omitempty"`
 	ExistingProject  bool                `json:"existingProject"`
 	PreservedTheme   *workspace.ThemeRef `json:"preservedTheme,omitempty"`
 	RemoveSnapshot   bool                `json:"removeSnapshot"`
@@ -47,20 +48,26 @@ func ResolveThemePlan(projectRoot string, preset catalog.PresetID, themeFlag str
 		}
 		return plan, nil
 	}
+	fromDefault := false
 	if id == "" {
 		config, err := ReadUserConfig()
 		if err != nil {
 			return nil, err
 		}
-		if config.Defaults != nil {
+		if config.Defaults != nil && config.Defaults.HTML != "" {
 			id = config.Defaults.HTML
+			fromDefault = true
 		}
 	}
 	if id == "" {
 		return plan, nil
 	}
-	plan.AnnouncedThemeID = id
 	if css, legacy := LegacyTokenCSS(id); legacy {
+		if fromDefault && preset != catalog.PresetHTML {
+			plan.SkippedDefaultID = id
+			return plan, nil
+		}
+		plan.AnnouncedThemeID = id
 		plan.TokenCSS, plan.RemoveSnapshot = css, true
 		return plan, nil
 	}
@@ -69,8 +76,13 @@ func ResolveThemePlan(projectRoot string, preset catalog.PresetID, themeFlag str
 		return nil, fmt.Errorf("%w; clear the default theme or pass --no-theme", err)
 	}
 	if theme.Metadata.Preset != "" && theme.Metadata.Preset != preset {
+		if fromDefault {
+			plan.SkippedDefaultID = id
+			return plan, nil
+		}
 		return nil, fmt.Errorf("theme targets %s, not %s", theme.Metadata.Preset, preset)
 	}
+	plan.AnnouncedThemeID = theme.ID
 	plan.ValidatedTheme = theme
 	plan.ThemeRecord = &workspace.ThemeRef{ID: theme.ID, SHA256: theme.SHA256}
 	return plan, nil

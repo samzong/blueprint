@@ -16,7 +16,7 @@ The versioned delivery contract: delivery form, semantic source shape, runtime s
 
 ### Theme
 
-A reusable visual-system contract stored by the user under `$BLUEPRINT_CONFIG_DIR/themes/<id>/` (default `~/.config/blueprint/themes/<id>/`), with `STYLE.md` as the only required file and optional `theme.json` or local brand assets. User Themes work across all visual Presets (`html`, `slides`, `pitch`, `briefing`, `archive`) and snapshot into `<projectRoot>/.blueprint/theme/`. Legacy built-in names (`dify-x`, `paper-mint`, `briefing`, `win98-web`) remain accepted as non-breaking token presets, never as closed allowlists that reject custom visual directions.
+A reusable visual-system contract stored by the user under `$BLUEPRINT_CONFIG_DIR/themes/<id>/` (default `~/.config/blueprint/themes/<id>/`), with `STYLE.md` as the only required file and optional `theme.json` or local brand assets. User Themes apply through CLI `--theme <id>` or a compatible default Theme (`blueprint theme use <id>`), work across all five visual Presets (`html`, `slides`, `pitch`, `briefing`, `archive`), snapshot into `<projectRoot>/.blueprint/theme/`, and map `theme.json` `palettes` into zero-specificity `--bp-*` custom properties across compiled visual Presets. Legacy built-in names (`dify-x`, `paper-mint`, `briefing`, `win98-web`) remain accepted through `--theme` or source JSON `"theme"` as non-breaking token presets, never as closed allowlists or un-snapshotted global theme lookups.
 
 ### Visual direction
 

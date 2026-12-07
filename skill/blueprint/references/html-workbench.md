@@ -1,12 +1,15 @@
-# HTML workbench baseline
+# HTML workbench (optional visual reference)
 
-Use this baseline as the default visual direction for `html` Artifacts. Follow this guide when the user gives no other style, brand system, or layout reference. If the user asks for another visual look or brand palette, follow the user request instead.
+This document is an optional compact desktop-workbench visual reference and copyable `STYLE.md` seed.
+Load this reference only when the user explicitly requests a compact desktop workbench look.
+Do not load this reference by default.
+For unthemed `html` Artifacts without an explicit workbench request, use [HTML baseline](html-baseline.md) instead.
 
-Combe and Spale set the visual craft for this baseline. Use quiet light and dark neutral gray surfaces, subtle elevation steps, and `1px` borders. Limit accent color to one or two semantic roles for focus, selection, or live state. The CLI injects no CSS, chrome, or JavaScript framework for `html`. Author the complete HTML, CSS, and optional JavaScript inside the Artifact directory.
+Combe and Spale set the visual craft for this optional reference. Use quiet light and dark neutral gray surfaces, subtle elevation steps, and `1px` borders. Limit accent color to one or two semantic roles for focus, selection, or live state. The CLI injects no CSS, chrome, or JavaScript framework for `html`. Author the complete HTML, CSS, and optional JavaScript inside the Artifact directory.
 
 ## Let layout follow content
 
-Keep the neutral surface tokens, font discipline, and three-mode `[data-theme-mode]` switch across default `html` Artifacts. Design the spatial layout around the subject instead of forcing every topic into one template. Match page chrome to the complexity of the content:
+Keep the neutral surface tokens, font discipline, and three-mode `[data-theme-mode]` switch when the user selects this workbench look. Design the spatial layout around the subject instead of forcing every topic into one template. Match page chrome to the complexity of the content:
 
 - Choose a form that fits the task, such as a reader, canvas, simulator, calculator, matrix, or workbench.
 - Omit `.view-tabs`, `.quota-strip`, and `.master-detail` when a direct layout communicates the content with less chrome.
@@ -234,7 +237,7 @@ h3 { margin: 0 0 10px; font-size: 13px; line-height: 1.4; font-weight: 600; colo
 }
 ```
 
-Wire the three-mode `[data-theme-mode]` switch on every default `html` Artifact. When the user selects `"light"` or `"dark"`, set `document.documentElement.dataset.theme` to that mode. When the user selects `"system"`, delete `dataset.theme` so `@media (prefers-color-scheme: dark)` applies:
+Wire the three-mode `[data-theme-mode]` switch when using this optional workbench reference. When the user selects `"light"` or `"dark"`, set `document.documentElement.dataset.theme` to that mode. When the user selects `"system"`, delete `dataset.theme` so `@media (prefers-color-scheme: dark)` applies:
 
 ```html
 <div class="pill-track" role="group" aria-label="Theme mode">

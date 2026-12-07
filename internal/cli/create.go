@@ -180,6 +180,9 @@ func (o Options) create(ctx context.Context, id, dir, output, theme string, noTh
 		}
 	}
 
+	if plan.SkippedDefaultID != "" {
+		fmt.Fprintf(o.Err, "Skipped default theme %s (does not apply to %s)\n", tui.Line(plan.SkippedDefaultID), p.Spec().ID)
+	}
 	if plan.AnnouncedThemeID != "" {
 		fmt.Fprintln(o.Out, "Using theme:", tui.Line(plan.AnnouncedThemeID))
 	}

@@ -108,12 +108,12 @@ See [CONTEXT.md](CONTEXT.md) for canonical terminology and [docs/architecture/li
 
 | Preset | Delivery | Summary |
 | --- | --- | --- |
-| `html` | Static directory | Agent-authored semantic HTML with optional user Theme or [HTML workbench](skill/blueprint/references/html-workbench.md) |
+| `html` | Static directory | Agent-authored semantic HTML with optional user Theme or [HTML baseline](skill/blueprint/references/html-baseline.md) |
 | `architecture` | Single HTML + SVG/PNG export | Agent-authored `src/diagram.svg` wrapped in a review shell with `wazero` `resvg` PNG export |
 | `pitch` | Single HTML | Scroll story with open `<section>` authoring, `--bp-*` tokens, `deck.js`, and `src/style.css` |
 | `briefing` | Single HTML | Full-screen slide deck with open `<section>` authoring, `--bp-*` tokens, `deck.js`, and `src/style.css` |
 | `slides` | Single HTML | `Reveal.js` `1920x1080` presentation with multi-locale switching, speaker notes, and unrestricted `src/style.css` |
-| `archive` | Static directory (`index.html`, `llms.txt`, `llms-full.txt`) | Compile-time `goldmark` GFM Markdown reader with search, relative link checks, and ZIP export |
+| `archive` | Static directory (`index.html`, `llms.txt`, `llms-full.txt`) | Neutral default `goldmark` GFM Markdown reader with search, relative link checks, ZIP export, and optional `--theme win98-web` or `archive.json` `"theme"` |
 
 For `architecture`, export the canonical SVG or a rasterized PNG directly from the CLI:
 
@@ -139,9 +139,9 @@ blueprint create html .local/plain --no-theme
 blueprint theme use --clear
 ```
 
-Applying a Theme snapshots controlled files into `<output>/.blueprint/theme/` and records its ID and SHA-256 digest in `.blueprint.json`.
-Legacy built-in names (`dify-x`, `paper-mint`, `briefing`, `win98-web`) remain accepted as optional `--bp-*` token presets for backward compatibility.
-Blueprint loads user Themes only from the user configuration directory, never from project repositories.
+Applying a Theme snapshots controlled files into `<output>/.blueprint/theme/`, records its ID and SHA-256 digest in `.blueprint.json`, and maps `theme.json` `palettes` into zero-specificity `--bp-*` custom properties across `slides`, `pitch`, `briefing`, and `archive`.
+Legacy built-in names (`dify-x`, `paper-mint`, `briefing`, `win98-web`) remain accepted via `--theme` or source JSON `"theme"` as optional `--bp-*` token presets for backward compatibility.
+Blueprint loads user Themes only from the user configuration directory via `--theme` or a compatible default Theme, never from project repositories or source JSON `"theme"` fields.
 
 ### Acceptance and chart screening
 
