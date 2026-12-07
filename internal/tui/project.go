@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/samzong/blueprint/internal/workspace"
 )
 
@@ -17,6 +18,16 @@ type ArtifactRow struct {
 	URL         string
 	Error       string
 	Selectable  bool
+}
+
+func DisplayPath(root, path string) string {
+	displayPath := path
+	if root != "" && path != "" {
+		if rel, err := filepath.Rel(root, path); err == nil && rel != "" && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			displayPath = rel
+		}
+	}
+	return Line(filepath.ToSlash(displayPath))
 }
 
 func ProjectRow(root string, p workspace.ProjectSummary) ArtifactRow {
@@ -55,13 +66,7 @@ func ProjectRow(root string, p workspace.ProjectSummary) ArtifactRow {
 			status = "deployed"
 		}
 	}
-	displayPath := p.Path
-	if root != "" && p.Path != "" {
-		if rel, err := filepath.Rel(root, p.Path); err == nil && rel != "" && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			displayPath = rel
-		}
-	}
-	displayPath = Line(displayPath)
+	displayPath := DisplayPath(root, p.Path)
 	url := ""
 	if p.URL != nil {
 		url = Line(strings.TrimSpace(*p.URL))
@@ -85,6 +90,95 @@ func ProjectRows(root string, projects []workspace.ProjectSummary) []ArtifactRow
 		rows = append(rows, ProjectRow(root, p))
 	}
 	return rows
+}
+
+func (r ArtifactRow) Label() string {
+	p := r.DisplayPath
+	if p == "" || p == "." {
+		return r.Name
+	}
+	idx := strings.LastIndex(p, "/")
+	if idx < 0 {
+		if strings.EqualFold(p, r.Name) {
+			return r.Name
+		}
+		return p
+	}
+	leaf := p[idx+1:]
+	if strings.EqualFold(leaf, r.Name) {
+		return p[:idx+1] + r.Name
+	}
+	return p
+}
+
+func (r ArtifactRow) SplitLabel(maxWidth int) (string, string) {
+	label := r.Label()
+	if maxWidth > 0 && ansi.StringWidth(label) > maxWidth {
+		label = truncatePathLeft(label, maxWidth)
+	}
+	idx := strings.LastIndex(label, "/")
+	if idx < 0 {
+		return "", label
+	}
+	return label[:idx+1], label[idx+1:]
+}
+
+func truncatePathLeft(s string, maxWidth int) string {
+	if maxWidth <= 0 {
+		return ""
+	}
+	if ansi.StringWidth(s) <= maxWidth {
+		return s
+	}
+	if maxWidth == 1 {
+		return "…"
+	}
+	runes := []rune(s)
+	idx := len(runes)
+	width := 1
+	for idx > 0 {
+		w := ansi.StringWidth(string(runes[idx-1]))
+		if width+w > maxWidth {
+			break
+		}
+		width += w
+		idx--
+	}
+	tail := string(runes[idx:])
+	if slash := strings.Index(tail, "/"); slash > 0 && slash+1 < len(tail) {
+		candidate := "…" + tail[slash:]
+		if ansi.StringWidth(candidate) <= maxWidth {
+			return candidate
+		}
+	}
+	return "…" + tail
+}
+
+func (r ArtifactRow) MetaLine() string {
+	if r.Error != "" {
+		return "Error: " + r.Error
+	}
+	parts := make([]string, 0, 3)
+	if r.URL != "" {
+		parts = append(parts, r.URL)
+		if r.Status == "deployed (protected)" {
+			parts = append(parts, "auth")
+		}
+	}
+	if r.Theme != "" && r.Theme != "default" && r.Theme != "-" {
+		parts = append(parts, r.Theme)
+	}
+	return strings.Join(parts, "  ·  ")
+}
+
+func (r ArtifactRow) ListURL() string {
+	if r.Error != "" {
+		return "error: " + r.Error
+	}
+	if r.URL != "" && r.Status == "deployed (protected)" {
+		return r.URL + " (auth)"
+	}
+	return r.URL
 }
 
 func (r ArtifactRow) Matches(filter string) bool {

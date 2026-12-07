@@ -45,7 +45,7 @@ func TestWorkbenchNavigationFilterAndActions(t *testing.T) {
 	m = next.(Model)
 	next, _ = m.Update(key("j"))
 	m = next.(Model)
-	if !strings.Contains(m.View().Content, "> Beta") {
+	if !strings.Contains(ansi.Strip(m.View().Content), "▎ · /Beta") {
 		t.Fatal(m.View().Content)
 	}
 	_, cmd := m.Update(key("c"))
@@ -69,7 +69,7 @@ func TestWorkbenchNavigationFilterAndActions(t *testing.T) {
 	}
 	next, _ = m.Update(ProjectsMsg{Projects: reordered})
 	m = next.(Model)
-	if !strings.Contains(m.View().Content, "> Beta") {
+	if !strings.Contains(ansi.Strip(m.View().Content), "▎ · /Beta") {
 		t.Fatalf("refresh lost selected item:\n%s", m.View().Content)
 	}
 	next, _ = m.Update(key("/"))
@@ -125,12 +125,12 @@ func TestPickerParityCancellationAndErrorGuard(t *testing.T) {
 		{Path: "/work/broken", Error: "invalid manifest"},
 		{Name: "Beta", Path: "/work/sub/beta", Preset: "slides", Deployed: true, Protected: &protected, URL: &url},
 	}
-	m := NewPicker("/work", "Deploy · Select an Artifact", projects)
-	view := m.View().Content
-	if !strings.Contains(view, "Deploy · Select an Artifact") {
+	m := NewPicker("/work", "Deploy", projects)
+	view := ansi.Strip(m.View().Content)
+	if !strings.Contains(view, "Blueprint · Deploy") {
 		t.Fatalf("missing action title:\n%s", view)
 	}
-	if !strings.Contains(view, "broken [invalid]") || !strings.Contains(view, "Error: invalid manifest") {
+	if !strings.Contains(view, "✕ broken") || !strings.Contains(view, "invalid") || !strings.Contains(view, "Error: invalid manifest") {
 		t.Fatalf("broken artifact not rendered cleanly:\n%s", view)
 	}
 	next, cmd := m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter}))
@@ -140,9 +140,9 @@ func TestPickerParityCancellationAndErrorGuard(t *testing.T) {
 	}
 	next, _ = m.Update(key("j"))
 	m = next.(Model)
-	view = m.View().Content
-	if !strings.Contains(view, "Status: deployed (protected)") || !strings.Contains(view, "sub/beta") || !strings.Contains(view, url) {
-		t.Fatalf("picker inspector missing metadata:\n%s", view)
+	view = ansi.Strip(m.View().Content)
+	if !strings.Contains(view, "● sub/Beta") || !strings.Contains(view, url+"  ·  auth") {
+		t.Fatalf("picker metadata missing:\n%s", view)
 	}
 	next, cmd = m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter}))
 	m = next.(Model)
@@ -150,7 +150,7 @@ func TestPickerParityCancellationAndErrorGuard(t *testing.T) {
 		t.Fatalf("picker failed to select valid artifact: selected=%q cancelled=%v", m.Selected(), m.Cancelled())
 	}
 
-	cancelModel := NewPicker("/work", "Preview · Select an Artifact", projects)
+	cancelModel := NewPicker("/work", "Preview", projects)
 	next, _ = cancelModel.Update(key("/"))
 	cancelModel = next.(Model)
 	next, _ = cancelModel.Update(key("b"))
@@ -187,15 +187,20 @@ func TestInspectorThemeLabels(t *testing.T) {
 	for _, tc := range []struct {
 		summary workspace.ProjectSummary
 		want    string
+		forbid  string
 	}{
-		{workspace.ProjectSummary{Name: "A", Path: "/a", Preset: "slides", Theme: &named}, "Theme: dify-x"},
-		{workspace.ProjectSummary{Name: "B", Path: "/b", Preset: "pitch", CustomStyle: true}, "Theme: custom"},
-		{workspace.ProjectSummary{Name: "C", Path: "/c", Preset: "html"}, "Theme: default"},
+		{workspace.ProjectSummary{Name: "A", Path: "/a", Preset: "slides", Theme: &named}, "dify-x", ""},
+		{workspace.ProjectSummary{Name: "B", Path: "/b", Preset: "pitch", CustomStyle: true}, "custom", ""},
+		{workspace.ProjectSummary{Name: "C", Path: "/c", Preset: "html"}, "/C", "default"},
 	} {
 		m := New(context.Background(), t.TempDir(), Actions{})
 		next, _ := m.Update(ProjectsMsg{Projects: []workspace.ProjectSummary{tc.summary}})
-		if view := next.(Model).View().Content; !strings.Contains(view, tc.want) {
+		view := ansi.Strip(next.(Model).View().Content)
+		if !strings.Contains(view, tc.want) {
 			t.Fatalf("expected %q in view:\n%s", tc.want, view)
+		}
+		if tc.forbid != "" && strings.Contains(view, tc.forbid) {
+			t.Fatalf("unexpected noise %q in view:\n%s", tc.forbid, view)
 		}
 	}
 }
@@ -293,7 +298,7 @@ func TestPropertyModelStateMachineInvariants(t *testing.T) {
 				next, _ := m.Update(ProjectsMsg{Projects: projects})
 				m = next.(Model)
 			} else {
-				m = NewPicker(root, "Deploy · Select an Artifact", projects)
+				m = NewPicker(root, "Deploy", projects)
 			}
 
 			for step := range 50 {

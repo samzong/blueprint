@@ -36,13 +36,9 @@ func listCommand(o Options) *cobra.Command {
 			return printReport(cmd, projects)
 		}
 		w := tabwriter.NewWriter(o.Out, 0, 4, 2, ' ', 0)
-		fmt.Fprintln(w, "NAME\tPRESET\tTHEME\tSTATUS\tPATH\tURL")
+		fmt.Fprintln(w, "ARTIFACT\tPRESET\tURL")
 		for _, row := range tui.ProjectRows(scanRoot, projects) {
-			url := row.URL
-			if row.Error != "" {
-				url = "Error: " + row.Error
-			}
-			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", row.Name, row.Preset, row.Theme, row.Status, row.DisplayPath, url)
+			fmt.Fprintf(w, "%s\t%s\t%s\n", row.Label(), row.Preset, row.ListURL())
 		}
 		return w.Flush()
 	}
