@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -212,12 +213,14 @@ func TestBoundaryRejectsLinksAndEscape(t *testing.T) {
 func TestUnsafeSiteDirectories(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	for _, suffix := range []string{"Downloads", "Desktop", "Documents"} {
 		if err := os.Mkdir(filepath.Join(home, suffix), 0755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for _, dir := range []string{"/", home, os.TempDir(), filepath.Join(home, "Downloads"), filepath.Join(home, "Desktop"), filepath.Join(home, "Documents")} {
+	fsRoot := filepath.VolumeName(home) + string(filepath.Separator)
+	for _, dir := range []string{fsRoot, home, os.TempDir(), filepath.Join(home, "Downloads"), filepath.Join(home, "Desktop"), filepath.Join(home, "Documents")} {
 		if err := AssertSafeSiteDirectory(dir); err == nil {
 			t.Fatalf("unsafe site root accepted: %s", dir)
 		}
@@ -246,10 +249,12 @@ func TestCredentialLifecycleAndPermissions(t *testing.T) {
 		})
 	}
 	group.Wait()
-	for path, mode := range map[string]fs.FileMode{CredentialsPath(): 0600, filepath.Dir(CredentialsPath()): 0700} {
-		info, err := os.Stat(path)
-		if err != nil || info.Mode().Perm() != mode {
-			t.Fatalf("credential permissions: got %v, expected %o, error %v", info, mode, err)
+	if runtime.GOOS != "windows" {
+		for path, mode := range map[string]fs.FileMode{CredentialsPath(): 0600, filepath.Dir(CredentialsPath()): 0700} {
+			info, err := os.Stat(path)
+			if err != nil || info.Mode().Perm() != mode {
+				t.Fatalf("credential permissions: got %v, expected %o, error %v", info, mode, err)
+			}
 		}
 	}
 	entries, err := ListCredentials()
@@ -414,6 +419,9 @@ func BenchmarkListProjects(b *testing.B) {
 }
 
 func TestAtomicWriteRepairsPermissions(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX permission bits do not apply on Windows")
+	}
 	dir := t.TempDir()
 	root, err := OpenSafeRoot(dir)
 	if err != nil {
@@ -459,5 +467,52 @@ func TestProjectSummaryJSONShape(t *testing.T) {
 				t.Fatalf("%s must be explicit null: %s", key, data)
 			}
 		}
+	}
+}
+
+func TestListProjectsIndexedInvalidatesOnExternalAdditions(t *testing.T) {
+	t.Setenv("BLUEPRINT_STATE_DIR", t.TempDir())
+	root := t.TempDir()
+
+	firstDir := filepath.Join(root, ".local", "alpha")
+	writeFixture(t, filepath.Join(firstDir, "index.html"), "<html></html>")
+	m1 := fixtureManifest()
+	m1.Name, m1.ProjectID = "alpha", "id-alpha"
+	if err := WriteManifest(firstDir, m1); err != nil {
+		t.Fatal(err)
+	}
+
+	initial, err := ListProjects(context.Background(), root, ListOptions{})
+	if err != nil || len(initial) != 1 {
+		t.Fatalf("initial scan: projects=%+v err=%v", initial, err)
+	}
+
+	cached, ok, err := ListProjectsIndexed(context.Background(), root, ListOptions{})
+	if err != nil || !ok || len(cached) != 1 {
+		t.Fatalf("expected warm index hit, got ok=%t len=%d err=%v", ok, len(cached), err)
+	}
+
+	time.Sleep(15 * time.Millisecond)
+	secondDir := filepath.Join(root, ".local", "beta")
+	writeFixture(t, filepath.Join(secondDir, "index.html"), "<html></html>")
+	m2 := fixtureManifest()
+	m2.Name, m2.ProjectID = "beta", "id-beta"
+	if err := WriteManifest(secondDir, m2); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, ok, err := ListProjectsIndexed(context.Background(), root, ListOptions{}); err != nil || ok {
+		t.Fatalf("expected index invalidation after external copy into .local, got ok=%t err=%v", ok, err)
+	}
+
+	refreshed, err := ListProjects(context.Background(), root, ListOptions{})
+	if err != nil || len(refreshed) != 2 {
+		t.Fatalf("refreshed scan: projects=%+v err=%v", refreshed, err)
+	}
+
+	legacy := projectIndex{Paths: []string{firstDir}, ScannedRoots: []string{root}}
+	writeProjectIndex(legacy)
+	if _, ok, err := ListProjectsIndexed(context.Background(), root, ListOptions{}); err != nil || ok {
+		t.Fatalf("expected legacy index without snapshots to miss cache, got ok=%t err=%v", ok, err)
 	}
 }

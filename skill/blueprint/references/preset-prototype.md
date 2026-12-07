@@ -2,12 +2,12 @@
 
 Use this contract for clickable concepts, interaction models, mode switching, and interactive demos.
 
-- `prototype-lite`: single-entry React prototype compiled into one offline `index.html`.
+- `prototype-lite`: single-entry React prototype compiled into one portable `index.html`.
 - `prototype-full`: multi-file React and TypeScript application for multiple views or sustained iteration.
 
-Both Presets compile TSX in-process inside the `blueprint` binary using embedded `esbuild`, embedded React 19 ESM, and a pure-Go on-demand utility CSS emitter.
+Both Presets compile TSX in-process inside the `blueprint` binary using embedded `esbuild`, a browser `importmap` via `esm.sh` for React 19 and bare npm packages (such as `lucide-react` or `recharts`), and the official Tailwind v4 browser runtime (`@tailwindcss/browser@4`) with `@theme inline` `--bp-*` tokens.
 Neither Preset requires `node_modules`, `pnpm`, `npm`, `vite`, or `@babel/standalone`.
-If you explicitly install third-party packages into a local `node_modules/` directory, the bundler resolves them automatically.
+If you explicitly install third-party packages into a local `node_modules/` directory, local packages take precedence over the `importmap`.
 
 ## Complete the reviewed flow
 
@@ -62,7 +62,7 @@ blueprint preview <output> --open
 `create` scaffolds `index.html`, `src/main.tsx`, `src/App.tsx`, `src/data/content.ts`, and `src/style.css`.
 Edit the source files directly.
 `blueprint create`, `blueprint check`, `blueprint preview`, and `blueprint deploy` compile and stage `src/main.tsx` and `src/style.css` in-process with zero `node_modules`.
-The CSS emitter outputs `@layer blueprint-base, blueprint-utilities` with `--bp-*` tokens (`--bp-bg`, `--bp-surface`, `--bp-fg`, `--bp-muted`, `--bp-border`, `--bp-accent`, `--bp-font-sans`, `--bp-font-mono`, `--bp-radius`) and utility classes (`bg-bp-accent`, `text-bp-muted`, layout, spacing, typography, dark mode, and responsive breakpoints) before `src/style.css`.
+The bundled shell emits a browser `importmap` (`esm.sh` with `?external=react,react-dom` to preserve a single React 19 instance), loads `@tailwindcss/browser@4` with an `@theme inline` bridge for `--bp-*` tokens (`--bp-bg`, `--bp-surface`, `--bp-fg`, `--bp-muted`, `--bp-border`, `--bp-accent`, `--bp-font-sans`, `--bp-font-mono`, `--bp-radius`), and places starter resets in `@layer base` before `src/style.css`, so all Tailwind v4 utilities (`bg-bp-accent`, `text-bp-muted`, gradients, variants, dark mode, arbitrary values) and custom CSS rules work without `!important`.
 When `.blueprint.json` records a user `theme` and `blueprint check` passes, follow `<output>/.blueprint/theme/STYLE.md` and place any rendered `brand.logo` under `public/` or inline SVG instead of referencing `.blueprint/theme/`.
 Keep state local and add routing only for real multiple pages.
 

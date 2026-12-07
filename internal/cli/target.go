@@ -116,6 +116,11 @@ func (o Options) selectTarget(ctx context.Context, action targetAction, args []s
 		}
 	}
 	if value == "" {
+		if len(projects) == 0 && usedIndex {
+			if fresh, freshErr := workspace.ListProjects(ctx, o.CWD, workspace.ListOptions{}); freshErr == nil {
+				projects = fresh
+			}
+		}
 		if len(projects) == 0 {
 			return nil, fmt.Errorf("Artifact %q not found under %s; pass its path", value, o.CWD)
 		}

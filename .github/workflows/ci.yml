@@ -2,9 +2,9 @@ name: CI
 
 on:
   pull_request:
-    branches: [v2]
+    branches: [main, v2]
   push:
-    branches: [v2]
+    branches: [main, v2]
 
 permissions:
   contents: read
@@ -18,19 +18,47 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Install CJK font for SVG export tests
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk
       - run: go vet ./...
       - run: go test -race ./...
       - run: CGO_ENABLED=0 go test ./...
       - run: CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o ./blueprint ./cmd/blueprint
       - run: ./blueprint --version
+      - run: node --test ./npm/test/launcher.test.mjs
       - name: Check non-localization CJK literals
         shell: bash
         run: |
           set -euo pipefail
-          if git rev-parse --verify origin/v2 >/dev/null 2>&1; then
-            matches="$(git diff --unified=0 origin/v2...HEAD -- ':!*i18n*' ':!*locales*' ':!*zh_cn*' ':!*zh-CN*' ':!*.md' | rg --pcre2 '^\+(?!\+\+).*\p{Script=Han}' || true)"
+          base_ref="origin/${GITHUB_BASE_REF:-v2}"
+          if git rev-parse --verify "$base_ref" >/dev/null 2>&1; then
+            matches="$(git diff --unified=0 "$base_ref...HEAD" -- ':!*i18n*' ':!*locales*' ':!*zh_cn*' ':!*zh-CN*' ':!*.md' | rg --pcre2 '^\+(?!\+\+).*\p{Script=Han}' || true)"
             if [[ -n "$matches" ]]; then
               echo "$matches"
               exit 1
             fi
           fi
+
+  cross-platform:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: go vet ./...
+      - run: go test ./...
+      - run: node --test ./npm/test/launcher.test.mjs

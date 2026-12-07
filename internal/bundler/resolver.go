@@ -12,15 +12,15 @@ import (
 	"sync"
 
 	"github.com/evanw/esbuild/pkg/api"
-	blueprint "github.com/samzong/blueprint"
 )
 
 type projectFiles struct {
-	path    string
-	rawPath string
-	root    *os.Root
-	mu      sync.Mutex
-	sources map[string][]byte
+	path      string
+	rawPath   string
+	root      *os.Root
+	mu        sync.Mutex
+	sources   map[string][]byte
+	externals map[string]struct{}
 }
 
 func openProject(path string) (*projectFiles, error) {
@@ -40,7 +40,13 @@ func openProject(path string) (*projectFiles, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &projectFiles{path: path, rawPath: rawPath, root: root, sources: map[string][]byte{}}, nil
+	return &projectFiles{
+		path:      path,
+		rawPath:   rawPath,
+		root:      root,
+		sources:   map[string][]byte{},
+		externals: map[string]struct{}{},
+	}, nil
 }
 
 func (p *projectFiles) relative(path string) (string, error) {
@@ -90,7 +96,13 @@ func (p *projectFiles) record(path string, data []byte) {
 	p.mu.Unlock()
 }
 
-func (p *projectFiles) snapshot() ([]string, [][]byte) {
+func (p *projectFiles) recordExternal(specifier string) {
+	p.mu.Lock()
+	p.externals[specifier] = struct{}{}
+	p.mu.Unlock()
+}
+
+func (p *projectFiles) snapshot() ([]string, [][]byte, []string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	names := make([]string, 0, len(p.sources))
@@ -102,19 +114,29 @@ func (p *projectFiles) snapshot() ([]string, [][]byte) {
 	for _, name := range names {
 		sources = append(sources, p.sources[name])
 	}
-	return names, sources
-}
-
-var embeddedReact = map[string]string{
-	"react":                 "react.mjs",
-	"react-dom":             "react-dom-client.mjs",
-	"react-dom/client":      "react-dom-client.mjs",
-	"react/jsx-runtime":     "jsx-runtime.mjs",
-	"react/jsx-dev-runtime": "jsx-dev-runtime.mjs",
+	externals := make([]string, 0, len(p.externals))
+	for spec := range p.externals {
+		externals = append(externals, spec)
+	}
+	sort.Strings(externals)
+	return names, sources, externals
 }
 
 func isBuiltinCSS(path string) bool {
 	return path == "tailwindcss" || strings.HasPrefix(path, "tailwindcss/")
+}
+
+func isJSImportKind(kind api.ResolveKind) bool {
+	switch kind {
+	case api.ResolveJSImportStatement, api.ResolveJSDynamicImport, api.ResolveJSRequireCall:
+		return true
+	default:
+		return false
+	}
+}
+
+func isBareCSSImport(path string) bool {
+	return strings.HasSuffix(strings.ToLower(path), ".css")
 }
 
 type nativeResolution struct{}
@@ -137,11 +159,12 @@ func (p *projectFiles) plugin(ctx context.Context, config *projectConfig) api.Pl
 				return api.OnResolveResult{}, err
 			}
 			if !available {
-				if asset, ok := embeddedReact[args.Path]; ok {
-					return api.OnResolveResult{Path: asset, Namespace: "blueprint-react"}, nil
-				}
 				if args.Kind == api.ResolveCSSImportRule && isBuiltinCSS(args.Path) {
 					return api.OnResolveResult{Path: args.Path, Namespace: "blueprint-css"}, nil
+				}
+				if isJSImportKind(args.Kind) && !isBareCSSImport(args.Path) && isValidBarePackageSpecifier(args.Path) {
+					p.recordExternal(args.Path)
+					return api.OnResolveResult{Path: args.Path, External: true}, nil
 				}
 				return api.OnResolveResult{}, fmt.Errorf("cannot resolve module inside ProjectRoot: %s", args.Path)
 			}
@@ -163,11 +186,12 @@ func (p *projectFiles) plugin(ctx context.Context, config *projectConfig) api.Pl
 				}
 				return api.OnResolveResult{Path: result.Path, Namespace: "file", Suffix: result.Suffix, SideEffects: effects}, nil
 			}
-			if asset, ok := embeddedReact[args.Path]; ok {
-				return api.OnResolveResult{Path: asset, Namespace: "blueprint-react"}, nil
-			}
 			if args.Kind == api.ResolveCSSImportRule && isBuiltinCSS(args.Path) {
 				return api.OnResolveResult{Path: args.Path, Namespace: "blueprint-css"}, nil
+			}
+			if isJSImportKind(args.Kind) && !isBareCSSImport(args.Path) && isValidBarePackageSpecifier(args.Path) {
+				p.recordExternal(args.Path)
+				return api.OnResolveResult{Path: args.Path, External: true}, nil
 			}
 			if result.External {
 				if args.Kind == api.ResolveCSSURLToken && (strings.HasPrefix(args.Path, "data:") || strings.HasPrefix(args.Path, "#")) {
@@ -180,21 +204,6 @@ func (p *projectFiles) plugin(ctx context.Context, config *projectConfig) api.Pl
 		build.OnLoad(api.OnLoadOptions{Filter: ".*", Namespace: "blueprint-css"}, func(api.OnLoadArgs) (api.OnLoadResult, error) {
 			contents := ""
 			return api.OnLoadResult{Contents: &contents, Loader: api.LoaderCSS}, nil
-		})
-		build.OnLoad(api.OnLoadOptions{Filter: ".*", Namespace: "blueprint-react"}, func(args api.OnLoadArgs) (api.OnLoadResult, error) {
-			if args.Path == "jsx-dev-runtime.mjs" {
-				contents := `export {Fragment, jsx as jsxDEV} from "react/jsx-runtime";`
-				return api.OnLoadResult{Contents: &contents, Loader: api.LoaderJS, ResolveDir: p.path}, nil
-			}
-			data, err := blueprint.EmbeddedAssetsFS.ReadFile("assets/vendor/react/" + args.Path)
-			if err != nil {
-				return api.OnLoadResult{}, err
-			}
-			contents := string(data)
-			if args.Path == "react-dom-client.mjs" {
-				contents = `import * as __bpReact from "react";` + strings.ReplaceAll(contents, `N0("react")`, "__bpReact")
-			}
-			return api.OnLoadResult{Contents: &contents, Loader: api.LoaderJS, ResolveDir: p.path}, nil
 		})
 		build.OnLoad(api.OnLoadOptions{Filter: ".*", Namespace: "file"}, func(args api.OnLoadArgs) (api.OnLoadResult, error) {
 			if err := ctx.Err(); err != nil {

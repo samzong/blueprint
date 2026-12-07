@@ -152,8 +152,11 @@ func discoverLinuxFonts() FontSet {
 
 	for _, rel := range []string{
 		"opentype/noto/NotoSansCJK-Regular.ttc",
+		"opentype/noto/NotoSansCJKsc-Regular.otf",
+		"truetype/noto/NotoSansCJK-Regular.ttc",
 		"noto-cjk/NotoSansCJK-Regular.ttc",
 		"google-noto-cjk/NotoSansCJK-Regular.ttc",
+		"google-noto-sans-cjk-fonts/NotoSansCJK-Regular.ttc",
 		"opentype/noto/NotoSansSC-Regular.otf",
 		"truetype/noto/NotoSansSC-Regular.ttf",
 		"truetype/wqy/wqy-zenhei.ttc",

@@ -18,6 +18,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/tetratelabs/wazero"
 	"github.com/tetratelabs/wazero/api"
@@ -103,12 +105,15 @@ func RenderPNG(ctx context.Context, svgBytes []byte, opts RenderOptions) ([]byte
 		hasBg = bgColor.A > 0
 	}
 
+	needsCJK := containsCJK(svgBytes)
+	if err := checkCJKFontAvailability(svgBytes, DiscoverFonts()); err != nil {
+		return nil, err
+	}
 	eng, err := getEngine(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	needsCJK := containsNonASCII(svgBytes)
 	renderInput := ensureSVGNamespace(svgBytes)
 	pngBytes, err := eng.render(ctx, renderInput, targetW, targetH, needsCJK)
 	if err != nil {
@@ -237,13 +242,22 @@ func hasDefaultXMLNS(openTag []byte) bool {
 	return false
 }
 
-func containsNonASCII(b []byte) bool {
-	for _, c := range b {
-		if c >= 0x80 {
+func containsCJK(b []byte) bool {
+	for len(b) > 0 {
+		r, size := utf8.DecodeRune(b)
+		if r >= 0x80 && (unicode.Is(unicode.Han, r) || unicode.Is(unicode.Hiragana, r) || unicode.Is(unicode.Katakana, r) || unicode.Is(unicode.Hangul, r)) {
 			return true
 		}
+		b = b[size:]
 	}
 	return false
+}
+
+func checkCJKFontAvailability(svgBytes []byte, fonts FontSet) error {
+	if containsCJK(svgBytes) && len(fonts.CJK) == 0 {
+		return errors.New("SVG contains CJK text, but no CJK system font was found; install a CJK font package such as fonts-noto-cjk and retry")
+	}
+	return nil
 }
 
 func decodedWasmBytes() ([]byte, error) {

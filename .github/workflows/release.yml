@@ -60,6 +60,9 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      - name: Install CJK font for SVG export tests
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+
       - run: go vet ./...
       - run: go test -race ./...
       - run: CGO_ENABLED=0 go test ./...

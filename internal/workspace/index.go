@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"runtime"
 	"sort"
@@ -12,11 +13,15 @@ import (
 	"sync"
 )
 
-const projectIndexFilename = "projects-index.json"
+const (
+	projectIndexFilename = "projects-index.json"
+	maxWatchedDirs       = 128
+)
 
 type projectIndex struct {
-	Paths        []string `json:"paths"`
-	ScannedRoots []string `json:"scannedRoots,omitempty"`
+	Paths         []string                    `json:"paths"`
+	ScannedRoots  []string                    `json:"scannedRoots,omitempty"`
+	RootSnapshots map[string]map[string]int64 `json:"rootSnapshots,omitempty"`
 }
 
 var indexMutex sync.Mutex
@@ -96,6 +101,80 @@ func pathWithinRoot(root, candidate string) bool {
 	return strings.HasPrefix(candidate, prefix)
 }
 
+func statDirModTime(path string) int64 {
+	info, err := os.Stat(path)
+	if err != nil || !info.IsDir() {
+		return -1
+	}
+	return info.ModTime().UnixNano()
+}
+
+func captureRootSnapshot(scanRoot string, discovered []string) map[string]int64 {
+	snap := map[string]int64{
+		scanRoot: statDirModTime(scanRoot),
+	}
+	localDir := filepath.Join(scanRoot, ".local")
+	snap[localDir] = statDirModTime(localDir)
+
+	addChildren := func(dir string) {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			return
+		}
+		for _, entry := range entries {
+			if len(snap) >= maxWatchedDirs {
+				return
+			}
+			if entry.Type()&os.ModeSymlink != 0 || !entry.IsDir() {
+				continue
+			}
+			name := entry.Name()
+			if isPrunedDirName(name) {
+				continue
+			}
+			child := filepath.Join(dir, name)
+			if _, exists := snap[child]; !exists {
+				snap[child] = statDirModTime(child)
+			}
+		}
+	}
+
+	addChildren(scanRoot)
+	if snap[localDir] != -1 {
+		addChildren(localDir)
+	}
+
+	for _, p := range discovered {
+		for cur := filepath.Dir(p); pathWithinRoot(scanRoot, cur); cur = filepath.Dir(cur) {
+			if len(snap) >= maxWatchedDirs {
+				break
+			}
+			if _, exists := snap[cur]; !exists {
+				snap[cur] = statDirModTime(cur)
+			}
+			if cur == scanRoot || filepath.Dir(cur) == cur {
+				break
+			}
+		}
+	}
+	return snap
+}
+
+func snapshotFresh(snap map[string]int64, targetRoot string) bool {
+	if len(snap) == 0 {
+		return false
+	}
+	for dir, recorded := range snap {
+		if statDirModTime(dir) != recorded {
+			return false
+		}
+	}
+	if _, tracked := snap[targetRoot]; !tracked {
+		return false
+	}
+	return true
+}
+
 func replaceIndexedRoot(scanRoot string, discovered []string) {
 	existing, _ := readProjectIndex()
 	kept := make([]string, 0, len(existing.Paths)+len(discovered))
@@ -106,7 +185,12 @@ func replaceIndexedRoot(scanRoot string, discovered []string) {
 	}
 	kept = append(kept, discovered...)
 	roots := append(existing.ScannedRoots, scanRoot)
-	writeProjectIndex(projectIndex{Paths: kept, ScannedRoots: roots})
+	snapshots := existing.RootSnapshots
+	if snapshots == nil {
+		snapshots = map[string]map[string]int64{}
+	}
+	snapshots[scanRoot] = captureRootSnapshot(scanRoot, discovered)
+	writeProjectIndex(projectIndex{Paths: kept, ScannedRoots: roots, RootSnapshots: snapshots})
 }
 
 func IndexProjectPath(projectRoot string) {
@@ -115,22 +199,40 @@ func IndexProjectPath(projectRoot string) {
 		return
 	}
 	existing, _ := readProjectIndex()
+	found := false
 	for _, p := range existing.Paths {
 		if p == abs {
-			return
+			found = true
+			break
 		}
 	}
-	existing.Paths = append(existing.Paths, abs)
+	if !found {
+		existing.Paths = append(existing.Paths, abs)
+	}
+	if existing.RootSnapshots != nil {
+		for scanRoot := range existing.RootSnapshots {
+			if pathWithinRoot(scanRoot, abs) {
+				var underRoot []string
+				for _, p := range existing.Paths {
+					if pathWithinRoot(scanRoot, p) {
+						underRoot = append(underRoot, p)
+					}
+				}
+				existing.RootSnapshots[scanRoot] = captureRootSnapshot(scanRoot, underRoot)
+			}
+		}
+	}
 	writeProjectIndex(existing)
 }
 
-func rootCoveredByIndex(scannedRoots []string, targetRoot string) bool {
+func coveringRoot(scannedRoots []string, targetRoot string) string {
+	best := ""
 	for _, r := range scannedRoots {
-		if pathWithinRoot(r, targetRoot) {
-			return true
+		if pathWithinRoot(r, targetRoot) && len(r) > len(best) {
+			best = r
 		}
 	}
-	return false
+	return best
 }
 
 func ListProjectsIndexed(ctx context.Context, root string, opts ListOptions) ([]ProjectSummary, bool, error) {
@@ -139,7 +241,11 @@ func ListProjectsIndexed(ctx context.Context, root string, opts ListOptions) ([]
 		return nil, false, err
 	}
 	idx, err := readProjectIndex()
-	if err != nil || !rootCoveredByIndex(idx.ScannedRoots, abs) {
+	if err != nil {
+		return nil, false, nil
+	}
+	scanRoot := coveringRoot(idx.ScannedRoots, abs)
+	if scanRoot == "" || !snapshotFresh(idx.RootSnapshots[scanRoot], abs) {
 		return nil, false, nil
 	}
 	candidates := make([]string, 0, len(idx.Paths))

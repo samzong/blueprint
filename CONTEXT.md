@@ -24,18 +24,18 @@ A requested visual outcome authored directly in project HTML, TSX, or `src/style
 
 ### CSS
 
-An implementation mechanism. Compiler-provided runtime shells stay minimal and zero-specificity (`:where(...)`). Project CSS and on-demand utility classes always win without `!important`.
+An implementation mechanism. Compiler-provided runtime shells stay minimal and zero-specificity (`:where(...)`). Project CSS and Tailwind v4 utilities always win without `!important`.
 
 ### Chrome and runtime
 
-Preset-owned navigation, stage scaling (`Reveal.js`), scroll navigation (`deck.js`), Markdown indexing/search (`goldmark`), SVG export (`resvg`), and in-process TSX bundling (`esbuild` + embedded React 19). Chrome owns behavior, not brand identity.
+Preset-owned navigation, stage scaling (`Reveal.js`), scroll navigation (`deck.js`), Markdown indexing/search (`goldmark`), SVG export (`resvg`), and in-process TSX bundling (`esbuild` + browser `importmap` via `esm.sh` + Tailwind v4 browser runtime). Chrome owns behavior, not brand identity.
 
 ## Sources of truth
 
 - Core Preset registry and interfaces: `internal/catalog/`
 - Workspace safety (`os.Root`), manifest, and user Themes: `internal/workspace/`, `internal/themes/`
 - HTML/CSS/SVG validation and rendering: `internal/htmlkit/`, `internal/svgkit/`
-- In-process TSX bundler and utility CSS emitter: `internal/bundler/`
+- In-process TSX bundler, `importmap` generator, and Tailwind v4 browser bridge: `internal/bundler/`
 - Live SSE preview and Cloudflare direct upload: `internal/delivery/`
 - CLI and TTY workbench: `cmd/blueprint/`, `internal/cli/`, `internal/tui/`
 - Embedded Skill and browser runtimes: `embed.go`, `skill/blueprint/`, `assets/`

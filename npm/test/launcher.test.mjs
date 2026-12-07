@@ -44,15 +44,37 @@ function makeUstarTarGz(filename, content) {
   return gzipSync(Buffer.concat([header, body, trailer]));
 }
 
+function writeMockBinary(targetPath, kind) {
+  if (process.platform === "win32") {
+    const srcDir = mkdtempSync(path.join(os.tmpdir(), "bp-mock-go-"));
+    try {
+      const code =
+        kind === "colocated"
+          ? `package main\nimport "fmt"\nfunc main() { fmt.Println("COLOCATED_OK") }\n`
+          : `package main\nimport (\n\t"encoding/json"\n\t"fmt"\n\t"os"\n)\nfunc main() {\n\targs := os.Args[1:]\n\tif args == nil {\n\t\targs = []string{}\n\t}\n\tb, _ := json.Marshal(args)\n\tfmt.Printf("ARGS:%s\\n", b)\n\tfor _, a := range args {\n\t\tif a == "--fail" {\n\t\t\tos.Exit(42)\n\t\t}\n\t}\n}\n`;
+      const srcFile = path.join(srcDir, "main.go");
+      writeFileSync(srcFile, code);
+      const res = spawnSync("go", ["build", "-o", targetPath, srcFile], { encoding: "utf8" });
+      assert.equal(res.status, 0, `go build mock binary failed: ${res.stderr}`);
+      return;
+    } finally {
+      rmSync(srcDir, { recursive: true, force: true });
+    }
+  }
+  const script =
+    kind === "colocated"
+      ? `#!/usr/bin/env node\nconsole.log("COLOCATED_OK");\n`
+      : `#!/usr/bin/env node\nconsole.log("ARGS:" + JSON.stringify(process.argv.slice(2)));\nprocess.exit(process.argv.includes("--fail") ? 42 : 0);\n`;
+  writeFileSync(targetPath, script);
+  chmodSync(targetPath, 0o755);
+}
+
 test("blueprint.js forwards args and exit code via BLUEPRINT_BINARY_PATH", () => {
   const scratch = mkdtempSync(path.join(os.tmpdir(), "bp-launcher-"));
   try {
-    const mockBin = path.join(scratch, "mock-bp");
-    writeFileSync(
-      mockBin,
-      `#!/usr/bin/env node\nconsole.log("ARGS:" + JSON.stringify(process.argv.slice(2)));\nprocess.exit(process.argv.includes("--fail") ? 42 : 0);\n`,
-    );
-    chmodSync(mockBin, 0o755);
+    const ext = process.platform === "win32" ? ".exe" : "";
+    const mockBin = path.join(scratch, `mock-bp${ext}`);
+    writeMockBinary(mockBin, "forward");
 
     const ok = spawnSync(process.execPath, [launcherPath, "--version", "extra"], {
       env: { ...process.env, BLUEPRINT_BINARY_PATH: mockBin },
@@ -80,11 +102,14 @@ test("blueprint.js resolves co-located platform binary when BLUEPRINT_BINARY_PAT
 
     const ext = process.platform === "win32" ? ".exe" : "";
     const colocated = path.join(binDir, `blueprint-${process.platform}-${process.arch}${ext}`);
-    writeFileSync(colocated, `#!/usr/bin/env node\nconsole.log("COLOCATED_OK");\n`);
-    chmodSync(colocated, 0o755);
+    writeMockBinary(colocated, "colocated");
 
+    const env =
+      process.platform === "win32"
+        ? { SystemRoot: process.env.SystemRoot, PATH: path.dirname(process.execPath) }
+        : { PATH: path.dirname(process.execPath) };
     const res = spawnSync(process.execPath, [path.join(binDir, "blueprint.js")], {
-      env: { PATH: path.dirname(process.execPath) },
+      env,
       encoding: "utf8",
     });
     assert.equal(res.status, 0);

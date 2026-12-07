@@ -40,7 +40,7 @@ func BundleAppDir(ctx context.Context, opts AppBundleOptions) (*BundleResult, er
 	if len(shell) > 0 {
 		out.sources = append(out.sources, shell)
 	}
-	html, err := appHTML(shell, opts.Title, opts.Lang)
+	html, err := appHTML(shell, opts.Title, opts.Lang, out.importMap)
 	if err != nil {
 		return nil, err
 	}

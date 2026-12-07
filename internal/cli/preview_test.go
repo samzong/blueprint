@@ -145,7 +145,8 @@ func TestPreviewUnmanagedDirectoryBoundary(t *testing.T) {
 	defer stop()
 	t.Cleanup(func() { cancel(); <-done })
 	awaitLine(t, waitCtx, out.lines, "Open ")
-	if code, _, _ := runCLI(t, root, "preview", root, "--root", string(filepath.Separator)); code == 0 {
+	broadRoot := filepath.VolumeName(root) + string(filepath.Separator)
+	if code, _, _ := runCLI(t, root, "preview", root, "--root", broadRoot); code == 0 {
 		t.Fatal("broad root allowed")
 	}
 	if _, err := os.Stat(filepath.Join(root, ".blueprint.json")); !os.IsNotExist(err) {

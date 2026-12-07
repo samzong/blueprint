@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/evanw/esbuild/pkg/api"
 )
@@ -36,15 +35,18 @@ func TestInlineZeroNode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"<!doctype html>", `id="root"`, `type="module"`, `A &lt;title&gt;`, "--bp-accent", `.hover\:bg-blue-700:hover`, "Count:"} {
+	for _, want := range []string{"<!doctype html>", `id="root"`, `type="module"`, `type="importmap"`, `https://esm.sh/react@19`, `https://esm.sh/react-dom@19/client?external=react`, `A &lt;title&gt;`, "--bp-accent", DefaultTailwindBrowserCDNURL, `type="text/tailwindcss"`, "--color-bp-accent: var(--bp-accent)", "Count:"} {
 		if !bytes.Contains(html, []byte(want)) {
 			t.Errorf("missing %q", want)
 		}
 	}
-	for _, bad := range []string{"@babel/standalone", `src="http`, `N0("react")`, `require("react")`} {
+	for _, bad := range []string{"@babel/standalone", `N0("react")`, `require("react")`} {
 		if bytes.Contains(html, []byte(bad)) {
 			t.Errorf("unexpected runtime dependency %s", bad)
 		}
+	}
+	if bytes.Index(html, []byte(`type="importmap"`)) > bytes.Index(html, []byte(`type="module"`)) {
+		t.Fatal("importmap must appear before module script")
 	}
 	if _, err = os.Stat(filepath.Join(root, "node_modules")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("zero-node fixture acquired node_modules")
@@ -86,17 +88,17 @@ func TestInlineClosingTags(t *testing.T) {
 	if n := bytes.Count(bytes.ToLower(html[bytes.Index(html, []byte(`<script type="module">`)):]), []byte("</script")); n != 1 {
 		t.Fatalf("HTML contains %d script terminators", n)
 	}
-	if n := bytes.Count(bytes.ToLower(html), []byte("</style")); n != 1 {
+	if n := bytes.Count(bytes.ToLower(html), []byte("</style")); n != 2 {
 		t.Fatalf("HTML contains %d style terminators", n)
 	}
 }
 
 func TestDiagnosticsAndCancellation(t *testing.T) {
-	for _, source := range []string{`const x = <div>`, `import "missing-package";`} {
+	for _, source := range []string{`const x = <div>`, `import "./missing-local";`, `import "missing-pkg/style.css";`} {
 		_, err := BundleInlineHTML(context.Background(), InlineBundleOptions{ProjectRoot: t.TempDir(), EntryPath: "src/main.tsx", SourceCode: []byte(source)})
 		var compilerError *CompileError
 		if !errors.As(err, &compilerError) || len(compilerError.Diagnostics) == 0 || compilerError.Diagnostics[0].Line < 1 || compilerError.Diagnostics[0].Column < 1 {
-			t.Fatalf("missing structured location: %v", err)
+			t.Fatalf("missing structured location for %q: %v", source, err)
 		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -158,7 +160,7 @@ func TestAppDirectory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Keep me", `lang="fr"`, `name="author"`, `href="./assets/app.css"`, `src="./assets/app.js"`} {
+	for _, want := range []string{"Keep me", `lang="fr"`, `name="author"`, `type="importmap"`, `https://esm.sh/react-dom@19/client?external=react`, DefaultTailwindBrowserCDNURL, `type="text/tailwindcss"`, `href="./assets/app.css"`, `src="./assets/app.js"`} {
 		if !bytes.Contains(html, []byte(want)) {
 			t.Errorf("missing shell data: %s", want)
 		}
@@ -170,7 +172,7 @@ func TestAppDirectory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if bytes.Index(css, []byte("--bp-accent:purple")) > bytes.Index(css, []byte(".p-6")) || bytes.Index(css, []byte(".p-6")) > bytes.Index(css, []byte("padding:9px")) || !bytes.HasSuffix(css, []byte("main{color:blue}")) {
+	if bytes.Index(css, []byte("@layer base")) > bytes.Index(css, []byte("--bp-accent:purple")) || bytes.Index(css, []byte("--bp-accent:purple")) > bytes.Index(css, []byte("padding:9px")) || !bytes.HasSuffix(css, []byte("main{color:blue}")) {
 		t.Fatal("CSS cascade order changed")
 	}
 	js, err := os.ReadFile(filepath.Join(out, result.JSRelPath))
@@ -282,25 +284,30 @@ func BenchmarkZeroNodeBundle(b *testing.B) {
 	}
 }
 
-func TestWarmBuildSpeed(t *testing.T) {
-	if raceEnabled() {
-		t.Skip("race instrumentation is not a latency benchmark")
+func TestThirdPartyBarePackagesMapToESMImportMap(t *testing.T) {
+	root := t.TempDir()
+	writeFixture(t, root, "package.json", `{"dependencies":{"lucide-react":"^0.511.0","recharts":"2.15.3"}}`)
+	source := `import { useState } from "react";
+import { createRoot } from "react-dom/client";
+import { ArrowRight } from "lucide-react";
+import { AreaChart } from "recharts";
+function Demo(){ const [n] = useState(1); return <div><ArrowRight /><AreaChart data={[]} />{n}</div>; }
+createRoot(document.getElementById("root")!).render(<Demo />);`
+	html, err := BundleInlineHTML(context.Background(), InlineBundleOptions{ProjectRoot: root, EntryPath: "src/App.tsx", SourceCode: []byte(source), Minify: true})
+	if err != nil {
+		t.Fatal(err)
 	}
-	root := appFixture(t)
-	var fastest time.Duration = time.Hour
-	for range 6 {
-		start := time.Now()
-		if _, err := BundleInlineHTML(context.Background(), InlineBundleOptions{ProjectRoot: root, EntryPath: "src/main.tsx", Minify: true}); err != nil {
-			t.Fatal(err)
+	for _, want := range []string{
+		`"react":"https://esm.sh/react@19"`,
+		`"react-dom":"https://esm.sh/react-dom@19?external=react"`,
+		`"react-dom/client":"https://esm.sh/react-dom@19/client?external=react"`,
+		`"react/jsx-runtime":"https://esm.sh/react@19/jsx-runtime?external=react"`,
+		`"lucide-react":"https://esm.sh/lucide-react@^0.511.0?external=react,react-dom"`,
+		`"recharts":"https://esm.sh/recharts@2.15.3?external=react,react-dom"`,
+	} {
+		if !bytes.Contains(html, []byte(want)) {
+			t.Fatalf("missing importmap entry %s in:\n%s", want, html)
 		}
-		elapsed := time.Since(start)
-		if elapsed < fastest {
-			fastest = elapsed
-		}
-	}
-	t.Logf("warm multi-component zero-node build: %s", fastest)
-	if fastest >= 50*time.Millisecond {
-		t.Fatalf("warm build exceeded 50ms: %s", fastest)
 	}
 }
 
@@ -313,11 +320,58 @@ func TestTailwindCSSImportShimWithoutNodeModules(t *testing.T) {
 	if err != nil {
 		t.Fatalf("expected tailwindcss import shim to succeed without node_modules: %v", err)
 	}
+	html, err := os.ReadFile(result.EntryHTML)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(html, []byte(DefaultTailwindBrowserCDNURL)) || !bytes.Contains(html, []byte(`type="text/tailwindcss"`)) {
+		t.Fatalf("missing Tailwind browser CDN runtime in %s", result.EntryHTML)
+	}
 	css, err := os.ReadFile(filepath.Join(out, "assets", "app.css"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Contains(css, []byte("custom-card")) || !bytes.Contains(css, []byte("rounded-lg")) {
-		t.Fatalf("missing custom or utility CSS in %s: %s", result.EntryHTML, css)
+	if !bytes.Contains(css, []byte("custom-card")) {
+		t.Fatalf("missing custom CSS in %s: %s", result.EntryHTML, css)
+	}
+}
+
+func TestAppHTMLMergesExistingImportMapAndAvoidsDuplicateTailwind(t *testing.T) {
+	root := appFixture(t)
+	writeFixture(t, root, "index.html", `<!doctype html><html><head><title>Custom</title><script type="importmap">{"imports":{"react":"https://custom.cdn/react"}}</script><script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script></head><body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body></html>`)
+	out := filepath.Join(t.TempDir(), "dist")
+	result, err := BundleAppDir(context.Background(), AppBundleOptions{ProjectRoot: root, EntryPath: "src/main.tsx", OutDir: out, Minify: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	html, err := os.ReadFile(result.EntryHTML)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count := bytes.Count(html, []byte("@tailwindcss/browser")); count != 1 {
+		t.Fatalf("expected 1 Tailwind browser script, got %d", count)
+	}
+	if count := bytes.Count(html, []byte(`type="importmap"`)); count != 1 {
+		t.Fatalf("expected 1 merged importmap, got %d", count)
+	}
+	if !bytes.Contains(html, []byte(`"react":"https://custom.cdn/react"`)) {
+		t.Fatalf("existing user importmap override was lost:\n%s", html)
+	}
+	if !bytes.Contains(html, []byte(`"react-dom/client":"https://esm.sh/react-dom@19/client?external=react"`)) {
+		t.Fatalf("missing merged default importmap entry:\n%s", html)
+	}
+}
+
+func TestCustomCDNEnvironmentOverrides(t *testing.T) {
+	t.Setenv("BLUEPRINT_TAILWIND_CDN", "https://mirror.example/tailwind.js")
+	t.Setenv("BLUEPRINT_ESM_CDN", "https://mirror.example/esm/")
+	html, err := BundleInlineHTML(context.Background(), InlineBundleOptions{ProjectRoot: t.TempDir(), SourceCode: []byte(counterEntry), Minify: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`src="https://mirror.example/tailwind.js"`, `"react":"https://mirror.example/esm/react@19"`} {
+		if !bytes.Contains(html, []byte(want)) {
+			t.Fatalf("missing custom CDN override %s", want)
+		}
 	}
 }

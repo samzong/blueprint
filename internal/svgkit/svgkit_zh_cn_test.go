@@ -51,3 +51,18 @@ func TestRenderPNG_CJKText(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckCJKFontAvailability(t *testing.T) {
+	cjkSVG := []byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 40"><text x="10" y="20">蓝图</text></svg>`)
+	arrowSVG := []byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 40"><text x="10" y="20">API → DB</text></svg>`)
+
+	if err := checkCJKFontAvailability(cjkSVG, FontSet{}); err == nil {
+		t.Fatal("expected error when SVG has CJK text and no CJK fonts are available")
+	}
+	if err := checkCJKFontAvailability(cjkSVG, FontSet{CJK: []string{"/fake/NotoSansCJK-Regular.ttc"}}); err != nil {
+		t.Fatalf("unexpected error with CJK font available: %v", err)
+	}
+	if err := checkCJKFontAvailability(arrowSVG, FontSet{}); err != nil {
+		t.Fatalf("non-CJK Unicode symbol should not require CJK font: %v", err)
+	}
+}

@@ -400,6 +400,9 @@ func TestRawDotSegmentsRejectProjectLinks(t *testing.T) {
 				if err := os.Symlink(target, alias); err != nil {
 					t.Fatal(err)
 				}
+				if stored, err := os.Readlink(alias); err == nil && !strings.Contains(stored, ".dotlink") {
+					t.Skipf("OS normalized symlink target on creation: %s", stored)
+				}
 				raw = alias
 			}
 			if _, err := WriteOutput(project, raw+"/build/page.html", []byte("content")); err == nil {

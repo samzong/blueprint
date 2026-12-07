@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -155,7 +156,7 @@ func TestDeployCredentialLifecycleAndBundledStaging(t *testing.T) {
 		t.Fatal("credentials missing")
 	}
 	info, err := os.Stat(workspace.CredentialsPath())
-	if err != nil || info.Mode().Perm() != 0600 {
+	if err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0600) {
 		t.Fatal("credential file is not 0600")
 	}
 	manifestBytes, err := os.ReadFile(filepath.Join(dir, ".blueprint.json"))
