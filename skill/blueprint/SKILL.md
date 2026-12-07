@@ -55,7 +55,7 @@ Ask at most one blocking question and only for missing information that changes 
 | Markdown library, research corpus, knowledge base, searchable document set | `archive` |
 
 Route agent-authored standalone HTML to `html`.
-Use `<output>/.blueprint/theme/STYLE.md` when recorded and valid, or [HTML workbench](references/html-workbench.md) when no visual direction is requested.
+Use `<output>/.blueprint/theme/STYLE.md` when recorded and valid, or [HTML baseline](references/html-baseline.md) when no visual direction is requested.
 Preserve the Preset and styles on managed Artifacts.
 When an `html` Artifact models a clickable concept or stateful workflow, follow the interactive flow rules in [rendered acceptance](references/rendered-acceptance.md).
 Implement simulated failure, input retention, error focus, retry without re-entry, and visible simulation boundaries.
@@ -91,14 +91,14 @@ When rebuilding a legacy page or time-sensitive product story:
 
 | Preset | References |
 |---|---|
-| `html` | `<output>/.blueprint/theme/STYLE.md` ([user themes](references/user-themes.md)) when active, otherwise [HTML workbench](references/html-workbench.md); plus [rendered acceptance](references/rendered-acceptance.md) |
+| `html` | `<output>/.blueprint/theme/STYLE.md` ([user themes](references/user-themes.md)) when active, otherwise [HTML baseline](references/html-baseline.md), plus [rendered acceptance](references/rendered-acceptance.md) |
 | `architecture` | [diagram direction](references/architecture-diagrams.md), [architecture contract](references/preset-architecture.md) |
-| `pitch` | `<output>/.blueprint/theme/STYLE.md` ([user themes](references/user-themes.md)) when active, [design system](references/design-system.md), [pitch contract](references/preset-pitch.md) |
-| `briefing` | `<output>/.blueprint/theme/STYLE.md` ([user themes](references/user-themes.md)) when active, [design system](references/design-system.md), [briefing contract](references/preset-briefing.md) |
-| `slides` | `<output>/.blueprint/theme/STYLE.md` ([user themes](references/user-themes.md)) when active, [design system](references/design-system.md), [slides contract](references/preset-slides.md) |
-| `archive` | `<output>/.blueprint/theme/STYLE.md` ([user themes](references/user-themes.md)) when active, [design system](references/design-system.md), [archive contract](references/preset-archive.md) |
+| `pitch` | `<output>/.blueprint/theme/STYLE.md` ([user themes](references/user-themes.md)) when active, otherwise [design system](references/design-system.md), plus [pitch contract](references/preset-pitch.md) |
+| `briefing` | `<output>/.blueprint/theme/STYLE.md` ([user themes](references/user-themes.md)) when active, otherwise [design system](references/design-system.md), plus [briefing contract](references/preset-briefing.md) |
+| `slides` | `<output>/.blueprint/theme/STYLE.md` ([user themes](references/user-themes.md)) when active, otherwise [design system](references/design-system.md), plus [slides contract](references/preset-slides.md) |
+| `archive` | `<output>/.blueprint/theme/STYLE.md` ([user themes](references/user-themes.md)) when active, otherwise [design system](references/design-system.md), plus [archive contract](references/preset-archive.md) |
 
-When an Artifact contains charts, read [chart method](references/chart-method.md) and [chart verification](references/chart-verification.md) first. Those guides govern Blueprint charts even when another chart Skill exists, supply plot-surface defaults and rendered acceptance steps, and do not add a CLI Theme or alter the `html` scaffold. For `html`, keep outer frames from the active `STYLE.md` or [HTML workbench](references/html-workbench.md), bind chart colors via CSS custom properties (keep `light -> dark -> filter -> light` switching when both modes exist, and do not force a three-mode switch for single-mode themes), and run `blueprint palette check --surface <hex>` against custom chart surface colors.
+When an Artifact contains charts, read [chart method](references/chart-method.md) and [chart verification](references/chart-verification.md) first. Those guides govern Blueprint charts even when another chart Skill exists, supply plot-surface defaults and rendered acceptance steps, and do not add a CLI Theme or alter the `html` scaffold. For `html`, keep outer frames from the active `STYLE.md` or the chosen page layout, bind chart colors via CSS custom properties (keep `light -> dark -> filter -> light` switching when both modes exist, and do not force a three-mode switch for single-mode themes), and run `blueprint palette check --surface <hex>` against custom chart surface colors.
 
 ### Generate
 
@@ -111,7 +111,7 @@ When an Artifact contains charts, read [chart method](references/chart-method.md
    blueprint check <output>/index.html
    ```
 
-4. For `html`, run `blueprint create html <output>` first (`--theme <id>` or `--no-theme` optional). Follow [user themes](references/user-themes.md) when `.blueprint.json` records `theme` and passes `blueprint check`, otherwise use [HTML workbench](references/html-workbench.md). Author `<output>/index.html` and local assets, keep notes under `.local/`, and run `blueprint check <output>`. Repeating `create` preserves files and themes unless `--theme` or `--no-theme` is passed; on a non-empty directory with `index.html`, `create html` adopts it without overwriting.
+4. For `html`, run `blueprint create html <output>` first (`--theme <id>` or `--no-theme` optional). Follow [user themes](references/user-themes.md) when `.blueprint.json` records `theme` and passes `blueprint check`, otherwise use [HTML baseline](references/html-baseline.md). Author `<output>/index.html` and local assets, keep notes under `.local/`, and run `blueprint check <output>`. Repeating `create` preserves files and themes unless `--theme` or `--no-theme` is passed. On a non-empty directory with `index.html`, `create html` adopts it without overwriting.
 5. For `html`, complete [rendered acceptance](references/rendered-acceptance.md) after `check` and local preview: inspect wide and narrow host-browser screenshots, test controls, keyboard paths, and console events, and fix defects. Report exact unverified scope when blocked.
 6. For `architecture`, render and inspect the PNG exported with `blueprint export <output> --format png` before delivery.
 
@@ -153,7 +153,7 @@ Treat `deployed` as a record of a previously verified publish, not proof that th
 
 Use this workflow for an existing local `.html` file or static directory.
 
-1. Do not load [HTML workbench](references/html-workbench.md) or [design system](references/design-system.md).
+1. Do not load [HTML baseline](references/html-baseline.md), [HTML workbench](references/html-workbench.md), or [design system](references/design-system.md).
 2. Do not rewrite, restyle, reformat, or inject chrome into the user's HTML, CSS, or JavaScript files.
 3. Run `blueprint preview <target> --open`. Without `--root`, an unmanaged single `.html` file is isolated in a temporary directory so sibling files stay hidden. Follow the background-process lifecycle in **Operate a project**.
 4. If stderr reports local relative assets, inspect directory safety before you preview the directory or pass `--root <dir>`.

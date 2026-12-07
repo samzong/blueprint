@@ -258,3 +258,258 @@ func TestArchiveThemesAndManifest(t *testing.T) {
 		t.Fatalf("expected theme snapshot cleared on legacy theme, got %+v", manifest2)
 	}
 }
+
+func TestArchiveNeutralDefaultAndStageMarkdown(t *testing.T) {
+	cfgDir := t.TempDir()
+	t.Setenv("BLUEPRINT_CONFIG_DIR", cfgDir)
+
+	root := t.TempDir()
+	writeTestFile(t, root, "src/archive.json", `{"title":"Neutral Docs"}`)
+	writeTestFile(t, root, "src/docs/README.md", "# Hello\n\n```mermaid\ngraph TD\nA-->B\n```\n")
+
+	p := New()
+	entry, err := p.Create(catalog.BuildContext{Context: context.Background(), ProjectRoot: root})
+	if err != nil {
+		t.Fatalf("Create neutral archive failed: %v", err)
+	}
+	raw, err := os.ReadFile(entry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	htmlStr := string(raw)
+	for _, forbidden := range []string{"#c0c0c0", "#00ff00", "2px outset", "2px ridge", "2px solid #000", "Times New Roman", "data-blueprint-theme="} {
+		if strings.Contains(htmlStr, forbidden) {
+			t.Fatalf("neutral archive output must not contain %q", forbidden)
+		}
+	}
+	if !strings.Contains(htmlStr, ":where(.content pre.mermaid)") {
+		t.Fatal("missing neutral mermaid styling")
+	}
+
+	mdDir := t.TempDir()
+	writeTestFile(t, mdDir, "README.md", "# Direct Markdown\n\nBody.\n")
+	stageDir := t.TempDir()
+	staged, err := StageMarkdown(context.Background(), mdDir, stageDir)
+	if err != nil {
+		t.Fatalf("StageMarkdown failed: %v", err)
+	}
+	stagedBytes, err := os.ReadFile(staged.EntryFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stagedStr := string(stagedBytes)
+	for _, forbidden := range []string{"#c0c0c0", "#00ff00", "2px outset", "Times New Roman", "data-blueprint-theme="} {
+		if strings.Contains(stagedStr, forbidden) {
+			t.Fatalf("StageMarkdown output must not contain %q", forbidden)
+		}
+	}
+}
+
+func TestArchiveWin98PersistenceAndConfigTheme(t *testing.T) {
+	cfgDir := t.TempDir()
+	t.Setenv("BLUEPRINT_CONFIG_DIR", cfgDir)
+	writeTestFile(t, cfgDir, "themes/dynamic/STYLE.md", "# Dynamic")
+	writeTestFile(t, cfgDir, "themes/dynamic/theme.json", `{"palettes":{"light":{"surfaces":{"bg":"#f4f1ea"},"text":{"fg":"#1a1a1a"},"marks":{"accent":"#123456"}}}}`)
+
+	root := t.TempDir()
+	writeTestFile(t, root, "src/archive.json", `{"title":"Retro Archive"}`)
+	writeTestFile(t, root, "src/docs/README.md", "# Hello\n\nBody.\n")
+
+	p := New()
+	entry, err := p.Create(catalog.BuildContext{Context: context.Background(), ProjectRoot: root, ThemeID: "win98-web"})
+	if err != nil {
+		t.Fatalf("Create win98-web failed: %v", err)
+	}
+	htmlBytes, err := os.ReadFile(entry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`data-blueprint-theme="win98-web"`, "#c0c0c0", "#00ff00", "2px outset", "Times New Roman"} {
+		if !strings.Contains(string(htmlBytes), want) {
+			t.Fatalf("win98-web output missing %q", want)
+		}
+	}
+	if err := p.Check(catalog.CheckContext{Context: context.Background(), ProjectRoot: root, EntryPath: entry}); err != nil {
+		t.Fatalf("Check win98-web failed: %v", err)
+	}
+
+	stageDir := t.TempDir()
+	staged, err := p.StageSite(catalog.BuildContext{Context: context.Background(), ProjectRoot: root}, stageDir)
+	if err != nil {
+		t.Fatalf("StageSite failed: %v", err)
+	}
+	stagedBytes, err := os.ReadFile(staged.EntryFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`data-blueprint-theme="win98-web"`, "#c0c0c0", "#00ff00", "2px outset"} {
+		if !strings.Contains(string(stagedBytes), want) {
+			t.Fatalf("StageSite did not preserve win98-web token %q", want)
+		}
+	}
+
+	entryRebuild, err := p.Create(catalog.BuildContext{Context: context.Background(), ProjectRoot: root})
+	if err != nil {
+		t.Fatalf("rebuild failed: %v", err)
+	}
+	rebuiltBytes, err := os.ReadFile(entryRebuild)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(rebuiltBytes), `data-blueprint-theme="win98-web"`) || !strings.Contains(string(rebuiltBytes), "2px outset") {
+		t.Fatal("rebuild did not preserve win98-web")
+	}
+
+	entryCleared, err := p.Create(catalog.BuildContext{Context: context.Background(), ProjectRoot: root, NoTheme: true})
+	if err != nil {
+		t.Fatalf("NoTheme failed: %v", err)
+	}
+	clearedBytes, err := os.ReadFile(entryCleared)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, forbidden := range []string{"#c0c0c0", "#00ff00", "2px outset", "data-blueprint-theme="} {
+		if strings.Contains(string(clearedBytes), forbidden) {
+			t.Fatalf("NoTheme output still contains %q", forbidden)
+		}
+	}
+
+	writeTestFile(t, root, "src/archive.json", `{"title":"Retro Archive","theme":"win98-web"}`)
+	entryCfg, err := p.Create(catalog.BuildContext{Context: context.Background(), ProjectRoot: root})
+	if err != nil {
+		t.Fatalf("archive.json win98-web failed: %v", err)
+	}
+	cfgBytes, err := os.ReadFile(entryCfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(cfgBytes), `data-blueprint-theme="win98-web"`) || !strings.Contains(string(cfgBytes), "2px outset") {
+		t.Fatal("archive.json win98-web did not inject win98 CSS")
+	}
+	entryCfgCleared, err := p.Create(catalog.BuildContext{Context: context.Background(), ProjectRoot: root, NoTheme: true})
+	if err != nil {
+		t.Fatalf("NoTheme with archive.json theme failed: %v", err)
+	}
+	cfgClearedBytes, err := os.ReadFile(entryCfgCleared)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, forbidden := range []string{"#c0c0c0", "#00ff00", "2px outset", "data-blueprint-theme="} {
+		if strings.Contains(string(cfgClearedBytes), forbidden) {
+			t.Fatalf("NoTheme with archive.json theme still contains %q", forbidden)
+		}
+	}
+
+	if _, err := p.Create(catalog.BuildContext{Context: context.Background(), ProjectRoot: root, ThemeID: "dify-x"}); err == nil || !strings.Contains(err.Error(), "conflicts with src/archive.json theme") {
+		t.Fatalf("expected conflict error, got %v", err)
+	}
+
+	writeTestFile(t, root, "src/archive.json", `{"title":"Retro Archive","theme":"dynamic"}`)
+	entryOpen, err := p.Create(catalog.BuildContext{Context: context.Background(), ProjectRoot: root})
+	if err != nil {
+		t.Fatalf("open archive.json theme failed: %v", err)
+	}
+	openBytes, err := os.ReadFile(entryOpen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(openBytes), `data-blueprint-theme="dynamic"`) || strings.Contains(string(openBytes), "#123456") {
+		t.Fatal("archive.json open theme must set attribute without reading global store")
+	}
+
+	for _, bad := range []string{`{"title":"Bad","theme":""}`, `{"title":"Bad","theme":"   "}`, `{"title":"Bad","theme":123}`} {
+		writeTestFile(t, root, "src/archive.json", bad)
+		if _, err := p.Create(catalog.BuildContext{Context: context.Background(), ProjectRoot: root}); err == nil {
+			t.Fatalf("invalid archive.json theme accepted: %s", bad)
+		}
+	}
+}
+
+func TestArchiveUserThemePalettesAndPinnedDefaultSkip(t *testing.T) {
+	cfgDir := t.TempDir()
+	t.Setenv("BLUEPRINT_CONFIG_DIR", cfgDir)
+	writeTestFile(t, cfgDir, "themes/editorial/STYLE.md", "# Editorial\nCalm reading surface.\n")
+	writeTestFile(t, cfgDir, "themes/editorial/theme.json", `{
+  "mode": "both",
+  "palettes": {
+    "light": {
+      "surfaces": {"bg": "#f6f3ee", "surface": "#ffffff"},
+      "text": {"fg": "#18181b", "muted": "#52525b"},
+      "marks": {"accent": "#1d4ed8"}
+    },
+    "dark": {
+      "surfaces": {"bg": "#0f1117", "surface": "#181c24"},
+      "text": {"fg": "#f4f4f5", "muted": "#a1a1aa"},
+      "marks": {"accent": "#60a5fa"}
+    }
+  }
+}`)
+	writeTestFile(t, cfgDir, "themes/html-only/STYLE.md", "# HTML Only")
+	writeTestFile(t, cfgDir, "themes/html-only/theme.json", `{"preset":"html"}`)
+	writeTestFile(t, cfgDir, "config.json", `{"defaults":{"html":"html-only"}}`)
+
+	p := New()
+
+	skippedRoot := t.TempDir()
+	writeTestFile(t, skippedRoot, "src/archive.json", `{"title":"Skipped Default"}`)
+	writeTestFile(t, skippedRoot, "src/docs/README.md", "# Skipped\n")
+	skippedEntry, err := p.Create(catalog.BuildContext{Context: context.Background(), ProjectRoot: skippedRoot})
+	if err != nil {
+		t.Fatalf("Create with html-only default failed: %v", err)
+	}
+	skippedHTML, err := os.ReadFile(skippedEntry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(skippedHTML), "data-blueprint-theme=") {
+		t.Fatal("skipped html-only default should not set theme attribute")
+	}
+
+	root := t.TempDir()
+	writeTestFile(t, root, "src/archive.json", `{"title":"Palette Archive"}`)
+	writeTestFile(t, root, "src/docs/README.md", "# Hello\n\nBody.\n")
+	entry, err := p.Create(catalog.BuildContext{Context: context.Background(), ProjectRoot: root, ThemeID: "editorial"})
+	if err != nil {
+		t.Fatalf("Create with editorial theme failed: %v", err)
+	}
+	htmlBytes, err := os.ReadFile(entry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`data-blueprint-theme="editorial"`, "--bp-bg:#f6f3ee;", "--bp-accent:#1d4ed8;", "@media(prefers-color-scheme:dark){:where(:root){", "--bp-bg:#0f1117;"} {
+		if !strings.Contains(string(htmlBytes), want) {
+			t.Fatalf("Create output missing %q", want)
+		}
+	}
+	if err := p.Check(catalog.CheckContext{Context: context.Background(), ProjectRoot: root, EntryPath: entry}); err != nil {
+		t.Fatalf("Check failed: %v", err)
+	}
+
+	staged, err := p.StageSite(catalog.BuildContext{Context: context.Background(), ProjectRoot: root}, t.TempDir())
+	if err != nil {
+		t.Fatalf("StageSite with editorial theme failed: %v", err)
+	}
+	stagedBytes, err := os.ReadFile(staged.EntryFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`data-blueprint-theme="editorial"`, "--bp-bg:#f6f3ee;", "--bp-accent:#1d4ed8;", "@media(prefers-color-scheme:dark){:where(:root){"} {
+		if !strings.Contains(string(stagedBytes), want) {
+			t.Fatalf("StageSite output missing %q", want)
+		}
+	}
+	if err := p.Check(catalog.CheckContext{Context: context.Background(), ProjectRoot: root, EntryPath: staged.EntryFile}); err != nil {
+		t.Fatalf("Check on staged archive failed: %v", err)
+	}
+
+	writeTestFile(t, root, "src/archive.json", `{"title":"Palette Archive","theme":"other"}`)
+	if _, err := p.Create(catalog.BuildContext{Context: context.Background(), ProjectRoot: root}); err == nil || !strings.Contains(err.Error(), "conflicts with recorded Theme snapshot") {
+		t.Fatalf("expected conflict with recorded snapshot, got %v", err)
+	}
+	writeTestFile(t, root, "src/archive.json", `{"title":"Palette Archive"}`)
+
+	writeTestFile(t, root, ".blueprint/theme/STYLE.md", "# Tampered")
+	if err := p.Check(catalog.CheckContext{Context: context.Background(), ProjectRoot: root, EntryPath: entry}); err == nil {
+		t.Fatal("Check accepted tampered theme snapshot")
+	}
+}

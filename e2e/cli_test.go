@@ -112,6 +112,27 @@ func (c cli) run(t *testing.T, ok bool, args ...string) string {
 	return string(out)
 }
 
+func (c cli) runSplit(t *testing.T, ok bool, args ...string) (string, string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, binary, args...)
+	cmd.Dir, cmd.Env = c.root, c.env
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err := cmd.Run()
+	if ctx.Err() != nil {
+		t.Fatalf("%v: %v\nstdout:\n%s\nstderr:\n%s", args, ctx.Err(), stdout.String(), stderr.String())
+	}
+	if (err == nil) != ok {
+		t.Fatalf("%v: expected success=%t, error=%v\nstdout:\n%s\nstderr:\n%s", args, ok, err, stdout.String(), stderr.String())
+	}
+	if bytes.ContainsRune(stdout.Bytes(), '\x1b') || bytes.ContainsRune(stderr.Bytes(), '\x1b') {
+		t.Fatalf("ANSI in plain output: stdout=%q stderr=%q", stdout.String(), stderr.String())
+	}
+	return stdout.String(), stderr.String()
+}
+
 func requireContains(t *testing.T, got string, wants ...string) {
 	t.Helper()
 	for _, want := range wants {
@@ -250,6 +271,16 @@ func TestSlidesOpenThemeAndLocales(t *testing.T) {
 			c.run(t, true, "create", "slides", dir)
 			c.run(t, true, "check", dir)
 			c.theme(t)
+			if theme != "" {
+				out := c.run(t, false, "create", "slides", dir, "--theme", "atelier")
+				requireContains(t, out, "conflicts with src/slides.json theme")
+				delete(cfg, "theme")
+				updated, err := json.Marshal(cfg)
+				if err != nil {
+					t.Fatal(err)
+				}
+				put(t, dir, "src/slides.json", string(updated))
+			}
 			c.run(t, true, "create", "slides", dir, "--theme", "atelier")
 			c.snapshot(t, dir)
 			requireContains(t, read(t, dir, "index.html"), `data-slides-lang="fr"`, "Histoire", "English story", "--bp-accent:#14532d", "Reveal.initialize")
@@ -394,5 +425,72 @@ func TestCLICommands(t *testing.T) {
 			t.Fatalf("invalid discovery: %+v", p)
 		}
 		seen[p.Path] = true
+	}
+}
+
+func TestPresetPinnedDefaultSkippedAndArchiveWin98Flow(t *testing.T) {
+	c := isolated(t)
+	put(t, c.root, "config/themes/html-only/STYLE.md", "# HTML Only\nNeutral starter theme.\n")
+	put(t, c.root, "config/themes/html-only/theme.json", `{"preset":"html"}`)
+	c.run(t, true, "theme", "use", "html-only", "--json")
+
+	htmlDir := filepath.Join(c.root, "html-page")
+	c.run(t, true, "create", "html", htmlDir)
+	htmlOut := read(t, htmlDir, "index.html")
+	requireContains(t, htmlOut, "--bp-bg: #ffffff;", "--bp-accent: #111111;")
+	if strings.Contains(htmlOut, "#326551") {
+		t.Fatal("html starter still contains personal green accent")
+	}
+
+	archiveDir := filepath.Join(c.root, "archive-skip")
+	put(t, archiveDir, "src/archive.json", `{"title":"Neutral Archive","lang":"en"}`)
+	put(t, archiveDir, "src/docs/README.md", "# Hello\n\nBody.\n")
+	outArchive, errArchive := c.runSplit(t, true, "create", "archive", archiveDir)
+	requireContains(t, errArchive, "Skipped default theme html-only (does not apply to archive)")
+	if strings.Contains(outArchive, "Skipped default theme") || strings.Contains(outArchive, "Using theme:") {
+		t.Fatalf("unexpected stdout for skipped default theme:\n%s", outArchive)
+	}
+	if _, err := os.Stat(filepath.Join(archiveDir, ".blueprint/theme")); !os.IsNotExist(err) {
+		t.Fatal("skipped default theme wrote snapshot to archive")
+	}
+	archiveHTML := read(t, archiveDir, "index.html")
+	for _, forbidden := range []string{"#c0c0c0", "#00ff00", "2px outset", "data-blueprint-theme="} {
+		if strings.Contains(archiveHTML, forbidden) {
+			t.Fatalf("neutral archive contains %q", forbidden)
+		}
+	}
+	c.run(t, false, "create", "archive", archiveDir, "--theme", "html-only")
+
+	slidesDir := filepath.Join(c.root, "slides-skip")
+	put(t, slidesDir, "src/slides.json", `{"title":"Neutral Slides","lang":"en"}`)
+	put(t, slidesDir, "src/slides.html", `<section><h1>Hello</h1></section>`)
+	outSlides, errSlides := c.runSplit(t, true, "create", "slides", slidesDir)
+	requireContains(t, errSlides, "Skipped default theme html-only (does not apply to slides)")
+	if strings.Contains(outSlides, "Skipped default theme") || strings.Contains(outSlides, "Using theme:") {
+		t.Fatalf("unexpected stdout for skipped default theme:\n%s", outSlides)
+	}
+	c.run(t, false, "create", "slides", slidesDir, "--theme", "html-only")
+
+	c.run(t, true, "create", "archive", archiveDir, "--theme", "win98-web")
+	c.run(t, true, "check", archiveDir)
+	requireContains(t, read(t, archiveDir, "index.html"), `data-blueprint-theme="win98-web"`, "#c0c0c0", "#00ff00", "2px outset")
+	url := startPreview(t, c, archiveDir)
+	res, err := http.Get(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	previewRaw, err := io.ReadAll(res.Body)
+	res.Body.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireContains(t, string(previewRaw), `data-blueprint-theme="win98-web"`, "#c0c0c0", "#00ff00", "2px outset")
+
+	c.run(t, true, "create", "archive", archiveDir, "--no-theme")
+	clearedHTML := read(t, archiveDir, "index.html")
+	for _, forbidden := range []string{"#c0c0c0", "#00ff00", "2px outset", "data-blueprint-theme="} {
+		if strings.Contains(clearedHTML, forbidden) {
+			t.Fatalf("archive after --no-theme still contains %q", forbidden)
+		}
 	}
 }

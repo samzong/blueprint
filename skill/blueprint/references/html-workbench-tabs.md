@@ -1,10 +1,12 @@
-# HTML workbench multi-tab shell
+# HTML workbench multi-tab shell (optional companion)
 
-Load this companion to [HTML workbench baseline](html-workbench.md) only when an `html` Artifact spans 3 to 5 distinct views. Use this shell when those views benefit from one windowed container with shared chrome. Omit this shell when a reader, canvas, simulator, calculator, or matrix communicates the content directly.
+Load this optional companion to [HTML workbench](html-workbench.md) only when the user explicitly requests the compact desktop workbench look and the `html` Artifact spans 3 to 5 distinct views.
+Do not load this reference by default.
+Use this shell when those views benefit from one windowed container with shared chrome. Omit this shell when a reader, canvas, simulator, calculator, or matrix communicates the content directly.
 
 ## Multi-tab shell and master-detail classes
 
-Add these classes on top of the tokens and base typography from [HTML workbench baseline](html-workbench.md). Keep `.view-tabs` between 3 and 5 tabs so `.window-chrome` does not crowd `.quota-strip`. Place secondary filters or role perspectives inside `.pane-head` with `.pill-track` instead of adding more top-level tabs:
+Add these classes on top of the tokens and base typography from [HTML workbench](html-workbench.md). Keep `.view-tabs` between 3 and 5 tabs so `.window-chrome` does not crowd `.quota-strip`. Place secondary filters or role perspectives inside `.pane-head` with `.pill-track` instead of adding more top-level tabs:
 
 ```css
 body[data-layout="full"] .view-panel + .view-panel { border-top: 2px solid var(--line-strong); }

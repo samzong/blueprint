@@ -10,7 +10,7 @@ Evaluate references before changing Blueprint. Separate delivery contracts from 
 ## Establish the contract
 
 1. Read the repository `CONTEXT.md`.
-2. Inspect `src/project.ts`, the relevant `skill/blueprint/references/preset-*.md`, `theme-*.md`, and `design-system.md`.
+2. Inspect `internal/catalog/`, `internal/themes/`, `presets/`, the relevant `skill/blueprint/references/preset-*.md`, `user-themes.md`, `html-baseline.md`, and `design-system.md`.
 3. Inspect compiler, scaffold, validator, runtime, and public examples only where they can change the classification.
 4. Treat exact supported Preset and Theme IDs as literal.
 5. Keep assessment read-only with respect to tracked files. Store captures and working notes under `.local/catalog-intake/<slug>/` when local evidence is needed, unless the user forbids all writes.
@@ -130,7 +130,7 @@ Change the shallowest correct owner:
 
 - Reference example or one-off composition: public example or Artifact source.
 - Topic-specific geometry: Artifact CSS.
-- Reusable visual language for one Preset: its Theme contract and actual visual implementation owner. Keep built-in Theme CSS to screened tokens, chrome styling, and low-specificity (`:where(...)`) starter primitives with no content `!important`, and put reusable layouts into `theme-*.md` as adaptable composition recipes rather than closed class allowlists.
+- Reusable visual language across visual Presets: its user Theme contract (`STYLE.md` and optional `theme.json` under `$BLUEPRINT_CONFIG_DIR/themes/<id>/`, documented in `skill/blueprint/references/user-themes.md`) or, for shared runtime tokens, `internal/themes/` and `presets/`. Keep compiler-provided CSS to screened `--bp-*` tokens, chrome styling, and zero-specificity (`:where(...)`) starter shells with no content `!important`, and put reusable layout patterns into `STYLE.md` as adaptable composition recipes rather than closed class allowlists.
 - Preset source, runtime, validation, build, or deployment behavior: Preset contract plus the owning implementation and proportionate tests.
 - Cross-Preset foundation: shared design system and each affected implementation owner.
 

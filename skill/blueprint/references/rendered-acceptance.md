@@ -60,10 +60,22 @@ Save the returned measurements and a full-page screenshot at each size.
 Require `duplicateIds.length === 0`.
 For every entry in `svgChecks`, require `svgOverflows.length === 0` and `textOverlaps.length === 0`.
 If `minScale` is present on a static SVG, require `minScale >= 0.9` and `maxScale <= 1.15`.
-For an `html` Artifact on the default [HTML workbench](html-workbench.md) baseline, require `workbench.themeButtonCount === 3` and `workbench.distinctFontSizeCount <= 5`.
-Also require `workbench.h1FontSize <= 18` and `workbench.h2FontSize <= 16`.
-If the Artifact uses `.view-tabs`, require `workbench.tabCount >= 2 && workbench.tabCount <= 5` and `workbench.hasLayoutToggle === true`.
+Ignore the `workbench.*` probe fields on general `html` Artifacts unless the user explicitly requested the optional [HTML workbench](html-workbench.md) look.
+When the user explicitly requested [HTML workbench](html-workbench.md), require `workbench.themeButtonCount === 3`, `workbench.distinctFontSizeCount <= 5`, `workbench.h1FontSize <= 18`, and `workbench.h2FontSize <= 16`.
+If that workbench Artifact also uses `.view-tabs`, require `workbench.tabCount >= 2 && workbench.tabCount <= 5` and `workbench.hasLayoutToggle === true`.
 Do not require `.stage-window`, `.quota-strip`, or `.master-detail` when the chosen layout omits them.
+
+## Active STYLE.md geometric and visual fidelity checks
+
+Run this section when `.blueprint.json` records `theme` and `blueprint check` passes.
+If the snapshot digest check in `blueprint check` fails, stop and repair the snapshot before scoring visual fidelity.
+
+At both `1280x900` and `375x812`, evaluate the rendered page in the browser:
+
+1. Measure vertical and horizontal gaps between adjacent landmarks and major sections with `getBoundingClientRect()`, and compare each measured gap against the viewport-specific ranges in `.blueprint/theme/STYLE.md`. A missing landmark selector or a collapsed `0px` gap where `STYLE.md` requires separation fails acceptance. Never judge spacing by grepping CSS source text or reading a single overridden property.
+2. Read computed surface colors, font stacks, and heading-to-body font-size ratios with `getComputedStyle`, and compare them against `.blueprint/theme/STYLE.md`.
+3. Inspect the rendered page against every `Avoid` rule in `.blueprint/theme/STYLE.md`.
+4. Keep all universal checks green alongside `STYLE.md` checks: `pageWidth <= viewport`, `duplicateIds.length === 0`, zero unnamed controls or unlabeled inputs, visible keyboard focus, and exit code `0` on every `blueprint palette check` contrast command.
 
 Run every `textContrast.pairs[].command` and every `svgChecks[].commands[]` entry before you continue.
 Save each command, exit status, and JSON result, including FAIL results.
