@@ -253,3 +253,65 @@ func TestDeployBoundariesBeforeNetwork(t *testing.T) {
 		t.Fatal("contradictory flags accepted")
 	}
 }
+
+func TestDeployInteractiveEmitsProgressTransitions(t *testing.T) {
+	root := isolated(t)
+	t.Setenv("CLOUDFLARE_API_TOKEN", "test-api-token")
+	service := &cfService{}
+	server := httptest.NewServer(service)
+	defer server.Close()
+	targetURL, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := &http.Client{Transport: cfTransport{server.Client().Transport, targetURL}}
+
+	dir := fixture(t, root, "html")
+	succeed(t, root, "create", "html", dir)
+
+	var nonInteractiveOut, nonInteractiveErr bytes.Buffer
+	code := Execute(context.Background(), []string{"deploy", dir, "--name", "quiet-site", "--no-track"}, Options{
+		CWD:        root,
+		In:         strings.NewReader(""),
+		Out:        &nonInteractiveOut,
+		Err:        &nonInteractiveErr,
+		HTTPClient: client,
+		APIBaseURL: server.URL + "/client/v4",
+	})
+	if code != 0 {
+		t.Fatalf("non-interactive deploy failed: %s", nonInteractiveErr.String())
+	}
+	if nonInteractiveErr.Len() != 0 {
+		t.Fatalf("expected silent stderr for non-interactive deploy, got: %q", nonInteractiveErr.String())
+	}
+
+	var out, stderr bytes.Buffer
+	cmd := NewRoot(Options{
+		CWD:         root,
+		In:          strings.NewReader(""),
+		Out:         &out,
+		Err:         &stderr,
+		Interactive: true,
+		HTTPClient:  client,
+		APIBaseURL:  server.URL + "/client/v4",
+	})
+	cmd.SetArgs([]string{"deploy", dir, "--name", "live-site", "--no-track"})
+	if err := cmd.ExecuteContext(context.Background()); err != nil {
+		t.Fatalf("interactive deploy failed: %v", err)
+	}
+
+	errText := stderr.String()
+	for _, want := range []string{
+		"Preparing live-site...",
+		"Checking Cloudflare account...",
+		"Deploying Worker live-site...",
+		"Verifying https://live-site.test-sub.workers.dev...",
+	} {
+		if !strings.Contains(errText, want) {
+			t.Fatalf("expected %q in interactive stderr, got:\n%s", want, errText)
+		}
+	}
+	if !strings.Contains(out.String(), "Published https://live-site.test-sub.workers.dev") {
+		t.Fatalf("expected published URL in stdout, got: %q", out.String())
+	}
+}

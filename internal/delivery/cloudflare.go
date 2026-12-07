@@ -77,6 +77,7 @@ type DeployOptions struct {
 	EntryPath        string
 	WorkerName       string
 	Account          string
+	ResolvedAccount  *Account
 	Mode             DeployMode
 	Protected        bool
 	Credentials      *Credentials
@@ -85,6 +86,15 @@ type DeployOptions struct {
 	HTTPClient       *http.Client
 	VerifyRetryDelay time.Duration
 	Wrangler         *WranglerCommand
+	StreamOut        io.Writer
+	StreamErr        io.Writer
+	OnStatus         func(string)
+}
+
+func (o DeployOptions) reportStatus(format string, args ...any) {
+	if o.OnStatus != nil {
+		o.OnStatus(fmt.Sprintf(format, args...))
+	}
 }
 
 type DeployResult struct {
@@ -346,14 +356,18 @@ func DeployDirect(ctx context.Context, opts DeployOptions) (*DeployResult, error
 
 	client := resolveHTTPClient(opts.HTTPClient)
 	apiBase := resolveAPIBase(opts.APIBaseURL)
-	accountFlag := opts.Account
-	if accountFlag == "" {
-		accountFlag = os.Getenv("CLOUDFLARE_ACCOUNT_ID")
-	}
-
-	account, err := ResolveAccount(ctx, client, apiBase, token, accountFlag)
-	if err != nil {
-		return nil, err
+	var account Account
+	if opts.ResolvedAccount != nil && opts.ResolvedAccount.ID != "" {
+		account = *opts.ResolvedAccount
+	} else {
+		accountFlag := opts.Account
+		if accountFlag == "" {
+			accountFlag = os.Getenv("CLOUDFLARE_ACCOUNT_ID")
+		}
+		account, err = ResolveAccount(ctx, client, apiBase, token, accountFlag)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	manifest := make(map[string]cfManifestEntry, len(assets))
@@ -376,6 +390,11 @@ func DeployDirect(ctx context.Context, opts DeployOptions) (*DeployResult, error
 
 	completionJWT := sessionRes.JWT
 	if len(sessionRes.Buckets) > 0 {
+		uploadCount := 0
+		for _, bucket := range sessionRes.Buckets {
+			uploadCount += len(bucket)
+		}
+		opts.reportStatus("Uploading %d asset(s)...", uploadCount)
 		completionJWT, err = uploadAssetBuckets(ctx, client, apiBase, account.ID, sessionRes.JWT, sessionRes.Buckets, assetsByHash)
 		if err != nil {
 			return nil, err
@@ -399,6 +418,7 @@ func DeployDirect(ctx context.Context, opts DeployOptions) (*DeployResult, error
 		}
 	}
 
+	opts.reportStatus("Deploying Worker %s...", workerName)
 	if err := uploadWorkerScript(ctx, client, apiBase, account.ID, workerName, token, completionJWT, creds); err != nil {
 		return nil, err
 	}
@@ -421,6 +441,7 @@ func DeployDirect(ctx context.Context, opts DeployOptions) (*DeployResult, error
 	}
 
 	siteURL := fmt.Sprintf("https://%s.%s.workers.dev", workerName, subRes.Subdomain)
+	opts.reportStatus("Verifying %s...", siteURL)
 	retryDelay := opts.VerifyRetryDelay
 	if retryDelay <= 0 {
 		retryDelay = defaultVerifyRetryDelay

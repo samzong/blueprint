@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"os/exec"
@@ -14,6 +15,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 const (
@@ -141,7 +143,18 @@ func redactSecrets(detail string) string {
 	return detail
 }
 
-func runWranglerStep(ctx context.Context, cmd WranglerCommand, args, env []string, dir, stdinInput string) (string, error) {
+type lockedWriter struct {
+	mu *sync.Mutex
+	w  io.Writer
+}
+
+func (l lockedWriter) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Write(p)
+}
+
+func runWranglerStep(ctx context.Context, cmd WranglerCommand, args, env []string, dir, stdinInput string, streamOut, streamErr io.Writer) (string, error) {
 	fullArgs := append(append([]string{}, cmd.Args...), args...)
 	c := exec.CommandContext(ctx, cmd.Bin, fullArgs...)
 	c.Dir = dir
@@ -150,8 +163,17 @@ func runWranglerStep(ctx context.Context, cmd WranglerCommand, args, env []strin
 		c.Stdin = strings.NewReader(stdinInput)
 	}
 	var stdout, stderr bytes.Buffer
-	c.Stdout = &stdout
-	c.Stderr = &stderr
+	var streamMu sync.Mutex
+	if streamOut != nil {
+		c.Stdout = io.MultiWriter(&stdout, lockedWriter{mu: &streamMu, w: streamOut})
+	} else {
+		c.Stdout = &stdout
+	}
+	if streamErr != nil {
+		c.Stderr = io.MultiWriter(&stderr, lockedWriter{mu: &streamMu, w: streamErr})
+	} else {
+		c.Stderr = &stderr
+	}
 
 	err := c.Run()
 	if err == nil {
@@ -243,9 +265,14 @@ func DeployWithWrangler(ctx context.Context, opts DeployOptions) (*DeployResult,
 		}
 	}
 
-	account, err := ResolveWranglerAccount(ctx, cmd, opts.Account)
-	if err != nil {
-		return nil, err
+	var account Account
+	if opts.ResolvedAccount != nil && opts.ResolvedAccount.ID != "" {
+		account = *opts.ResolvedAccount
+	} else {
+		account, err = ResolveWranglerAccount(ctx, cmd, opts.Account)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	var creds *Credentials
@@ -299,16 +326,18 @@ func DeployWithWrangler(ctx context.Context, opts DeployOptions) (*DeployResult,
 		return nil, err
 	}
 
-	stdoutOut, err := runWranglerStep(ctx, cmd, []string{"deploy", "--strict"}, env, tmpDir, "")
+	opts.reportStatus("Deploying Worker %s...", workerName)
+	stdoutOut, err := runWranglerStep(ctx, cmd, []string{"deploy", "--strict"}, env, tmpDir, "", opts.StreamOut, opts.StreamErr)
 	if err != nil {
 		return nil, err
 	}
 
 	if creds != nil {
-		if _, err := runWranglerStep(ctx, cmd, []string{"secret", "put", "BASIC_AUTH_USER", "--name", workerName}, env, tmpDir, creds.Username); err != nil {
+		opts.reportStatus("Configuring Basic Auth for %s...", workerName)
+		if _, err := runWranglerStep(ctx, cmd, []string{"secret", "put", "BASIC_AUTH_USER", "--name", workerName}, env, tmpDir, creds.Username, opts.StreamOut, opts.StreamErr); err != nil {
 			return nil, err
 		}
-		if _, err := runWranglerStep(ctx, cmd, []string{"secret", "put", "BASIC_AUTH_PASS", "--name", workerName}, env, tmpDir, creds.Password); err != nil {
+		if _, err := runWranglerStep(ctx, cmd, []string{"secret", "put", "BASIC_AUTH_PASS", "--name", workerName}, env, tmpDir, creds.Password, opts.StreamOut, opts.StreamErr); err != nil {
 			return nil, err
 		}
 	}
@@ -319,6 +348,7 @@ func DeployWithWrangler(ctx context.Context, opts DeployOptions) (*DeployResult,
 		return nil, err
 	}
 
+	opts.reportStatus("Verifying %s...", siteURL)
 	retryDelay := opts.VerifyRetryDelay
 	if retryDelay <= 0 {
 		retryDelay = defaultVerifyRetryDelay
