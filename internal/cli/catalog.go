@@ -50,9 +50,14 @@ func listCommand(o Options) *cobra.Command {
 		if asJSON {
 			return printReport(cmd, projects)
 		}
+		rows := tui.ProjectRows(scanRoot, projects)
+		if o.Interactive {
+			_, err := fmt.Fprint(o.Out, tui.RenderListTable(rows))
+			return err
+		}
 		w := tabwriter.NewWriter(o.Out, 0, 4, 2, ' ', 0)
 		fmt.Fprintln(w, "ARTIFACT\tPRESET\tURL")
-		for _, row := range tui.ProjectRows(scanRoot, projects) {
+		for _, row := range rows {
 			fmt.Fprintf(w, "%s\t%s\t%s\n", row.Label(), row.Preset, row.ListURL())
 		}
 		return w.Flush()

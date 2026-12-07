@@ -63,7 +63,7 @@ func TestListWorkbenchPickerSurfaceParity(t *testing.T) {
 	workbenchView := ansi.Strip(next.(tui.Model).View().Content)
 	pickerView := ansi.Strip(tui.NewPicker(root, pickerTitle(actionDeploy), projects).View().Content)
 
-	if !strings.Contains(pickerView, "Blueprint · Deploy") {
+	if !strings.Contains(pickerView, "BLUEPRINT  ·  DEPLOY") {
 		t.Fatalf("picker missing action title:\n%s", pickerView)
 	}
 	if !strings.Contains(workbenchView, "d deploy") {

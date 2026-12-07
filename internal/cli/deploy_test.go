@@ -15,6 +15,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/samzong/blueprint/internal/workspace"
 )
 
@@ -313,7 +314,7 @@ func TestDeployInteractiveEmitsProgressTransitions(t *testing.T) {
 			t.Fatalf("expected %q in interactive stderr, got:\n%s", want, errText)
 		}
 	}
-	if !strings.Contains(out.String(), "Published https://live-site.test-sub.workers.dev") {
+	if !strings.Contains(ansi.Strip(out.String()), "Published https://live-site.test-sub.workers.dev") {
 		t.Fatalf("expected published URL in stdout, got: %q", out.String())
 	}
 	service.mu.Lock()

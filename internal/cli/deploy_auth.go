@@ -279,6 +279,10 @@ func (o Options) runUndeploy(cmd *cobra.Command, args []string, project, name, a
 	if asJSON {
 		return printReport(cmd, res)
 	}
+	if o.Interactive {
+		fmt.Fprint(o.Out, tui.RenderRemoved(worker))
+		return nil
+	}
 	fmt.Fprintln(o.Out, "Removed", tui.Line(worker))
 	return nil
 }
