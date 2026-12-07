@@ -174,7 +174,7 @@ func (o Options) deployTarget(ctx context.Context, t *target, cfg deployConfig) 
 	}
 	reportStatus := func(message string) {
 		if o.Interactive {
-			fmt.Fprintln(o.Err, tui.Line(message))
+			fmt.Fprintln(o.Err, tui.RenderDeployStep(message))
 		}
 	}
 	reportStatus(fmt.Sprintf("Preparing %s...", worker))
@@ -292,11 +292,16 @@ func (o Options) deployTarget(ctx context.Context, t *target, cfg deployConfig) 
 			return nil, false, err
 		}
 	}
-	if o.Interactive && copyToClipboard(result.URL) {
-		fmt.Fprintln(o.Out, "Published", tui.Line(result.URL), "(copied)")
-	} else {
-		fmt.Fprintln(o.Out, "Published", tui.Line(result.URL))
+	if o.Interactive {
+		copied := copyToClipboard(result.URL)
+		user, pass := "", ""
+		if credentials != nil {
+			user, pass = credentials.Username, credentials.Password
+		}
+		fmt.Fprint(o.Out, tui.RenderDeploySuccess(result.URL, copied, fresh, protected, user, pass))
+		return result, fresh, nil
 	}
+	fmt.Fprintln(o.Out, "Published", tui.Line(result.URL))
 	if fresh {
 		fmt.Fprintf(o.Out, "Basic auth enabled; username: %s, password: %s\n", tui.Line(credentials.Username), tui.Line(credentials.Password))
 	} else if protected {
