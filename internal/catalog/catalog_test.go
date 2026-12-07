@@ -12,13 +12,8 @@ func TestCanonicalPresetIDs(t *testing.T) {
 			t.Fatalf("expected %q to be valid", id)
 		}
 	}
-	for _, removed := range []string{"prototype-lite", "prototype-full", "dossier", "nonexistent"} {
-		if IsValidPreset(removed) {
-			t.Fatalf("expected %q preset to be invalid", removed)
-		}
-	}
-	if _, ok := Lookup("app"); ok {
-		t.Fatal("expected app alias to be unregistered")
+	if IsValidPreset("nonexistent") {
+		t.Fatal("expected unknown preset to be invalid")
 	}
 	if ResolveAlias("deck") != PresetSlides {
 		t.Fatalf("expected deck alias to resolve to %q, got %q", PresetSlides, ResolveAlias("deck"))

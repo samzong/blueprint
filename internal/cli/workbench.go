@@ -142,9 +142,7 @@ func runQuickStart(ctx context.Context, o Options) error {
 			Title("No Artifacts here — start a new one").
 			Options(
 				huh.NewOption("html - Standalone HTML page", "html"),
-				huh.NewOption("deck - Slides and presentation deck", "deck"),
-				huh.NewOption("archive - Searchable Markdown site", "archive"),
-				huh.NewOption("architecture - System architecture diagram", "architecture"),
+				huh.NewOption("progress - Data-driven progress report", "progress"),
 			).
 			Value(&preset),
 		huh.NewInput().

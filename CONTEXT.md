@@ -24,7 +24,7 @@ A requested visual outcome authored directly in project HTML or `src/style.css` 
 
 ### CSS
 
-An implementation mechanism. Compiler-provided runtime shells stay minimal and zero-specificity (`:where(...)`). Project CSS and Tailwind v4 utilities always win without `!important`.
+An implementation mechanism. Compiler-provided runtime shells stay minimal and zero-specificity (`:where(...)`). Project CSS always wins without `!important`.
 
 ### Chrome and runtime
 

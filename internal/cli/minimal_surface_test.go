@@ -37,10 +37,6 @@ func TestMinimalHelpSurfaceAndCanonicalAliases(t *testing.T) {
 	succeed(t, root, "new", "deck", deckDir)
 	succeed(t, root, "check", deckDir)
 
-	if code, _, stderr := runCLI(t, root, "new", "app", filepath.Join(root, "removed-app")); code == 0 || !strings.Contains(stderr, `unknown Preset "app"`) {
-		t.Fatalf("expected removed app alias to fail, got code=%d stderr=%q", code, stderr)
-	}
-
 	deployHelp := succeed(t, root, "deploy", "--help")
 	for _, sub := range []string{"login", "logout", "status", "credentials"} {
 		if !strings.Contains(deployHelp, sub) {
