@@ -1,70 +1,41 @@
-# Blueprint Context
+# Blueprint Context (v2)
 
 ## Product model
 
-Blueprint turns a conversational brief into a managed Artifact through a Preset. A Preset defines the Artifact contract. A Theme defines reusable visual language within that contract.
+Blueprint turns a conversational brief into a managed Artifact through a Preset. A Preset defines the delivery mechanism and runtime contract. Aesthetics belong to the authoring agent, project-local CSS, or user-saved Themes rather than closed built-in brand stylesheets.
 
 ## Canonical terminology
 
 ### Artifact
 
-One managed output project created through Blueprint. Its `.blueprint.json` records identity, entry point, Preset, last verified Preset version, and latest verified deployment.
+One managed output project created through Blueprint. Its `.blueprint.json` records identity, entry point, Preset, last verified Preset version, optional Theme snapshot, and latest verified deployment. Historical manifests from retired Presets (`prototype-lite`, `prototype-full`, `dossier`, `progress`) remain readable for project discovery, credential lookup, and deployment removal.
 
 ### Preset
 
-The versioned Artifact contract: intended delivery form, semantic source shape, generator, compiler or scaffold, runtime ownership, validation, preview, build, and deployment expectations. A Preset can include a default visual baseline, but a topic or visual treatment alone does not justify a new Preset.
+The versioned delivery contract: delivery form, semantic source shape, runtime shell, validation, live preview, and deployment staging. A Preset provides only a thin, zero-specificity (`:where(...)`) baseline using `--bp-*` CSS custom properties so the authoring agent retains full visual and layout freedom.
 
 ### Theme
 
-A reusable visual-system contract scoped to a Preset. It may define tokens, typography, surfaces, visual states, component vocabulary, composition, and responsive visual rules. It does not define business content, source schema, runtime behavior, validation, or deployment. Built-in Themes can be fixed by a Preset or explicitly selected within that Preset. Built-in Theme stylesheets stay thin and low-specificity (screened CSS custom properties, chrome styling, and starter primitives without content `!important`), while `theme-*.md` documents visual invariants and adaptable composition recipes rather than closed component allowlists. User-defined local Themes are scoped to agent-authored UI Presets (`html`, `prototype-lite`, and `prototype-full`) and stored under `$BLUEPRINT_CONFIG_DIR/themes/<id>/` (default `~/.config/blueprint/themes/<id>/`), with `STYLE.md` as the only required file and optional `theme.json` or local brand assets.
+A reusable visual-system contract stored by the user under `$BLUEPRINT_CONFIG_DIR/themes/<id>/` (default `~/.config/blueprint/themes/<id>/`), with `STYLE.md` as the only required file and optional `theme.json` or local brand assets. User Themes apply through CLI `--theme <id>` or a compatible default Theme (`blueprint theme use <id>`), work across all five visual Presets (`html`, `slides`, `pitch`, `briefing`, `archive`), snapshot into `<projectRoot>/.blueprint/theme/`, and map `theme.json` `palettes` into zero-specificity `--bp-*` custom properties across compiled visual Presets. Legacy built-in names (`dify-x`, `paper-mint`, `briefing`, `win98-web`) remain accepted through `--theme` or source JSON `"theme"` as non-breaking token presets, never as closed allowlists or un-snapshotted global theme lookups.
 
 ### Visual direction
 
-A requested visual outcome not yet promoted into a reusable Theme.
+A requested visual outcome authored directly in project HTML or `src/style.css` without requiring catalog promotion.
 
 ### CSS
 
-An implementation mechanism. CSS may implement shared foundations, Preset chrome, a Theme, or Artifact-specific layout. CSS is not itself a product contract.
-
-### Layout
-
-The spatial, reading, and navigation model of an Artifact, such as continuous or sectioned. Layout is neither a Preset nor a Theme.
-
-### Design system
-
-Cross-Preset visual foundations. Add a rule here only when multiple Presets need it.
+An implementation mechanism. Compiler-provided runtime shells stay minimal and zero-specificity (`:where(...)`). Project CSS always wins without `!important`.
 
 ### Chrome and runtime
 
-Preset- or compiler-owned navigation, progress, controls, routing, search, and other behavior. A Theme may style these surfaces but does not own their behavior.
-
-## Interpretation rules
-
-- When the user informally says "CSS", "theme", "skin", "look", or "style", interpret it as a visual direction unless they explicitly request stylesheet implementation or name a supported Theme.
-- When the user asks Blueprint to save or remember a reusable visual style for `html`, `prototype-lite`, or `prototype-full`, prepare a user Theme under `$BLUEPRINT_CONFIG_DIR/themes/<id>/` (default `~/.config/blueprint/themes/<id>/`) with `STYLE.md` as the only required file, show the proposed files for explicit confirmation, and never auto-discover themes from project repositories.
-- A topic does not create a Preset. Choose a Preset from delivery form, reading model, interaction depth, runtime ownership, and maintenance contract.
-- Promote Artifact-specific styling into a built-in catalog Theme only after it recurs across independent Artifacts.
-- If an interpretation would add a Preset, built-in Theme selector, new manifest field, or compatibility obligation, surface it as a product decision before implementation.
-- Treat an exact supported Preset or Theme ID as literal.
-
-## Catalog growth model
-
-Blueprint's reusable product catalog consists primarily of Presets and Preset-scoped Themes.
-
-- Add or extend a Preset when the delivery form, semantic source shape, generator, compiler or scaffold, runtime ownership, validation, build, or deployment contract changes.
-- Add a Theme within an existing Preset when the Artifact contract stays the same and a visual system recurs across independent Artifacts.
-- Keep one-off visual requests as Artifact-specific visual direction or CSS. Do not add them to the catalog.
-- Promote foundations shared by multiple Presets into the design system rather than duplicating them across Themes.
-- Prefer guidance-first Markdown specifications and adaptable composition recipes paired with thin token CSS over restrictive CSS class locks, so host models retain layout and diagram agency.
-- Scope every Theme to a Preset or proven shared contract. Do not introduce a universal cross-Preset Theme across compiled Presets or `dossier`. User-defined local Themes support `html`, `prototype-lite`, and `prototype-full` and snapshot into `<projectRoot>/.blueprint/theme/`.
+Preset-owned navigation, stage scaling (`Reveal.js`), scroll navigation (`deck.js`), Markdown indexing/search (`goldmark`), and SVG export (`resvg`). Chrome owns behavior, not brand identity.
 
 ## Sources of truth
 
-- Supported Preset IDs: `src/project.ts`
-- User theme validation, configuration, and project snapshots: `src/themes.ts`
-- Preset selection and generation workflow: `skill/blueprint/SKILL.md`
-- Preset contracts: `skill/blueprint/references/preset-*.md`
-- Built-in Theme contracts: `skill/blueprint/references/theme-*.md`
-- User theme storage: `$BLUEPRINT_CONFIG_DIR/themes/<id>/` (default `~/.config/blueprint/themes/<id>/`)
-- Compiler and validator behavior: `src/presets/` and `src/cli.ts`
+- Core Preset registry and interfaces: `internal/catalog/`
+- Workspace safety (`os.Root`), manifest, and user Themes: `internal/workspace/`, `internal/themes/`
+- HTML/CSS/SVG validation and rendering: `internal/htmlkit/`, `internal/svgkit/`
+- Live SSE preview and Cloudflare direct upload: `internal/delivery/`
+- CLI and TTY workbench: `cmd/blueprint/`, `internal/cli/`, `internal/tui/`
+- Embedded Skill and browser runtimes: `embed.go`, `skill/blueprint/`, `assets/`
 - System boundary diagram: `docs/architecture/live/blueprint.mmd`

@@ -1,6 +1,6 @@
 # Chart authoring and numeric palette screening
 
-Use this reference whenever a Blueprint Artifact contains charts. It supplies an authoring method and copyable defaults, not a Preset, Theme, component library, or injected stylesheet. Within Blueprint Artifacts, follow this method even when the host agent has another chart skill. For dossier charts, entity series must retain the dossier's teal/orange/blue/purple slots from [design system](design-system.md), not this reference's categorical palette. Repeat a second identity encoding on every series and its label. Run the palette check against the actual surface and save its FAIL JSON; these slots do not pass the pair-separation policy. Keep the failed result visible in acceptance evidence and verify the non-color compensation in preview; do not change dossier slot colors or claim palette PASS.
+Use this reference whenever a Blueprint Artifact contains charts. It supplies an authoring method and copyable defaults, not a Preset, Theme, component library, or injected stylesheet. Within Blueprint Artifacts, follow this method even when the host agent has another chart skill.
 
 ## Choose the form before the colors
 

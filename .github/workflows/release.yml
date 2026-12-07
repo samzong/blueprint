@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing release tag to publish to npm
+        description: Existing release tag to verify and publish
         required: true
         type: string
 
@@ -16,6 +16,7 @@ permissions:
 
 env:
   RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+  RELEASE_REF: refs/tags/${{ inputs.tag || github.ref_name }}
 
 jobs:
   verify:
@@ -28,30 +29,20 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: refs/tags/${{ env.RELEASE_TAG }}
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
+          ref: ${{ env.RELEASE_REF }}
+          fetch-depth: 0
 
-      - name: Verify SemVer tag and package.json
+      - name: Verify SemVer release tag
         id: meta
         shell: bash
         run: |
           set -euo pipefail
-          if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(alpha|beta|rc)\.(0|[1-9][0-9]*))?$ ]]; then
+          if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-((alpha|beta|rc)\.[1-9][0-9]*))?$ ]]; then
             echo "::error::Invalid SemVer release tag: $RELEASE_TAG"
             exit 1
           fi
-          if [[ "$RELEASE_TAG" == *-*.0 ]]; then
-            echo "::error::Prerelease numbers must start at 1"
-            exit 1
-          fi
-          if [[ "v$(node -p 'require("./package.json").version')" != "$RELEASE_TAG" ]]; then
-            echo "::error::package.json version does not match $RELEASE_TAG"
-            exit 1
-          fi
           if [[ "$(git rev-parse HEAD)" != "$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")" ]]; then
-            echo "::error::Checked out commit does not match $RELEASE_TAG"
+            echo "::error::Checked out commit does not match tag $RELEASE_TAG"
             exit 1
           fi
           stage="latest"
@@ -64,6 +55,18 @@ jobs:
           echo "stage=$stage" >> "$GITHUB_OUTPUT"
           echo "is_prerelease=$is_prerelease" >> "$GITHUB_OUTPUT"
 
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Install CJK font for SVG export tests
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+
+      - run: go vet ./...
+      - run: go test -race ./...
+      - run: CGO_ENABLED=0 go test ./...
+
   release:
     needs: verify
     if: github.event_name == 'push'
@@ -71,48 +74,21 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: refs/tags/${{ env.RELEASE_TAG }}
-      - uses: actions/setup-node@v7
+          ref: ${{ env.RELEASE_REF }}
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v6
         with:
-          node-version: 24
+          go-version-file: go.mod
+          cache: true
 
-      - run: corepack enable
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm check
-
-      - name: Pack
-        run: |
-          mkdir release
-          npm pack --ignore-scripts --pack-destination release
-
-      - name: Smoke test
-        run: |
-          npm install --global --prefix "$RUNNER_TEMP/blueprint" ./release/*.tgz
-          "$RUNNER_TEMP/blueprint/bin/blueprint" --version
-
-      - name: Read release notes
-        run: |
-          set -euo pipefail
-          awk -v version="${RELEASE_TAG#v}" '
-            /^## \[/ {
-              if (printing) exit
-              printing = index($0, "## [" version "] (") == 1
-            }
-            printing { print }
-          ' CHANGELOG.md > release-notes.md
-          grep -q '^\* ' release-notes.md
-
-      - name: Publish release
+      - uses: goreleaser/goreleaser-action@v6
+        with:
+          distribution: goreleaser
+          version: "~> v2"
+          args: release --clean
         env:
-          GH_TOKEN: ${{ github.token }}
-          IS_PRERELEASE: ${{ needs.verify.outputs.is_prerelease }}
-        run: |
-          set -euo pipefail
-          args=(--verify-tag --notes-file release-notes.md)
-          if [[ "$IS_PRERELEASE" == "true" ]]; then
-            args+=(--prerelease --latest=false)
-          fi
-          gh release create "$RELEASE_TAG" release/*.tgz "${args[@]}"
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   publish-npm:
     needs: [verify, release]
@@ -124,21 +100,29 @@ jobs:
     env:
       NPM_TAG: ${{ needs.verify.outputs.stage }}
     steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.RELEASE_REF }}
+
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
 
-      - name: Publish package to npm
+      - run: node --test ./npm/test/launcher.test.mjs
+
+      - name: Publish minimal npm launcher
         env:
-          GH_TOKEN: ${{ github.token }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           set -euo pipefail
-          mkdir release
-          asset="samzong-blueprint-${RELEASE_TAG#v}.tgz"
-          gh release download "$RELEASE_TAG" \
-            --repo "$GITHUB_REPOSITORY" \
-            --pattern "$asset" \
-            --dir release
-          npm publish "./release/$asset" --access public --tag "$NPM_TAG"
+          if [[ -z "${NODE_AUTH_TOKEN:-}" ]]; then
+            echo "NPM_TOKEN not configured; skipping npm publish"
+            exit 0
+          fi
+          if [[ "v$(node -p 'require("./npm/package.json").version')" != "$RELEASE_TAG" ]]; then
+            echo "::error::npm/package.json version does not match $RELEASE_TAG"
+            exit 1
+          fi
+          npm publish ./npm --access public --tag "$NPM_TAG"

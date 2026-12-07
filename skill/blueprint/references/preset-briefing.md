@@ -1,6 +1,7 @@
 # Preset: briefing
 
-Use this contract for internal explanations, alignment, responsibility boundaries, process clarification, research summaries, observations, and training. Let the compiler own the slide shell, theme, navigation, responsive behavior, validation, and preview.
+Use this contract for internal explanations, alignment, responsibility boundaries, process clarification, research summaries, observations, and training.
+The CLI owns the slide shell, `--bp-*` baseline tokens, `deck.js` navigation, responsive behavior, validation, and live preview.
 
 ## Source
 
@@ -9,11 +10,12 @@ Use this contract for internal explanations, alignment, responsibility boundarie
   src/
     briefing.json
     slides.html
-    style.css          # optional
+    style.css          # optional custom styles
     assets/            # optional local images
 ```
 
-`briefing.json` requires `title`; `lang` is optional and defaults to `en`.
+`briefing.json` requires `title`.
+Optional fields are `lang` (defaults to `en`), `theme`, and `slideNumbers` (defaults to `true`).
 
 ```json
 {
@@ -22,24 +24,34 @@ Use this contract for internal explanations, alignment, responsibility boundarie
 }
 ```
 
-`slides.html` contains only slide sections:
+## Semantic slides
+
+`slides.html` contains top-level `<section>` elements:
 
 ```html
-<section class="slide" id="stable-topic" data-rail-title="Short title">
-  <div class="slide-tag">Section tag</div>
-  <div class="slide-inner">...</div>
+<section id="stable-topic" data-rail-title="Short title">
+  <h1>Section title</h1>
+  <p>Focused content.</p>
 </section>
 ```
 
-Include exactly one `.slide.cover`, at least three content slides, and `.slide-tag` plus `.slide-inner` on every slide. The compiler inserts page numbers and derives each deck rail label from the slide tag or heading. Omit `data-rail-title` unless that navigation label should differ. Use as many useful pages as the subject needs, and split a slide before its content crowds the viewport. `blueprint check` enforces a conservative static viewport content budget. The budget is a content-density heuristic, not rendered-layout proof.
+Author as many top-level `<section>` slides as the topic requires, using clean semantic HTML inside each section.
+The compiler adds the `.slide` class when absent, assigns positional IDs such as `slide-01` when `id` is omitted, and appends `.slide-num` page numbers unless `slideNumbers` is `false` or the section sets `data-slide-number="false"`.
+Omit `data-rail-title` unless the navigation rail label must differ from the heading.
+Generated briefings track the active slide in the URL hash and open directly to a valid slide hash.
 
-The compiler assigns positional IDs such as `slide-01` when a slide has no `id`. Add a concise explicit ID when its shared URL must remain stable as slides are reordered. Generated briefings keep the current slide in the URL hash and open directly to a valid slide hash.
+Split a slide before its content crowds the viewport.
+`blueprint check` enforces a conservative static capacity budget of 1600 visible characters, 8 top-level list items, and 3 list nesting levels per leaf `<section>` unless `data-density="allow"` is set.
 
-Treat the page types and classes in `theme-briefing.md` as starter recipes, not a closed allowlist. Author custom layouts in `src/style.css` and inline `<svg>` diagrams bound to theme tokens whenever the topic benefits; do not copy theme chrome or runtime scripts.
+## Styling
+
+The compiler loads runtime CSS inside `@layer blueprint-runtime` and `:where(...)` selectors using `--bp-*` tokens before `src/style.css`.
+Author custom layouts, grids, cards, typography, and color palettes in `src/style.css` without `!important`, or apply a reusable user Theme with `--theme <id>`.
+CSS must stay self-contained: external `url(...)` links, `@import`, `file://` URLs, and `</style` tags are rejected.
 
 ## Content rules
 
-- Outline before writing markup; choose page types that fit the topic.
+- Outline before writing markup and choose layouts that fit each slide.
 - Give every slide one repeatable claim and one visual job: responsibility, process, evidence, risk, or decision.
 - Write claim-first headings instead of generic chapter labels.
 - Alternate dense matrix, process, or evidence pages with lighter statements or dividers when the narrative allows it.
@@ -50,16 +62,16 @@ Treat the page types and classes in `theme-briefing.md` as starter recipes, not 
 - Use `.mono` for numbers, dates, versions, and codes.
 - Use intentional line breaks for Chinese display headings.
 - Keep wide tables usable on narrow screens.
-- Keep local JPEG, PNG, SVG, WebP, GIF, and AVIF images under `src/`; the compiler inlines them from `<img>`, SVG `<image>`, and video `poster` attributes.
+- Keep local JPEG, PNG, SVG, WebP, GIF, and AVIF images under `src/`. The compiler inlines them from `<img>`, SVG `<image>`, and video `poster` attributes.
 - Do not use local CSS URLs, `@import`, `srcset`, iframes, or local video sources.
 - Do not add CTA, contact, or approval-request pages unless explicitly requested.
 
 ## Build
 
 ```bash
-blueprint create briefing <project>
+blueprint create briefing <project> [--theme <id> | --no-theme]
 blueprint check <project>/index.html
-blueprint preview <project>/index.html
+blueprint preview <project>/index.html --open
 ```
 
 Preview only the generated root `index.html`.

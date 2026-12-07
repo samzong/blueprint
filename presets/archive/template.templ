@@ -1,0 +1,65 @@
+package archive
+
+type templateData struct {
+	Title       string
+	Lang        string
+	SourceHash  string
+	SourceURL   string
+	ThemeID     string
+	Labels      Labels
+	StyleBlock  string
+	InitialHTML string
+	ScriptBlock string
+}
+
+func htmlThemeAttrs(themeID string) templ.Attributes {
+	if themeID == "" {
+		return nil
+	}
+	return templ.Attributes{"data-blueprint-theme": themeID}
+}
+
+templ archivePage(data templateData) {
+	<!doctype html>
+	<html lang={ data.Lang } data-blueprint-preset="archive" data-blueprint-source-sha256={ data.SourceHash } { htmlThemeAttrs(data.ThemeID)... }>
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<title>{ data.Title }</title>
+			@templ.Raw(data.StyleBlock)
+		</head>
+		<body>
+			<div class="shell">
+				<aside>
+					<header class="brand">
+						<h1>{ data.Title }</h1>
+						<p id="doc-count"></p>
+						if data.SourceURL != "" {
+							<p class="brand-source"><a href={ templ.SafeURL(data.SourceURL) } target="_blank" rel="noreferrer">{ data.Labels.Source } ↗</a></p>
+						}
+					</header>
+					<div class="filter">
+						<button class="download-button" id="download" type="button">{ data.Labels.Download }</button>
+						<input id="filter" type="search" placeholder={ data.Labels.Search } autocomplete="off"/>
+					</div>
+					<details class="agent" id="agent" open>
+						<summary class="agent-title">Agent</summary>
+						<div class="agent-controls">
+							<button class="agent-button" id="copy-doc" type="button">{ data.Labels.CopyDoc }</button>
+							<button class="agent-button" id="copy-agent-url" type="button">{ data.Labels.CopyAgentURL }</button>
+							<p class="agent-links"><a id="llms-index" href="llms.txt">llms.txt</a><a id="llms-full" href="llms-full.txt">llms-full.txt</a></p>
+						</div>
+					</details>
+					<nav id="docs"></nav>
+				</aside>
+				<main>
+					<article>
+						<p class="meta" id="meta"></p>
+						<div class="content" id="content">@templ.Raw(data.InitialHTML)</div>
+					</article>
+				</main>
+			</div>
+			@templ.Raw(data.ScriptBlock)
+		</body>
+	</html>
+}

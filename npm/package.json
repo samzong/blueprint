@@ -1,0 +1,26 @@
+{
+  "name": "@samzong/blueprint",
+  "version": "2.0.0-alpha.1",
+  "description": "Minimal npm binary launcher for the Blueprint v2 Go CLI.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/samzong/blueprint.git"
+  },
+  "type": "module",
+  "bin": {
+    "blueprint": "./bin/blueprint.js",
+    "bp": "./bin/blueprint.js"
+  },
+  "files": [
+    "bin",
+    "install.js"
+  ],
+  "scripts": {
+    "postinstall": "node ./install.js",
+    "test": "node --test ./test/launcher.test.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
