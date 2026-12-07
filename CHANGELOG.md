@@ -1,5 +1,53 @@
 # Changelog
 
+## [0.4.0-rc.1] (2026-12-07)
+
+### BREAKING CHANGES
+
+* bootstrap Blueprint v2 Go microkernel on v2 (#69)
+
+### Features
+
+* **htmlkit:** add zero-alloc html/css validator and wazero svg rasterizer (#71)
+* **delivery:** add sse live-reload preview and cloudflare direct upload (#70)
+* **workspace:** add workspace boundary, palette screening, and universal themes (#72)
+* **presets:** add archive, architecture, and progress presets (#74)
+* **presets:** add open-aesthetics slides, pitch, and briefing presets (#75)
+* **bundler:** add zero-node esbuild tsx compiler and utility css emitter (#73)
+* **presets:** add zero-node html, prototype, and dossier presets (#76)
+* **cli:** wire full v2 cli commands and charm v2 tui workbench (#78)
+* **cli:** support zero-manifest direct preview for HTML, TSX, and Markdown (#87)
+* **deploy:** add deploy --rm/undeploy, Cloudflare OAuth PKCE, and clipboard URL copy (#88)
+* **cli:** streamline v2 command surface and canonical preset aliases (#89)
+* **tui:** unify Charm fang/v2 visual palette across workbench, list, and deploy (#92)
+
+### Fixes
+
+* **tui:** bind enter to preview, detect artifact themes, and keep legacy previews working (#80)
+* **deploy:** stream live deploy progress and reuse resolved Cloudflare account (#81)
+* **tui:** unify workbench, target picker, and list projection (#85)
+* **tui:** simplify workbench layout, list columns, and preview exit (#86)
+* **archive:** restore Win98 retro web default styling (#90)
+* **cli:** expose theme command in top-level help (#93)
+* **v2:** reject raw TSX targets, preserve legacy deploy records, and migrate flow acceptance (#96)
+* **ci:** enforce fail-closed non-localization CJK check (#101)
+
+### Performance
+
+* **workspace:** replace O(N*depth) scanner with parent-FD os.Root DFS and rebuildable project index (#91)
+
+### Refactors
+
+* **deploy:** remove Wrangler CLI fallback (#82)
+* **v2:** use Tailwind v4 CDN, esm.sh importmap, and harden v2 (#94)
+* **v2:** remove prototype and dossier presets and in-process TSX bundler (#95)
+* **v2:** remove progress preset and retain legacy manifest readability (#97)
+* **v2:** decouple default styles and harden user theme workflow (#99)
+
+### Documentation
+
+* **skill:** update open-aesthetics skill, goreleaser, and npm launcher (#77)
+
 ## [0.3.0] (2026-12-03)
 
 ### Features

@@ -32,7 +32,12 @@ jobs:
           ref: ${{ env.RELEASE_REF }}
           fetch-depth: 0
 
-      - name: Verify SemVer release tag
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Verify SemVer release tag and manifests
         id: meta
         shell: bash
         run: |
@@ -43,6 +48,28 @@ jobs:
           fi
           if [[ "$(git rev-parse HEAD)" != "$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")" ]]; then
             echo "::error::Checked out commit does not match tag $RELEASE_TAG"
+            exit 1
+          fi
+          expected_version="${RELEASE_TAG#v}"
+          go_version="$(sed -n 's/^var Version = "\(.*\)"$/\1/p' internal/version/version.go)"
+          if [[ "$go_version" != "$expected_version" ]]; then
+            echo "::error::internal/version/version.go ($go_version) does not match $RELEASE_TAG"
+            exit 1
+          fi
+          npm_version="$(node -p 'require("./npm/package.json").version')"
+          if [[ "$npm_version" != "$expected_version" ]]; then
+            echo "::error::npm/package.json ($npm_version) does not match $RELEASE_TAG"
+            exit 1
+          fi
+          awk -v version="$expected_version" '
+            /^## \[/ {
+              if (printing) exit
+              printing = index($0, "## [" version "] (") == 1
+            }
+            printing { print }
+          ' CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
+          if ! grep -q '^\* ' "$RUNNER_TEMP/release-notes.md"; then
+            echo "::error::CHANGELOG.md has no change entries for $expected_version"
             exit 1
           fi
           stage="latest"
@@ -66,6 +93,7 @@ jobs:
       - run: go vet ./...
       - run: go test -race ./...
       - run: CGO_ENABLED=0 go test ./...
+      - run: node --test ./npm/test/launcher.test.mjs
 
   release:
     needs: verify
@@ -82,11 +110,24 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      - name: Extract release notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          awk -v version="${RELEASE_TAG#v}" '
+            /^## \[/ {
+              if (printing) exit
+              printing = index($0, "## [" version "] (") == 1
+            }
+            printing { print }
+          ' CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
+          grep -q '^\* ' "$RUNNER_TEMP/release-notes.md"
+
       - uses: goreleaser/goreleaser-action@v6
         with:
           distribution: goreleaser
           version: "~> v2"
-          args: release --clean
+          args: release --clean --release-notes=${{ runner.temp }}/release-notes.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -113,16 +154,12 @@ jobs:
       - run: node --test ./npm/test/launcher.test.mjs
 
       - name: Publish minimal npm launcher
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        working-directory: npm
+        shell: bash
         run: |
           set -euo pipefail
-          if [[ -z "${NODE_AUTH_TOKEN:-}" ]]; then
-            echo "NPM_TOKEN not configured; skipping npm publish"
-            exit 0
-          fi
-          if [[ "v$(node -p 'require("./npm/package.json").version')" != "$RELEASE_TAG" ]]; then
+          if [[ "v$(node -p 'require("./package.json").version')" != "$RELEASE_TAG" ]]; then
             echo "::error::npm/package.json version does not match $RELEASE_TAG"
             exit 1
           fi
-          npm publish ./npm --access public --tag "$NPM_TAG"
+          npm publish --access public --tag "$NPM_TAG"
