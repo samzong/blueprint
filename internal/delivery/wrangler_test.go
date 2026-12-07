@@ -91,10 +91,16 @@ exit 1
 func TestDeployWithWranglerStreamsOutputAndReusesResolvedAccount(t *testing.T) {
 	t.Setenv("CLOUDFLARE_API_TOKEN", "")
 	t.Setenv("CLOUDFLARE_ACCOUNT_ID", "")
+	t.Setenv("TEST_WRANGLER_SECRET_TOKEN", "env-secret-value-9876")
 
 	liveSite := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		u, p, ok := r.BasicAuth()
+		if !ok || u != "viewer" || p == "" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("public live"))
+		_, _ = w.Write([]byte("protected live"))
 	}))
 	defer liveSite.Close()
 
@@ -110,8 +116,14 @@ if [ "$1" = "whoami" ]; then
 fi
 if [ "$1" = "deploy" ]; then
   echo "Total Upload: 1.23 KiB"
-  echo "Uploading assets..." >&2
+  echo "Authorization: Bearer super-secret-oauth-token" >&2
+  echo "Uploading assets with env-secret-value-9876..." >&2
   echo '{"type":"deploy","targets":["` + liveSite.URL + `"]}' > "$WRANGLER_OUTPUT_FILE_PATH"
+  exit 0
+fi
+if [ "$1" = "secret" ] && [ "$2" = "put" ]; then
+  cat >/dev/null
+  echo "SECRET_PUT_RAW_STREAM_MARKER"
   exit 0
 fi
 exit 1
@@ -130,6 +142,7 @@ exit 1
 	res, err := Deploy(context.Background(), DeployOptions{
 		Target:           siteDir,
 		WorkerName:       "stream-site",
+		Protected:        true,
 		ResolvedAccount:  &Account{ID: "acc-w1", Name: "Wrangler Account"},
 		HTTPClient:       liveSite.Client(),
 		VerifyRetryDelay: 5 * time.Millisecond,
@@ -156,12 +169,24 @@ exit 1
 	}
 
 	streamText := streamed.String()
-	if !strings.Contains(streamText, "Total Upload: 1.23 KiB") || !strings.Contains(streamText, "Uploading assets...") {
-		t.Fatalf("expected live wrangler output in stream, got: %q", streamText)
+	if !strings.Contains(streamText, "Total Upload: 1.23 KiB") || !strings.Contains(streamText, "Bearer [redacted]") || !strings.Contains(streamText, "Uploading assets with [redacted]...") {
+		t.Fatalf("expected redacted live wrangler output in stream, got: %q", streamText)
+	}
+	if strings.Contains(streamText, "super-secret-oauth-token") || strings.Contains(streamText, "env-secret-value-9876") {
+		t.Fatalf("secret leaked into streamed output: %q", streamText)
+	}
+	if strings.Contains(streamText, "SECRET_PUT_RAW_STREAM_MARKER") {
+		t.Fatalf("expected secret put output not to stream, got: %q", streamText)
 	}
 
 	joinedStatus := strings.Join(statuses, "\n")
-	if !strings.Contains(joinedStatus, "Deploying Worker stream-site...") || !strings.Contains(joinedStatus, "Verifying "+liveSite.URL+"...") {
-		t.Fatalf("expected deploy and verify status transitions, got: %v", statuses)
+	for _, want := range []string{
+		"Deploying Worker stream-site...",
+		"Configuring Basic Auth for stream-site...",
+		"Verifying " + liveSite.URL + "...",
+	} {
+		if !strings.Contains(joinedStatus, want) {
+			t.Fatalf("expected %q in status transitions, got: %v", want, statuses)
+		}
 	}
 }

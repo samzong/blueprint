@@ -143,15 +143,40 @@ func redactSecrets(detail string) string {
 	return detail
 }
 
-type lockedWriter struct {
-	mu *sync.Mutex
-	w  io.Writer
+type redactingStreamWriter struct {
+	mu  *sync.Mutex
+	w   io.Writer
+	buf bytes.Buffer
 }
 
-func (l lockedWriter) Write(p []byte) (int, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.w.Write(p)
+func (r *redactingStreamWriter) Write(p []byte) (int, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, b := range p {
+		r.buf.WriteByte(b)
+		if b == '\n' || b == '\r' {
+			if err := r.flushLocked(); err != nil {
+				return 0, err
+			}
+		}
+	}
+	return len(p), nil
+}
+
+func (r *redactingStreamWriter) Flush() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.flushLocked()
+}
+
+func (r *redactingStreamWriter) flushLocked() error {
+	if r.buf.Len() == 0 {
+		return nil
+	}
+	line := redactSecrets(r.buf.String())
+	r.buf.Reset()
+	_, err := io.WriteString(r.w, line)
+	return err
 }
 
 func runWranglerStep(ctx context.Context, cmd WranglerCommand, args, env []string, dir, stdinInput string, streamOut, streamErr io.Writer) (string, error) {
@@ -164,18 +189,27 @@ func runWranglerStep(ctx context.Context, cmd WranglerCommand, args, env []strin
 	}
 	var stdout, stderr bytes.Buffer
 	var streamMu sync.Mutex
+	var outStream, errStream *redactingStreamWriter
 	if streamOut != nil {
-		c.Stdout = io.MultiWriter(&stdout, lockedWriter{mu: &streamMu, w: streamOut})
+		outStream = &redactingStreamWriter{mu: &streamMu, w: streamOut}
+		c.Stdout = io.MultiWriter(&stdout, outStream)
 	} else {
 		c.Stdout = &stdout
 	}
 	if streamErr != nil {
-		c.Stderr = io.MultiWriter(&stderr, lockedWriter{mu: &streamMu, w: streamErr})
+		errStream = &redactingStreamWriter{mu: &streamMu, w: streamErr}
+		c.Stderr = io.MultiWriter(&stderr, errStream)
 	} else {
 		c.Stderr = &stderr
 	}
 
 	err := c.Run()
+	if outStream != nil {
+		_ = outStream.Flush()
+	}
+	if errStream != nil {
+		_ = errStream.Flush()
+	}
 	if err == nil {
 		return stdout.String(), nil
 	}
@@ -334,10 +368,10 @@ func DeployWithWrangler(ctx context.Context, opts DeployOptions) (*DeployResult,
 
 	if creds != nil {
 		opts.reportStatus("Configuring Basic Auth for %s...", workerName)
-		if _, err := runWranglerStep(ctx, cmd, []string{"secret", "put", "BASIC_AUTH_USER", "--name", workerName}, env, tmpDir, creds.Username, opts.StreamOut, opts.StreamErr); err != nil {
+		if _, err := runWranglerStep(ctx, cmd, []string{"secret", "put", "BASIC_AUTH_USER", "--name", workerName}, env, tmpDir, creds.Username, nil, nil); err != nil {
 			return nil, err
 		}
-		if _, err := runWranglerStep(ctx, cmd, []string{"secret", "put", "BASIC_AUTH_PASS", "--name", workerName}, env, tmpDir, creds.Password, opts.StreamOut, opts.StreamErr); err != nil {
+		if _, err := runWranglerStep(ctx, cmd, []string{"secret", "put", "BASIC_AUTH_PASS", "--name", workerName}, env, tmpDir, creds.Password, nil, nil); err != nil {
 			return nil, err
 		}
 	}

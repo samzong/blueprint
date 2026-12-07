@@ -37,6 +37,7 @@ type cfService struct {
 	mu                 sync.Mutex
 	username, password string
 	uploads            int
+	accountsCalls      int
 	fail               bool
 	assets             map[string]json.RawMessage
 }
@@ -47,6 +48,7 @@ func (s *cfService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	result := any(map[string]any{})
 	switch {
 	case r.URL.Path == "/client/v4/accounts":
+		s.accountsCalls++
 		result = []map[string]string{{"id": "acc-test", "name": "Test Account"}}
 	case strings.HasSuffix(r.URL.Path, "/assets-upload-session"):
 		if s.fail {
@@ -313,5 +315,11 @@ func TestDeployInteractiveEmitsProgressTransitions(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "Published https://live-site.test-sub.workers.dev") {
 		t.Fatalf("expected published URL in stdout, got: %q", out.String())
+	}
+	service.mu.Lock()
+	accountsCalls := service.accountsCalls
+	service.mu.Unlock()
+	if accountsCalls != 2 {
+		t.Fatalf("expected 1 account resolution per deploy (2 total), got %d", accountsCalls)
 	}
 }
