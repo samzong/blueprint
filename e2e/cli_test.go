@@ -493,4 +493,16 @@ func TestPresetPinnedDefaultSkippedAndArchiveWin98Flow(t *testing.T) {
 			t.Fatalf("archive after --no-theme still contains %q", forbidden)
 		}
 	}
+
+	put(t, c.root, "config/themes/universal-theme/STYLE.md", "# Universal Theme\nNeutral editorial theme.\n")
+	put(t, c.root, "config/themes/universal-theme/theme.json", `{"mode":"light","palettes":{"light":{"surfaces":{"bg":"#f3f2f1","surface":"#ffffff"},"text":{"fg":"#0b0c0c","muted":"#505a5f"},"marks":{"border":"#6f777b","accent":"#1d70b8"}}}}`)
+	externalArchiveDir := filepath.Join(c.root, "archive-ext-src")
+	put(t, externalArchiveDir, "src/archive.json", `{"title":"External Output Archive","lang":"en"}`)
+	put(t, externalArchiveDir, "src/docs/README.md", "# Hello\n\nBody.\n")
+	externalOut := filepath.Join(c.root, "archive-ext-out", "index.html")
+	c.run(t, true, "create", "archive", externalArchiveDir, "--theme", "universal-theme", "--output", externalOut)
+	requireContains(t, read(t, filepath.Dir(externalOut), "index.html"), `data-blueprint-theme="universal-theme"`, "--bp-bg:#f3f2f1;", "--bp-accent:#1d70b8;")
+	if _, err := os.Stat(filepath.Join(externalArchiveDir, ".blueprint/theme")); !os.IsNotExist(err) {
+		t.Fatal("external output left transient theme snapshot in source directory")
+	}
 }

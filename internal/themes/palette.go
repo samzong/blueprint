@@ -209,12 +209,14 @@ func checkPaletteContrasts(palettes map[string]ModePalette, style string) *Theme
 
 func PaletteTokenCSS(palettes map[string]ModePalette) string {
 	var out strings.Builder
+	_, hasLight := palettes["light"]
 	for _, mode := range []string{"light", "dark"} {
 		palette, ok := palettes[mode]
 		if !ok {
 			continue
 		}
-		if mode == "dark" {
+		wrapDarkMedia := mode == "dark" && hasLight
+		if wrapDarkMedia {
 			out.WriteString("@media(prefers-color-scheme:dark){")
 		}
 		out.WriteString(":where(:root){")
@@ -243,7 +245,7 @@ func PaletteTokenCSS(palettes map[string]ModePalette) string {
 			out.WriteString("--" + key + ":" + values[key] + ";")
 		}
 		out.WriteString("}")
-		if mode == "dark" {
+		if wrapDarkMedia {
 			out.WriteString("}")
 		}
 	}

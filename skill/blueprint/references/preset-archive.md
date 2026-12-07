@@ -35,7 +35,7 @@ Both files are deterministic, contain the Markdown path of each document, and in
 
 ## Styling
 
-The compiler provides a neutral `:where(...)` reader shell built on `--bp-*` custom properties (`--bp-bg`, `--bp-surface`, `--bp-muted`, `--bp-fg`, `--bp-fg-muted`, `--bp-border`, `--bp-accent`, `--bp-accent-fg`, `--bp-font-sans`, `--bp-font-mono`, and `--bp-radius`).
+The compiler provides a neutral `:where(...)` reader shell built on `--bp-*` custom properties (`--bp-bg`, `--bp-surface`, `--bp-muted`, `--bp-fg`, `--bp-border`, `--bp-accent`, `--bp-accent-fg`, `--bp-font-sans`, `--bp-font-mono`, and `--bp-radius`).
 When a user Theme is active via `--theme <id>` (or a compatible default Theme), the compiler injects `theme.json` `palettes` into zero-specificity `--bp-*` CSS custom properties automatically during `create` and `StageSite` before `src/style.css`.
 Customize the reader appearance freely in `src/style.css`, pass `--theme <id>` for a user Theme, or set `--theme win98-web` (or `"theme": "win98-web"` in `src/archive.json`) when a classic retro palette is requested.
 `src/style.css` rejects `file://` URLs, hidden paths, and `</style` tags.

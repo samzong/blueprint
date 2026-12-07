@@ -494,4 +494,20 @@ func TestDefaultThemeCompatibilityAndPaletteTokenCSS(t *testing.T) {
 			t.Fatalf("PaletteTokenCSS missing %q in %s", want, css)
 		}
 	}
+
+	darkOnly := PaletteTokenCSS(map[string]ModePalette{
+		"dark": {
+			Surfaces: map[string]string{"bg": "#0b0d12", "surface": "#161a24"},
+			Text:     map[string]string{"fg": "#f5f7fa", "muted": "#9aa4b2"},
+			Marks:    map[string]string{"accent": "#60a5fa"},
+		},
+	})
+	if strings.Contains(darkOnly, "@media(prefers-color-scheme:dark)") {
+		t.Fatalf("dark-only PaletteTokenCSS wrapped in media query: %s", darkOnly)
+	}
+	for _, want := range []string{":where(:root){", "--bp-bg:#0b0d12;", "--bp-fg:#f5f7fa;", "--bp-accent:#60a5fa;"} {
+		if !strings.Contains(darkOnly, want) {
+			t.Fatalf("dark-only PaletteTokenCSS missing %q in %s", want, darkOnly)
+		}
+	}
 }

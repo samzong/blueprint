@@ -253,12 +253,10 @@ func (p *Preset) Check(ctx catalog.CheckContext) error {
 		if err != nil {
 			return err
 		}
-		var themeRef *workspace.ThemeRef
 		if manifest != nil {
-			themeRef = manifest.Theme
-		}
-		if err := themes.VerifySnapshot(projectRoot, themeRef); err != nil {
-			return err
+			if err := themes.VerifySnapshot(projectRoot, manifest.Theme); err != nil {
+				return err
+			}
 		}
 		_, _, sourceFiles, err := loadArchiveSource(projectRoot)
 		if err != nil {
