@@ -313,6 +313,11 @@ func startPreview(t *testing.T, c cli, dir string) string {
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
 	t.Cleanup(func() {
+		if runtime.GOOS == "windows" {
+			_ = cmd.Process.Kill()
+			<-done
+			return
+		}
 		cmd.Process.Signal(os.Interrupt)
 		select {
 		case err := <-done:

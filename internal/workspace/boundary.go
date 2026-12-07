@@ -49,11 +49,14 @@ func AssertSafeSiteDirectory(dir string) error {
 	if !info.IsDir() {
 		return fmt.Errorf("%s: site root must be a directory", dir)
 	}
+	if filepath.Dir(resolved) == resolved {
+		return fmt.Errorf("%s: broad system or personal directory cannot be a site root", dir)
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return err
 	}
-	blocked := []string{string(filepath.Separator), home, os.TempDir(), filepath.Join(home, "Downloads"), filepath.Join(home, "Desktop"), filepath.Join(home, "Documents")}
+	blocked := []string{home, os.TempDir(), filepath.Join(home, "Downloads"), filepath.Join(home, "Desktop"), filepath.Join(home, "Documents")}
 	for _, candidate := range blocked {
 		candidate, err = filepath.Abs(candidate)
 		if err != nil {
