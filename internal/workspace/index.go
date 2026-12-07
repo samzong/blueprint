@@ -15,7 +15,8 @@ import (
 const projectIndexFilename = "projects-index.json"
 
 type projectIndex struct {
-	Paths []string `json:"paths"`
+	Paths        []string `json:"paths"`
+	ScannedRoots []string `json:"scannedRoots,omitempty"`
 }
 
 var indexMutex sync.Mutex
@@ -24,39 +25,32 @@ func ProjectIndexPath() string {
 	return filepath.Join(filepath.Dir(CredentialsPath()), projectIndexFilename)
 }
 
-func readProjectIndex() ([]string, error) {
+func readProjectIndex() (projectIndex, error) {
 	indexMutex.Lock()
 	defer indexMutex.Unlock()
 	root, err := credentialsRoot(false)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
+		return projectIndex{}, nil
 	}
 	if err != nil {
-		return nil, err
+		return projectIndex{}, err
 	}
 	defer root.Close()
 	data, err := ReadRegularFile(root, projectIndexFilename, 4*1024*1024)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
+		return projectIndex{}, nil
 	}
 	if err != nil {
-		return nil, err
+		return projectIndex{}, err
 	}
 	var idx projectIndex
 	if err := json.Unmarshal(data, &idx); err != nil {
-		return nil, nil
+		return projectIndex{}, nil
 	}
-	return idx.Paths, nil
+	return idx, nil
 }
 
-func writeProjectIndex(paths []string) {
-	indexMutex.Lock()
-	defer indexMutex.Unlock()
-	root, err := credentialsRoot(true)
-	if err != nil {
-		return
-	}
-	defer root.Close()
+func dedupCleanAbs(paths []string) []string {
 	seen := make(map[string]struct{}, len(paths))
 	dedup := make([]string, 0, len(paths))
 	for _, p := range paths {
@@ -71,7 +65,20 @@ func writeProjectIndex(paths []string) {
 		dedup = append(dedup, clean)
 	}
 	sort.Strings(dedup)
-	data, err := json.Marshal(projectIndex{Paths: dedup})
+	return dedup
+}
+
+func writeProjectIndex(idx projectIndex) {
+	indexMutex.Lock()
+	defer indexMutex.Unlock()
+	root, err := credentialsRoot(true)
+	if err != nil {
+		return
+	}
+	defer root.Close()
+	idx.Paths = dedupCleanAbs(idx.Paths)
+	idx.ScannedRoots = dedupCleanAbs(idx.ScannedRoots)
+	data, err := json.Marshal(idx)
 	if err != nil {
 		return
 	}
@@ -91,14 +98,15 @@ func pathWithinRoot(root, candidate string) bool {
 
 func replaceIndexedRoot(scanRoot string, discovered []string) {
 	existing, _ := readProjectIndex()
-	kept := make([]string, 0, len(existing)+len(discovered))
-	for _, p := range existing {
+	kept := make([]string, 0, len(existing.Paths)+len(discovered))
+	for _, p := range existing.Paths {
 		if !pathWithinRoot(scanRoot, p) {
 			kept = append(kept, p)
 		}
 	}
 	kept = append(kept, discovered...)
-	writeProjectIndex(kept)
+	roots := append(existing.ScannedRoots, scanRoot)
+	writeProjectIndex(projectIndex{Paths: kept, ScannedRoots: roots})
 }
 
 func IndexProjectPath(projectRoot string) {
@@ -107,12 +115,22 @@ func IndexProjectPath(projectRoot string) {
 		return
 	}
 	existing, _ := readProjectIndex()
-	for _, p := range existing {
+	for _, p := range existing.Paths {
 		if p == abs {
 			return
 		}
 	}
-	writeProjectIndex(append(existing, abs))
+	existing.Paths = append(existing.Paths, abs)
+	writeProjectIndex(existing)
+}
+
+func rootCoveredByIndex(scannedRoots []string, targetRoot string) bool {
+	for _, r := range scannedRoots {
+		if pathWithinRoot(r, targetRoot) {
+			return true
+		}
+	}
+	return false
 }
 
 func ListProjectsIndexed(ctx context.Context, root string, opts ListOptions) ([]ProjectSummary, bool, error) {
@@ -120,18 +138,18 @@ func ListProjectsIndexed(ctx context.Context, root string, opts ListOptions) ([]
 	if err != nil {
 		return nil, false, err
 	}
-	indexed, err := readProjectIndex()
-	if err != nil || len(indexed) == 0 {
+	idx, err := readProjectIndex()
+	if err != nil || !rootCoveredByIndex(idx.ScannedRoots, abs) {
 		return nil, false, nil
 	}
-	candidates := make([]string, 0, len(indexed))
-	for _, p := range indexed {
+	candidates := make([]string, 0, len(idx.Paths))
+	for _, p := range idx.Paths {
 		if pathWithinRoot(abs, p) {
 			candidates = append(candidates, p)
 		}
 	}
 	if len(candidates) == 0 {
-		return nil, false, nil
+		return []ProjectSummary{}, true, nil
 	}
 
 	workers := opts.Workers

@@ -21,13 +21,28 @@ func printReport(cmd *cobra.Command, value any) error {
 
 func listCommand(o Options) *cobra.Command {
 	var root string
-	var deployed bool
+	var deployed, refresh bool
 	cmd := &cobra.Command{Use: "list", Short: "List managed Artifacts", Args: cobra.NoArgs}
 	cmd.Flags().StringVar(&root, "root", ".", "Directory to scan")
 	cmd.Flags().BoolVar(&deployed, "deployed", false, "Show only deployed Artifacts")
+	cmd.Flags().BoolVar(&refresh, "refresh", false, "Force a full filesystem rescan")
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
 		scanRoot := o.path(root)
-		projects, err := workspace.ListProjects(cmd.Context(), scanRoot, workspace.ListOptions{Deployed: deployed})
+		opts := workspace.ListOptions{Deployed: deployed}
+		var projects []workspace.ProjectSummary
+		var err error
+		if !refresh {
+			var ok bool
+			projects, ok, err = workspace.ListProjectsIndexed(cmd.Context(), scanRoot, opts)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				projects, err = workspace.ListProjects(cmd.Context(), scanRoot, opts)
+			}
+		} else {
+			projects, err = workspace.ListProjects(cmd.Context(), scanRoot, opts)
+		}
 		if err != nil {
 			return err
 		}

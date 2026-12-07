@@ -110,7 +110,34 @@ func isPrunedDirName(name string) bool {
 		".build", "vendor", "target", ".venv", "venv", "__pycache__",
 		".next", ".nuxt", ".turbo", ".svelte-kit", ".output",
 		"Pods", "DerivedData", ".gradle", ".idea", ".tox",
-		".pytest_cache", ".mypy_cache", ".ruff_cache", "dist-newstyle":
+		".pytest_cache", ".mypy_cache", ".ruff_cache", "dist-newstyle",
+		".cargo", ".rustup", ".npm", ".pnpm-store", ".bun", ".yarn",
+		".gem", ".m2", ".ivy2", ".pub-cache", ".nuget",
+		".pyenv", ".rbenv", ".nvm", ".fnm", ".asdf", ".volta", ".conda",
+		".docker", ".colima", ".orbstack", ".kube", ".helm", ".terraform.d",
+		".homebrew", ".vscode", ".cursor", ".gemini", ".codex", ".claude",
+		".copilot", ".grok", ".codeium", ".gnupg", ".ssh",
+		"Applications", "Movies", "Music", "Pictures", "Parallels":
+		return true
+	}
+	return false
+}
+
+func isHomeXDGSystemDir(homeDir, fullPath string) bool {
+	if homeDir == "" {
+		return false
+	}
+	localRoot := filepath.Join(homeDir, ".local")
+	if !pathWithinRoot(localRoot, fullPath) || fullPath == localRoot {
+		return false
+	}
+	rel, err := filepath.Rel(localRoot, fullPath)
+	if err != nil {
+		return false
+	}
+	first := strings.Split(filepath.ToSlash(rel), "/")[0]
+	switch first {
+	case "share", "state", "bin", "lib", "include":
 		return true
 	}
 	return false
@@ -166,6 +193,11 @@ func ListProjects(ctx context.Context, root string, opts ListOptions) ([]Project
 	}
 	workers = max(1, min(workers, 16))
 
+	homeDir, _ := os.UserHomeDir()
+	if homeDir != "" {
+		homeDir = filepath.Clean(homeDir)
+	}
+
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	projects := []ProjectSummary{}
@@ -198,7 +230,7 @@ func ListProjects(ctx context.Context, root string, opts ListOptions) ([]Project
 			}
 			name := entry.Name()
 			if mode.IsDir() {
-				if isPrunedDirName(name) {
+				if isPrunedDirName(name) || isHomeXDGSystemDir(homeDir, filepath.Join(fullPath, name)) {
 					continue
 				}
 				subdirs = append(subdirs, name)
