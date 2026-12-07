@@ -4,9 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -93,12 +91,6 @@ func hasCustomStyle(root *os.Root) bool {
 	return false
 }
 
-type directoryScan struct {
-	children []string
-	project  *ProjectSummary
-	err      error
-}
-
 func (project ProjectSummary) MarshalJSON() ([]byte, error) {
 	if project.Error != "" {
 		return json.Marshal(struct {
@@ -112,69 +104,49 @@ func (project ProjectSummary) MarshalJSON() ([]byte, error) {
 	return json.Marshal(summary(project))
 }
 
-func scanDirectory(boundary *os.Root, relative string) directoryScan {
-	root, err := OpenDirectory(boundary, relative)
-	if err != nil {
-		return directoryScan{err: err}
+func isPrunedDirName(name string) bool {
+	switch name {
+	case ".git", ".cache", ".Trash", "Library", "node_modules", ".blueprint",
+		".build", "vendor", "target", ".venv", "venv", "__pycache__",
+		".next", ".nuxt", ".turbo", ".svelte-kit", ".output",
+		"Pods", "DerivedData", ".gradle", ".idea", ".tox",
+		".pytest_cache", ".mypy_cache", ".ruff_cache", "dist-newstyle":
+		return true
 	}
-	defer root.Close()
-	file, err := root.Open(".")
-	if err != nil {
-		return directoryScan{err: err}
+	return false
+}
+
+func readProjectSummary(root *os.Root, fullPath string) ProjectSummary {
+	summary := ProjectSummary{Path: fullPath}
+	manifest, readErr := readManifest(root)
+	if readErr != nil {
+		summary.Error = readErr.Error()
+		return summary
 	}
-	entries, err := file.ReadDir(-1)
-	file.Close()
-	if err != nil {
-		return directoryScan{err: err}
+	summary.Name, summary.Preset, summary.ProjectID = manifest.Name, string(manifest.Preset), manifest.ProjectID
+	summary.Entry, summary.CreatedWith = manifest.Entry, manifest.CreatedWith
+	protected := false
+	if deployment := manifest.Deployment; deployment != nil {
+		summary.Deployed = true
+		summary.URL = &deployment.URL
+		protected = deployment.Protected != nil && *deployment.Protected
 	}
-	result := directoryScan{}
-	for _, entry := range entries {
-		if entry.Type()&os.ModeSymlink != 0 {
-			continue
-		}
-		if entry.IsDir() {
-			switch entry.Name() {
-			case ".git", ".cache", ".Trash", "Library", "node_modules", ".blueprint":
-				continue
-			}
-			result.children = append(result.children, filepath.Join(relative, entry.Name()))
-		}
-		if entry.Name() != ManifestFilename || !entry.Type().IsRegular() {
-			continue
-		}
-		summary := &ProjectSummary{Path: filepath.Join(boundary.Name(), relative)}
-		manifest, readErr := readManifest(root)
-		if readErr != nil {
-			summary.Error = readErr.Error()
-			result.project = summary
-			continue
-		}
-		summary.Name, summary.Preset, summary.ProjectID = manifest.Name, string(manifest.Preset), manifest.ProjectID
-		summary.Entry, summary.CreatedWith = manifest.Entry, manifest.CreatedWith
-		protected := false
-		if deployment := manifest.Deployment; deployment != nil {
-			summary.Deployed = true
-			summary.URL = &deployment.URL
-			protected = deployment.Protected != nil && *deployment.Protected
-		}
-		summary.Protected = &protected
-		if manifest.Theme != nil {
-			summary.Theme = &manifest.Theme.ID
-		} else if detected := detectProjectTheme(root, manifest.Entry); detected != "" {
-			summary.Theme = &detected
-		}
-		summary.CustomStyle = hasCustomStyle(root)
-		for _, candidate := range []string{filepath.FromSlash(manifest.Entry), ManifestFilename} {
-			info, statErr := root.Stat(candidate)
-			if statErr == nil {
-				updated := info.ModTime().UTC().Format("2006-01-02T15:04:05.000Z")
-				summary.UpdatedAt = &updated
-				break
-			}
-		}
-		result.project = summary
+	summary.Protected = &protected
+	if manifest.Theme != nil {
+		summary.Theme = &manifest.Theme.ID
+	} else if detected := detectProjectTheme(root, manifest.Entry); detected != "" {
+		summary.Theme = &detected
 	}
-	return result
+	summary.CustomStyle = hasCustomStyle(root)
+	for _, candidate := range []string{filepath.FromSlash(manifest.Entry), ManifestFilename} {
+		info, statErr := root.Stat(candidate)
+		if statErr == nil {
+			updated := info.ModTime().UTC().Format("2006-01-02T15:04:05.000Z")
+			summary.UpdatedAt = &updated
+			break
+		}
+	}
+	return summary
 }
 
 func ListProjects(ctx context.Context, root string, opts ListOptions) ([]ProjectSummary, error) {
@@ -187,64 +159,94 @@ func ListProjects(ctx context.Context, root string, opts ListOptions) ([]Project
 		return nil, err
 	}
 	defer boundary.Close()
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
+
 	workers := opts.Workers
 	if workers <= 0 {
-		workers = runtime.NumCPU() * 2
+		workers = runtime.NumCPU()
 	}
-	workers = min(workers, 16)
-	jobs := make(chan string)
-	results := make(chan directoryScan, workers)
-	var group sync.WaitGroup
-	defer group.Wait()
-	defer cancel()
-	for range workers {
-		group.Go(func() {
-			for {
-				select {
-				case <-ctx.Done():
-					return
-				case directory, open := <-jobs:
-					if !open {
-						return
-					}
-					result := scanDirectory(boundary, directory)
-					select {
-					case results <- result:
-					case <-ctx.Done():
-						return
-					}
-				}
-			}
-		})
-	}
-	defer close(jobs)
-	queue, active := []string{"."}, 0
+	workers = max(1, min(workers, 16))
+
+	var mu sync.Mutex
+	var wg sync.WaitGroup
 	projects := []ProjectSummary{}
-	for len(queue) > 0 || active > 0 {
-		var input chan string
-		var next string
-		if len(queue) > 0 {
-			input, next = jobs, queue[0]
+	discoveredPaths := []string{}
+	sem := make(chan struct{}, workers)
+
+	var walk func(current *os.Root, fullPath string, depth int, ownRoot bool)
+	walk = func(current *os.Root, fullPath string, depth int, ownRoot bool) {
+		if ownRoot {
+			defer current.Close()
 		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case input <- next:
-			queue = queue[1:]
-			active++
-		case result := <-results:
-			active--
-			if result.err != nil && !errors.Is(result.err, fs.ErrNotExist) && !errors.Is(result.err, fs.ErrPermission) {
-				return nil, result.err
+		if ctx.Err() != nil {
+			return
+		}
+		dirFile, openErr := current.Open(".")
+		if openErr != nil {
+			return
+		}
+		entries, readErr := dirFile.ReadDir(-1)
+		dirFile.Close()
+		if readErr != nil {
+			return
+		}
+
+		var subdirs []string
+		for _, entry := range entries {
+			mode := entry.Type()
+			if mode&os.ModeSymlink != 0 {
+				continue
 			}
-			queue = append(queue, result.children...)
-			if result.project != nil && (!opts.Deployed || result.project.Deployed) {
-				projects = append(projects, *result.project)
+			name := entry.Name()
+			if mode.IsDir() {
+				if isPrunedDirName(name) {
+					continue
+				}
+				subdirs = append(subdirs, name)
+				continue
+			}
+			if name == ManifestFilename && mode.IsRegular() {
+				summary := readProjectSummary(current, fullPath)
+				mu.Lock()
+				discoveredPaths = append(discoveredPaths, fullPath)
+				if !opts.Deployed || summary.Deployed {
+					projects = append(projects, summary)
+				}
+				mu.Unlock()
 			}
 		}
+
+		for _, name := range subdirs {
+			if ctx.Err() != nil {
+				return
+			}
+			childRoot, childErr := current.OpenRoot(name)
+			if childErr != nil {
+				continue
+			}
+			childPath := filepath.Join(fullPath, name)
+			select {
+			case sem <- struct{}{}:
+				wg.Add(1)
+				go func(cr *os.Root, cp string, d int) {
+					defer wg.Done()
+					defer func() { <-sem }()
+					walk(cr, cp, d, true)
+				}(childRoot, childPath, depth+1)
+				continue
+			default:
+			}
+			walk(childRoot, childPath, depth+1, true)
+		}
+	}
+
+	walk(boundary, abs, 0, false)
+	wg.Wait()
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	sort.Slice(projects, func(i, j int) bool { return projects[i].Path < projects[j].Path })
+	if !opts.Deployed {
+		replaceIndexedRoot(abs, discoveredPaths)
+	}
 	return projects, nil
 }

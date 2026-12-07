@@ -36,8 +36,10 @@ func (a *terminalAction) Run() error {
 }
 
 func runWorkbench(ctx context.Context, o Options) error {
-	if projects, err := workspace.ListProjects(ctx, o.CWD, workspace.ListOptions{}); err == nil && len(projects) == 0 {
-		return runQuickStart(ctx, o)
+	if cached, ok, err := workspace.ListProjectsIndexed(ctx, o.CWD, workspace.ListOptions{}); err != nil || !ok || len(cached) == 0 {
+		if projects, listErr := workspace.ListProjects(ctx, o.CWD, workspace.ListOptions{}); listErr == nil && len(projects) == 0 {
+			return runQuickStart(ctx, o)
+		}
 	}
 	action := func(run func(Options) (string, error)) tea.Cmd {
 		ta := &terminalAction{options: o, run: run}

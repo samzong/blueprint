@@ -30,12 +30,25 @@ func TestWorkbenchNavigationFilterAndActions(t *testing.T) {
 		Deploy:  record("deploy"),
 		New:     func() tea.Cmd { return record("new")("") },
 	})
-	if m.Init() == nil {
+	initCmd := m.Init()
+	if initCmd == nil {
 		t.Fatal("no initial scan")
 	}
-	scanned := m.Init()().(ProjectsMsg)
-	if scanned.Err != nil {
-		t.Fatal(scanned.Err)
+	if batch, ok := initCmd().(tea.BatchMsg); ok {
+		foundFull := false
+		for _, sub := range batch {
+			if msg, ok := sub().(ProjectsMsg); ok && !msg.Cached {
+				if msg.Err != nil {
+					t.Fatal(msg.Err)
+				}
+				foundFull = true
+			}
+		}
+		if !foundFull {
+			t.Fatal("batch init missing full scan")
+		}
+	} else if scanned, ok := initCmd().(ProjectsMsg); !ok || scanned.Err != nil {
+		t.Fatalf("unexpected init msg: %v", scanned)
 	}
 	projects := []workspace.ProjectSummary{
 		{Name: "Alpha", Path: "/alpha", Preset: "html"},

@@ -263,6 +263,7 @@ func RecordProject(projectRoot string, preset catalog.PresetID, entry, createdWi
 	if err := WriteManifest(root, manifest); err != nil {
 		return nil, err
 	}
+	IndexProjectPath(root)
 	return manifest, nil
 }
 
