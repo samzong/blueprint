@@ -124,7 +124,7 @@ func TestLocalesAndThemeSnapshot(t *testing.T) {
 }
 
 func TestRejectInvalidSource(t *testing.T) {
-	cases := []string{`<div>No sections</div>`, `<section><div><section>Deep</section></div></section>`, `<section>Mixed<section>Vertical</section></section>`, `<section><img data-src="a.png"></section>`, `<section data-preview-any="a">Unsupported</section>`, `<section data-notes="a">Notes</section>`, `<section><img src="../../secret.png"></section>`, `<section style="background:url(file:///tmp/secret)">Unsafe</section>`, `<section>` + strings.Repeat("x", 901) + `</section>`}
+	cases := []string{`<div>No sections</div>`, `<section><div><section>Deep</section></div></section>`, `<section>Mixed<section>Vertical</section></section>`, `<section><img data-src="a.png"></section>`, `<section data-preview-any="a">Unsupported</section>`, `<section data-notes="a">Notes</section>`, `<section><img src="../../secret.png"></section>`, `<section style="background:url(file:///tmp/secret)">Unsafe</section>`, `<section>` + strings.Repeat("x", 1601) + `</section>`}
 	for _, source := range cases {
 		t.Run(source[:min(35, len(source))], func(t *testing.T) {
 			root := fixture(t, `{"title":"Deck"}`, source)

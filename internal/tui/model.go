@@ -118,18 +118,28 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.actions.New != nil {
 				return m, m.actions.New()
 			}
-		case "p", "c":
+		case "enter", "kpenter", "p", "c":
 			if len(items) > 0 {
 				if items[m.cursor].Error != "" {
 					m.status = items[m.cursor].Error
 					break
 				}
 				action := m.actions.Check
-				if key == "p" {
+				if key != "c" {
 					action = m.actions.Preview
 				}
 				if action != nil {
 					return m, action(items[m.cursor].Path)
+				}
+			}
+		default:
+			if msg.Key().Code == tea.KeyEnter && len(items) > 0 {
+				if items[m.cursor].Error != "" {
+					m.status = items[m.cursor].Error
+					break
+				}
+				if m.actions.Preview != nil {
+					return m, m.actions.Preview(items[m.cursor].Path)
 				}
 			}
 		}
@@ -160,9 +170,11 @@ func (m Model) View() tea.View {
 	inspector := ""
 	if len(items) > 0 {
 		p := items[m.cursor]
-		theme := "none"
-		if p.Theme != nil {
+		theme := "default"
+		if p.Theme != nil && *p.Theme != "" {
 			theme = *p.Theme
+		} else if p.CustomStyle {
+			theme = "custom"
 		}
 		status := "local"
 		if p.Deployed {
@@ -180,7 +192,7 @@ func (m Model) View() tea.View {
 	if m.filtering || m.filter != "" {
 		filter = "\nFilter: " + Line(m.filter)
 	}
-	content := header + strings.Join(rows, "\n") + inspector + filter + "\n\n" + Line(m.status) + "\n/ filter  j/k move  p preview  c check  n new  r refresh  q quit"
+	content := header + strings.Join(rows, "\n") + inspector + filter + "\n\n" + Line(m.status) + "\nenter/p preview  c check  n new  / filter  j/k move  r refresh  q quit"
 	lines := strings.Split(content, "\n")
 	for i, line := range lines {
 		lines[i] = ansi.Truncate(line, max(1, m.width), "...")

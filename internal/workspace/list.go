@@ -1,14 +1,18 @@
 package workspace
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"sort"
+	"strings"
 	"sync"
 )
 
@@ -28,8 +32,65 @@ type ProjectSummary struct {
 	URL         *string `json:"url"`
 	Protected   *bool   `json:"protected,omitempty"`
 	Theme       *string `json:"theme"`
+	CustomStyle bool    `json:"customStyle,omitempty"`
 	UpdatedAt   *string `json:"updatedAt"`
 	Error       string  `json:"error,omitempty"`
+}
+
+var htmlThemeAttrPattern = regexp.MustCompile(`(?i)<html\b[^>]*\bdata-blueprint-theme\s*=\s*(?:"([^"]+)"|'([^']+)')`)
+
+func detectProjectTheme(root *os.Root, entry string) string {
+	for _, rel := range []string{"src/slides.json", "src/pitch.json", "src/briefing.json", "src/archive.json"} {
+		data, err := ReadRegularFile(root, rel, 64*1024)
+		if err != nil {
+			continue
+		}
+		var cfg struct {
+			Theme string `json:"theme"`
+		}
+		if json.Unmarshal(data, &cfg) == nil {
+			if value := strings.TrimSpace(cfg.Theme); value != "" {
+				return value
+			}
+		}
+	}
+	cleanEntry := filepath.FromSlash(entry)
+	if cleanEntry == "" || !filepath.IsLocal(cleanEntry) {
+		return ""
+	}
+	info, err := root.Lstat(cleanEntry)
+	if err != nil || !info.Mode().IsRegular() {
+		return ""
+	}
+	file, err := root.Open(cleanEntry)
+	if err != nil {
+		return ""
+	}
+	defer file.Close()
+	head, err := io.ReadAll(io.LimitReader(file, 4096))
+	if err != nil {
+		return ""
+	}
+	if match := htmlThemeAttrPattern.FindSubmatch(head); len(match) >= 3 {
+		value := bytes.TrimSpace(match[1])
+		if len(value) == 0 {
+			value = bytes.TrimSpace(match[2])
+		}
+		if len(value) > 0 {
+			return string(value)
+		}
+	}
+	return ""
+}
+
+func hasCustomStyle(root *os.Root) bool {
+	for _, rel := range []string{"src/style.css", "src/index.css"} {
+		info, err := root.Lstat(rel)
+		if err == nil && info.Mode().IsRegular() {
+			return true
+		}
+	}
+	return false
 }
 
 type directoryScan struct {
@@ -99,7 +160,10 @@ func scanDirectory(boundary *os.Root, relative string) directoryScan {
 		summary.Protected = &protected
 		if manifest.Theme != nil {
 			summary.Theme = &manifest.Theme.ID
+		} else if detected := detectProjectTheme(root, manifest.Entry); detected != "" {
+			summary.Theme = &detected
 		}
+		summary.CustomStyle = hasCustomStyle(root)
 		for _, candidate := range []string{filepath.FromSlash(manifest.Entry), ManifestFilename} {
 			info, statErr := root.Stat(candidate)
 			if statErr == nil {

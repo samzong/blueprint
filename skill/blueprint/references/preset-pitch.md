@@ -40,7 +40,7 @@ When a `<section>` omits `id`, the compiler assigns `section-01`, `section-02`, 
 Duplicate section IDs fail validation.
 
 Split a section before its heading, prose, and repeated items exceed one desktop viewport.
-`blueprint check` enforces a conservative static capacity budget of 900 visible characters, 8 top-level list items, and 3 list nesting levels per leaf `<section>` unless `data-density="allow"` is set.
+`blueprint check` enforces a conservative static capacity budget of 1600 visible characters, 8 top-level list items, and 3 list nesting levels per leaf `<section>` unless `data-density="allow"` is set.
 This budget is a density heuristic, not rendered-layout proof.
 
 ## Styling

@@ -100,7 +100,7 @@ Author unrestricted custom typography, grids, dark slides, and visual layouts in
 
 - Outline the narrative before writing markup.
 - Give every slide one repeatable claim and one visual job.
-- Let the talk length and narrative determine the slide count; split a slide before its content crowds the viewport. `blueprint check` enforces a static capacity budget of 900 visible characters, 8 top-level list items, and 3 list nesting levels per leaf `<section>` unless `data-density="allow"` is set.
+- Let the talk length and narrative determine the slide count; split a slide before its content crowds the viewport. `blueprint check` enforces a static capacity budget of 1600 visible characters, 8 top-level list items, and 3 list nesting levels per leaf `<section>` unless `data-density="allow"` is set.
 - Keep body copy readable from a room and move supporting detail into speaker notes.
 - Prefer diagrams, comparisons, metrics, product evidence, and real visual assets over bullet walls.
 - Put volatile claims, release facts, security claims, and quantitative evidence in compact source notes and keep caveats in speaker notes.

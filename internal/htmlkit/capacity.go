@@ -18,7 +18,7 @@ type CapacityIssue struct {
 
 const (
 	maxTopLevelListItems = 8
-	maxVisibleChars      = 900
+	maxVisibleChars      = 1600
 	maxListNestingDepth  = 3
 )
 
@@ -138,6 +138,9 @@ func measureSectionCapacity(section *html.Node) sectionStats {
 			return
 		}
 		tag := strings.ToLower(n.Data)
+		if tag == "aside" && hasClassToken(n, "notes") {
+			return
+		}
 		switch tag {
 		case "script", "style", "svg", "noscript", "template":
 			return
@@ -189,6 +192,20 @@ func hasAttrValueFold(n *html.Node, key string, expected string) bool {
 	for _, attr := range n.Attr {
 		if strings.EqualFold(attr.Key, key) && strings.EqualFold(strings.TrimSpace(attr.Val), expected) {
 			return true
+		}
+	}
+	return false
+}
+
+func hasClassToken(n *html.Node, expected string) bool {
+	for _, attr := range n.Attr {
+		if !strings.EqualFold(attr.Key, "class") {
+			continue
+		}
+		for _, field := range strings.Fields(attr.Val) {
+			if field == expected {
+				return true
+			}
 		}
 	}
 	return false

@@ -113,6 +113,10 @@ var embeddedReact = map[string]string{
 	"react/jsx-dev-runtime": "jsx-dev-runtime.mjs",
 }
 
+func isBuiltinCSS(path string) bool {
+	return path == "tailwindcss" || strings.HasPrefix(path, "tailwindcss/")
+}
+
 type nativeResolution struct{}
 
 func (p *projectFiles) plugin(ctx context.Context, config *projectConfig) api.Plugin {
@@ -135,6 +139,9 @@ func (p *projectFiles) plugin(ctx context.Context, config *projectConfig) api.Pl
 			if !available {
 				if asset, ok := embeddedReact[args.Path]; ok {
 					return api.OnResolveResult{Path: asset, Namespace: "blueprint-react"}, nil
+				}
+				if args.Kind == api.ResolveCSSImportRule && isBuiltinCSS(args.Path) {
+					return api.OnResolveResult{Path: args.Path, Namespace: "blueprint-css"}, nil
 				}
 				return api.OnResolveResult{}, fmt.Errorf("cannot resolve module inside ProjectRoot: %s", args.Path)
 			}
@@ -159,6 +166,9 @@ func (p *projectFiles) plugin(ctx context.Context, config *projectConfig) api.Pl
 			if asset, ok := embeddedReact[args.Path]; ok {
 				return api.OnResolveResult{Path: asset, Namespace: "blueprint-react"}, nil
 			}
+			if args.Kind == api.ResolveCSSImportRule && isBuiltinCSS(args.Path) {
+				return api.OnResolveResult{Path: args.Path, Namespace: "blueprint-css"}, nil
+			}
 			if result.External {
 				if args.Kind == api.ResolveCSSURLToken && (strings.HasPrefix(args.Path, "data:") || strings.HasPrefix(args.Path, "#")) {
 					return api.OnResolveResult{Path: args.Path, External: true}, nil
@@ -166,6 +176,10 @@ func (p *projectFiles) plugin(ctx context.Context, config *projectConfig) api.Pl
 				return api.OnResolveResult{}, fmt.Errorf("external import is not self-contained: %s", args.Path)
 			}
 			return api.OnResolveResult{Errors: result.Errors, Warnings: result.Warnings}, nil
+		})
+		build.OnLoad(api.OnLoadOptions{Filter: ".*", Namespace: "blueprint-css"}, func(api.OnLoadArgs) (api.OnLoadResult, error) {
+			contents := ""
+			return api.OnLoadResult{Contents: &contents, Loader: api.LoaderCSS}, nil
 		})
 		build.OnLoad(api.OnLoadOptions{Filter: ".*", Namespace: "blueprint-react"}, func(args api.OnLoadArgs) (api.OnLoadResult, error) {
 			if args.Path == "jsx-dev-runtime.mjs" {
