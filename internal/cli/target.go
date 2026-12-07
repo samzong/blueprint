@@ -38,9 +38,9 @@ func projectFlag(cmd *cobra.Command) {
 
 func pickerTitle(action targetAction) string {
 	if action == "" {
-		return "Select an Artifact"
+		return "Select"
 	}
-	return string(action) + " · Select an Artifact"
+	return string(action)
 }
 
 func (o Options) selectTarget(ctx context.Context, action targetAction, args []string, project string) (*target, error) {

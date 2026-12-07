@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/samzong/blueprint/internal/tui"
 	"github.com/samzong/blueprint/internal/workspace"
 )
@@ -45,19 +46,24 @@ func TestListWorkbenchPickerSurfaceParity(t *testing.T) {
 	}
 
 	listOut := succeed(t, root, "list")
-	for _, want := range []string{"NAME", "PRESET", "THEME", "STATUS", "PATH", "URL"} {
+	for _, want := range []string{"ARTIFACT", "PRESET", "URL"} {
 		if !strings.Contains(listOut, want) {
 			t.Fatalf("list output missing column %q:\n%s", want, listOut)
+		}
+	}
+	for _, noise := range []string{"THEME", "STATUS"} {
+		if strings.Contains(listOut, noise) {
+			t.Fatalf("list output should omit redundant column %q:\n%s", noise, listOut)
 		}
 	}
 
 	rows := tui.ProjectRows(root, projects)
 	workbench := tui.New(context.Background(), root, tui.Actions{})
 	next, _ := workbench.Update(tui.ProjectsMsg{Projects: projects})
-	workbenchView := next.(tui.Model).View().Content
-	pickerView := tui.NewPicker(root, pickerTitle(actionDeploy), projects).View().Content
+	workbenchView := ansi.Strip(next.(tui.Model).View().Content)
+	pickerView := ansi.Strip(tui.NewPicker(root, pickerTitle(actionDeploy), projects).View().Content)
 
-	if !strings.Contains(pickerView, "Deploy · Select an Artifact") {
+	if !strings.Contains(pickerView, "Blueprint · Deploy") {
 		t.Fatalf("picker missing action title:\n%s", pickerView)
 	}
 	if !strings.Contains(workbenchView, "d deploy") {
@@ -65,15 +71,17 @@ func TestListWorkbenchPickerSurfaceParity(t *testing.T) {
 	}
 
 	for _, row := range rows {
-		if !strings.Contains(listOut, row.Name) || !strings.Contains(listOut, row.Preset) || !strings.Contains(listOut, row.Theme) || !strings.Contains(listOut, row.Status) || !strings.Contains(listOut, row.DisplayPath) {
+		if !strings.Contains(listOut, row.Label()) || !strings.Contains(listOut, row.Preset) {
 			t.Fatalf("list output diverged from row %+v:\n%s", row, listOut)
 		}
-		label := row.Name + " [" + row.Preset + "]"
-		if !strings.Contains(workbenchView, label) {
-			t.Fatalf("workbench missing %q:\n%s", label, workbenchView)
+		if row.ListURL() != "" && !strings.Contains(listOut, row.ListURL()) {
+			t.Fatalf("list output missing URL/error %q:\n%s", row.ListURL(), listOut)
 		}
-		if !strings.Contains(pickerView, label) {
-			t.Fatalf("picker missing %q:\n%s", label, pickerView)
+		if !strings.Contains(workbenchView, row.Label()) || !strings.Contains(workbenchView, row.Preset) {
+			t.Fatalf("workbench missing %q / %q:\n%s", row.Label(), row.Preset, workbenchView)
+		}
+		if !strings.Contains(pickerView, row.Label()) || !strings.Contains(pickerView, row.Preset) {
+			t.Fatalf("picker missing %q / %q:\n%s", row.Label(), row.Preset, pickerView)
 		}
 	}
 

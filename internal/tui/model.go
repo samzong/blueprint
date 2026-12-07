@@ -51,6 +51,7 @@ type Model struct {
 	filtering     bool
 	loaded        bool
 	status        string
+	statusIsErr   bool
 	selected      string
 	cancelled     bool
 	width, height int
@@ -65,13 +66,13 @@ func New(ctx context.Context, root string, actions Actions) Model {
 		actions: actions,
 		width:   80,
 		height:  24,
-		status:  "Scanning Artifacts...",
+		status:  "Scanning...",
 	}
 }
 
 func NewPicker(root, title string, projects []workspace.ProjectSummary) Model {
 	if strings.TrimSpace(title) == "" {
-		title = "Select an Artifact"
+		title = "Select"
 	}
 	rows := ProjectRows(root, projects)
 	return Model{
@@ -82,7 +83,6 @@ func NewPicker(root, title string, projects []workspace.ProjectSummary) Model {
 		loaded: true,
 		width:  80,
 		height: 24,
-		status: fmt.Sprintf("%d Artifacts", len(rows)),
 	}
 }
 
@@ -170,13 +170,21 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.clampCursor(prevPath)
 		if msg.Err != nil {
 			m.status = Line(msg.Err.Error())
-		} else if first || m.status == "Scanning Artifacts..." {
-			m.status = fmt.Sprintf("%d Artifacts", len(m.rows))
+			m.statusIsErr = true
+		} else if first || m.status == "Scanning..." {
+			m.status = ""
+			m.statusIsErr = false
 		}
 	case ActionMsg:
-		m.status = Line(msg.Text)
 		if msg.Err != nil {
 			m.status = Line(msg.Err.Error())
+			m.statusIsErr = true
+		} else if msg.Text != "" && msg.Text != "Ready" {
+			m.status = Line(msg.Text)
+			m.statusIsErr = false
+		} else {
+			m.status = ""
+			m.statusIsErr = false
 		}
 		if m.mode == ModeWorkbench {
 			return m, m.Init()
@@ -232,10 +240,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case key == "j" || key == "down":
 			if m.cursor+1 < len(items) {
 				m.cursor++
+				m.status = ""
+				m.statusIsErr = false
 			}
 		case key == "k" || key == "up":
 			if m.cursor > 0 {
 				m.cursor--
+				m.status = ""
+				m.statusIsErr = false
 			}
 		case m.mode == ModePick && isEnter:
 			if len(items) == 0 {
@@ -244,12 +256,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			row := items[m.cursor]
 			if !row.Selectable {
 				m.status = row.Error
+				m.statusIsErr = true
 				break
 			}
 			m.selected = row.Summary.Path
 			return m, tea.Quit
 		case m.mode == ModeWorkbench && key == "r":
-			m.status = "Scanning Artifacts..."
+			m.status = "Scanning..."
+			m.statusIsErr = false
 			return m, m.Init()
 		case m.mode == ModeWorkbench && key == "n":
 			if m.actions.New != nil {
@@ -262,6 +276,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			row := items[m.cursor]
 			if !row.Selectable {
 				m.status = row.Error
+				m.statusIsErr = true
 				break
 			}
 			var action func(string) tea.Cmd
@@ -289,11 +304,22 @@ func truncateLine(line string, width int) string {
 	return ansi.Truncate(line, w, "...")
 }
 
+func padRight(styled string, targetWidth int) string {
+	w := ansi.StringWidth(styled)
+	if w >= targetWidth {
+		return styled
+	}
+	return styled + strings.Repeat(" ", targetWidth-w)
+}
+
 func (m Model) View() tea.View {
 	accent := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("6"))
+	liveStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("2"))
+	authStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("3"))
 	errStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("1"))
 	muted := lipgloss.NewStyle().Faint(true)
-	header := accent.Render("Blueprint") + "  " + Line(m.title) + "\n\n"
+
+	width := max(1, m.width)
 	items := m.visible()
 	cursor := m.cursor
 	if len(items) == 0 {
@@ -303,59 +329,162 @@ func (m Model) View() tea.View {
 	} else if cursor >= len(items) {
 		cursor = len(items) - 1
 	}
-	var rows []string
-	limit := max(1, m.height-12)
+
+	leftHeader := accent.Render("Blueprint") + muted.Render(" · ") + Line(m.title)
+	counter := ""
+	if m.loaded {
+		if len(items) == 0 {
+			counter = fmt.Sprintf("0/%d", len(m.rows))
+		} else if len(items) != len(m.rows) {
+			counter = fmt.Sprintf("%d/%d (%d)", cursor+1, len(items), len(m.rows))
+		} else {
+			counter = fmt.Sprintf("%d/%d", cursor+1, len(items))
+		}
+	}
+	header := leftHeader
+	if counter != "" {
+		gap := width - ansi.StringWidth(leftHeader) - ansi.StringWidth(counter)
+		if gap >= 2 {
+			header = leftHeader + strings.Repeat(" ", gap) + muted.Render(counter)
+		}
+	}
+
+	limit := max(1, m.height-6)
 	start := max(0, cursor-limit+1)
-	for i := start; i < len(items) && i < start+limit; i++ {
+	end := min(len(items), start+limit)
+
+	presetWidth := 0
+	maxPathWidth := 0
+	for i := start; i < end; i++ {
+		if w := ansi.StringWidth(items[i].Preset); w > presetWidth {
+			presetWidth = w
+		}
+		if w := ansi.StringWidth(items[i].Label()); w > maxPathWidth {
+			maxPathWidth = w
+		}
+	}
+	if presetWidth > 16 {
+		presetWidth = 16
+	}
+	const prefixWidth = 4
+	const colGap = 2
+	availPath := width - prefixWidth - colGap - presetWidth
+	if availPath < 12 {
+		availPath = max(1, width-prefixWidth)
+	}
+	pathColWidth := min(maxPathWidth, availPath)
+	if pathColWidth < 12 && availPath >= 12 {
+		pathColWidth = min(12, availPath)
+	}
+	showPreset := width >= prefixWidth+pathColWidth+colGap+presetWidth && presetWidth > 0
+
+	rows := make([]string, 0, max(1, end-start))
+	for i := start; i < end; i++ {
+		item := items[i]
 		marker := "  "
 		if i == cursor {
-			marker = "> "
+			marker = accent.Render("▎ ")
 		}
-		item := items[i]
-		badge := item.Status
-		row := fmt.Sprintf("%s%s [%s]  %s", marker, item.Name, item.Preset, badge)
+		var dot string
+		switch {
+		case !item.Selectable:
+			dot = errStyle.Render("✕") + " "
+		case item.Status == "deployed (protected)":
+			dot = authStyle.Render("●") + " "
+		case item.Status == "deployed":
+			dot = liveStyle.Render("●") + " "
+		default:
+			dot = muted.Render("·") + " "
+		}
+		dir, leaf := item.SplitLabel(pathColWidth)
+		var labelStyled string
 		switch {
 		case i == cursor && !item.Selectable:
-			row = errStyle.Bold(true).Render(row)
+			labelStyled = errStyle.Bold(true).Render(dir + leaf)
 		case i == cursor:
-			row = accent.Render(row)
+			labelStyled = accent.Render(dir + leaf)
 		case !item.Selectable:
-			row = errStyle.Render(row)
+			labelStyled = errStyle.Render(dir + leaf)
 		default:
-			row = fmt.Sprintf("%s%s [%s]  %s", marker, item.Name, item.Preset, muted.Render(badge))
+			if dir != "" {
+				labelStyled = muted.Render(dir) + leaf
+			} else {
+				labelStyled = leaf
+			}
 		}
-		rows = append(rows, row)
+		if showPreset {
+			preset := truncateLine(item.Preset, presetWidth)
+			var presetStyled string
+			switch {
+			case i == cursor && !item.Selectable:
+				presetStyled = errStyle.Render(preset)
+			case i == cursor:
+				presetStyled = accent.Render(preset)
+			case !item.Selectable:
+				presetStyled = errStyle.Render(preset)
+			default:
+				presetStyled = muted.Render(preset)
+			}
+			rows = append(rows, marker+dot+padRight(labelStyled, pathColWidth)+strings.Repeat(" ", colGap)+presetStyled)
+		} else {
+			rows = append(rows, marker+dot+labelStyled)
+		}
 	}
 	if len(items) == 0 && m.loaded {
 		if m.mode == ModePick {
-			rows = append(rows, "No matching Artifacts. Press esc to clear filter or q to cancel.")
+			rows = append(rows, muted.Render("  No matching Artifacts."))
 		} else {
-			rows = append(rows, "No Artifacts found. Press n to create one.")
+			rows = append(rows, muted.Render("  No Artifacts found. Press n to create one."))
 		}
 	}
-	inspector := ""
-	if len(items) > 0 {
-		p := items[cursor]
-		inspector = fmt.Sprintf("\nTheme: %s   Status: %s\n%s", p.Theme, p.Status, p.DisplayPath)
-		if p.URL != "" {
-			inspector += "\n" + p.URL
+
+	scrollHint := ""
+	if remaining := len(items) - end; remaining > 0 {
+		scrollHint = fmt.Sprintf(" ▼ %d more", remaining)
+	} else if start > 0 {
+		scrollHint = fmt.Sprintf(" ▲ %d above", start)
+	}
+	ruleWidth := max(0, width-ansi.StringWidth(scrollHint))
+	divider := muted.Render(strings.Repeat("─", ruleWidth) + scrollHint)
+
+	meta := ""
+	switch {
+	case m.filtering:
+		meta = accent.Render("/") + " " + Line(m.filter) + "_"
+	case m.status != "":
+		if m.statusIsErr {
+			meta = errStyle.Render(Line(m.status))
+		} else {
+			meta = Line(m.status)
 		}
-		if p.Error != "" {
-			inspector += "\nError: " + p.Error
+		if m.filter != "" {
+			meta += muted.Render("  ·  /" + Line(m.filter))
+		}
+	case m.filter != "":
+		meta = accent.Render("/") + " " + Line(m.filter)
+		if len(items) > 0 {
+			if line := items[cursor].MetaLine(); line != "" {
+				meta += muted.Render("  ·  " + line)
+			}
+		}
+	case len(items) > 0:
+		line := items[cursor].MetaLine()
+		if items[cursor].Error != "" {
+			meta = errStyle.Render(line)
+		} else if line != "" {
+			meta = muted.Render(line)
 		}
 	}
-	filter := ""
-	if m.filtering || m.filter != "" {
-		filter = "\nFilter: " + Line(m.filter)
-	}
-	footer := "enter/p preview  d deploy  c check  n new  / filter  j/k move  r refresh  q quit"
+
+	footer := muted.Render("enter preview  d deploy  c check  n new  / filter  q quit")
 	if m.mode == ModePick {
-		footer = "enter select  / filter  j/k move  esc/q cancel"
+		footer = muted.Render("enter select  / filter  esc cancel")
 	}
-	content := header + strings.Join(rows, "\n") + inspector + filter + "\n\n" + Line(m.status) + "\n" + footer
+
+	content := header + "\n\n" + strings.Join(rows, "\n") + "\n" + divider + "\n" + meta + "\n" + footer
 	lines := strings.Split(content, "\n")
 	for i, line := range lines {
-		lines[i] = truncateLine(line, m.width)
+		lines[i] = truncateLine(line, width)
 	}
 	view := tea.NewView(strings.Join(lines, "\n"))
 	view.AltScreen = true

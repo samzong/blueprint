@@ -43,6 +43,7 @@ func runWorkbench(ctx context.Context, o Options) error {
 			return tui.ActionMsg{Text: text, Err: err}
 		})
 	}
+	previewPath := ""
 	actions := tui.Actions{
 		Check: func(path string) tea.Cmd {
 			return func() tea.Msg {
@@ -50,24 +51,12 @@ func runWorkbench(ctx context.Context, o Options) error {
 				if err == nil {
 					err = checkTarget(ctx, t)
 				}
-				return tui.ActionMsg{Text: "Checked " + path, Err: err}
+				return tui.ActionMsg{Text: "Checked " + tui.DisplayPath(o.CWD, path), Err: err}
 			}
 		},
 		Preview: func(path string) tea.Cmd {
-			return action(func(o Options) (string, error) {
-				t, err := o.selectTarget(ctx, actionPreview, []string{path}, "")
-				if err != nil {
-					return "", err
-				}
-				fmt.Fprintln(o.Out, "Preview runs until Ctrl+C.")
-				previewCtx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
-				defer stop()
-				err = o.preview(previewCtx, t, "", 0, true)
-				if previewCtx.Err() != nil {
-					return "Stopped preview", nil
-				}
-				return "Ready", err
-			})
+			previewPath = path
+			return tea.Quit
 		},
 		Deploy: func(path string) tea.Cmd {
 			return action(func(o Options) (string, error) {
@@ -111,8 +100,24 @@ func runWorkbench(ctx context.Context, o Options) error {
 		},
 	}
 	_, err := tea.NewProgram(tui.New(ctx, o.CWD, actions), tea.WithContext(ctx), tea.WithInput(o.In), tea.WithOutput(o.ttyOutput())).Run()
-	if ctx.Err() != nil {
-		return nil
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil
+		}
+		return err
 	}
-	return err
+	if previewPath != "" {
+		t, err := o.selectTarget(ctx, actionPreview, []string{previewPath}, "")
+		if err != nil {
+			return err
+		}
+		previewCtx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		err = o.preview(previewCtx, t, "", 0, true)
+		if previewCtx.Err() != nil {
+			return nil
+		}
+		return err
+	}
+	return nil
 }
