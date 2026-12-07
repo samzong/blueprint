@@ -22,6 +22,7 @@ import (
 
 const (
 	DefaultCloudflareAPIBaseURL = "https://api.cloudflare.com/client/v4"
+	MissingAPITokenGuidance     = "Set CLOUDFLARE_API_TOKEN before you run blueprint deploy. Create a token with Workers Scripts Edit permission at https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%5D&accountId=%2A&zoneId=all&name=Blueprint%20CLI"
 	defaultCompatibilityDate    = "2025-04-01"
 	verifyMaxAttempts           = 5
 	defaultVerifyRetryDelay     = time.Second
@@ -85,9 +86,6 @@ type DeployOptions struct {
 	APIBaseURL       string
 	HTTPClient       *http.Client
 	VerifyRetryDelay time.Duration
-	Wrangler         *WranglerCommand
-	StreamOut        io.Writer
-	StreamErr        io.Writer
 	OnStatus         func(string)
 }
 
@@ -252,8 +250,8 @@ func selectAccountFromList(accounts []Account, requested string) (Account, error
 }
 
 func ResolveAccount(ctx context.Context, client *http.Client, apiBase, token, accountFlag string) (Account, error) {
-	if token == "" {
-		return Account{}, errors.New("CLOUDFLARE_API_TOKEN is required")
+	if strings.TrimSpace(token) == "" {
+		return Account{}, errors.New(MissingAPITokenGuidance)
 	}
 	c := resolveHTTPClient(client)
 	base := resolveAPIBase(apiBase)
@@ -331,13 +329,17 @@ func prepareDeployAssets(opts DeployOptions, stageDir string) ([]AssetEntry, str
 	return assets, workerName, err
 }
 
+func Deploy(ctx context.Context, opts DeployOptions) (*DeployResult, error) {
+	return DeployDirect(ctx, opts)
+}
+
 func DeployDirect(ctx context.Context, opts DeployOptions) (*DeployResult, error) {
-	token := opts.APIToken
+	token := strings.TrimSpace(opts.APIToken)
 	if token == "" {
-		token = os.Getenv("CLOUDFLARE_API_TOKEN")
+		token = strings.TrimSpace(os.Getenv("CLOUDFLARE_API_TOKEN"))
 	}
 	if token == "" {
-		return nil, errors.New("CLOUDFLARE_API_TOKEN is required for direct upload")
+		return nil, errors.New(MissingAPITokenGuidance)
 	}
 
 	stageDir, err := os.MkdirTemp("", "blueprint-cf-stage-*")

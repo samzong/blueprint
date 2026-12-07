@@ -189,8 +189,8 @@ Deploy only after the user has reviewed the preview and explicitly requested pub
 Outside a project directory, bare `blueprint deploy` prompts in an interactive TTY.
 In non-interactive shells, pass a target path or `--project <name>`.
 
-When `CLOUDFLARE_API_TOKEN` is set, Blueprint uploads static assets directly over HTTP/2 to Cloudflare Workers Static Assets with zero external tools.
-Otherwise, Blueprint falls back to `wrangler` (`wrangler login`, Wrangler 4+ via `npm install -g wrangler` or `brew install cloudflare-wrangler` on macOS).
+Set `CLOUDFLARE_API_TOKEN` before you run `blueprint deploy`.
+Blueprint uploads static assets directly over HTTP/2 to Cloudflare Workers Static Assets with zero external tools.
 New Cloudflare accounts also require one-time `workers.dev` subdomain registration in the Cloudflare dashboard.
 
 `--name` is only the Worker name. Do not use it to pick a managed project.

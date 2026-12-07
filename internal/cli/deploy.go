@@ -169,14 +169,14 @@ func deployCommand(o Options) *cobra.Command {
 			requestedAccount = previous.Account
 		}
 		reportStatus("Checking Cloudflare account...")
-		resolved, wrangler, err := o.resolveAccount(cmd.Context(), requestedAccount)
+		resolved, err := o.resolveAccount(cmd.Context(), requestedAccount)
 		if err != nil {
 			return err
 		}
 		if previous != nil && previous.Credentials != nil {
 			legacyAccountID := resolved.ID
 			if previous.Account != "" && previous.Account != requestedAccount {
-				legacy, _, err := o.resolveAccount(cmd.Context(), previous.Account)
+				legacy, err := o.resolveAccount(cmd.Context(), previous.Account)
 				if err != nil {
 					return err
 				}
@@ -241,11 +241,8 @@ func deployCommand(o Options) *cobra.Command {
 			Credentials:     credentials,
 			APIBaseURL:      o.APIBaseURL,
 			HTTPClient:      o.HTTPClient,
-			Wrangler:        wrangler,
 		}
 		if o.Interactive {
-			deployOpts.StreamOut = o.Err
-			deployOpts.StreamErr = o.Err
 			deployOpts.OnStatus = reportStatus
 		}
 		result, err := delivery.Deploy(cmd.Context(), deployOpts)
@@ -278,18 +275,13 @@ func deployCommand(o Options) *cobra.Command {
 	return cmd
 }
 
-func (o Options) resolveAccount(ctx context.Context, requested string) (delivery.Account, *delivery.WranglerCommand, error) {
+func (o Options) resolveAccount(ctx context.Context, requested string) (delivery.Account, error) {
 	if requested == "" {
 		requested = os.Getenv("CLOUDFLARE_ACCOUNT_ID")
 	}
-	if token := os.Getenv("CLOUDFLARE_API_TOKEN"); token != "" {
-		account, err := delivery.ResolveAccount(ctx, o.HTTPClient, o.APIBaseURL, token, requested)
-		return account, nil, err
+	token := strings.TrimSpace(os.Getenv("CLOUDFLARE_API_TOKEN"))
+	if token == "" {
+		return delivery.Account{}, errors.New(delivery.MissingAPITokenGuidance)
 	}
-	wrangler, err := delivery.ResolveWrangler(ctx)
-	if err != nil {
-		return delivery.Account{}, nil, err
-	}
-	account, err := delivery.ResolveWranglerAccount(ctx, wrangler, requested)
-	return account, &wrangler, err
+	return delivery.ResolveAccount(ctx, o.HTTPClient, o.APIBaseURL, token, requested)
 }

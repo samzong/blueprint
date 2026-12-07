@@ -11,7 +11,7 @@ The embedded Agent Skill guides coding agents through Preset selection, open vis
 - Open-aesthetics CSS cascade: every visual Preset ships only a zero-specificity `:where(...)` baseline using `--bp-*` custom properties so project `src/style.css` rules win without `!important`.
 - Built-in live preview: `blueprint preview` serves over `127.0.0.1` with `fsnotify` watching and SSE live reload (`/__blueprint/events`), compiling TSX changes on the fly.
 - Pure-Go graphics and Markdown: `wazero` with disk-cached AOT `resvg.wasm` renders deterministic PNGs from SVG, and `goldmark` compiles GFM Markdown archives at build time.
-- Native Cloudflare upload: `blueprint deploy` uploads assets directly over HTTP/2 with `CLOUDFLARE_API_TOKEN` and falls back to `wrangler` for browser login.
+- Native Cloudflare upload: `blueprint deploy` uploads assets directly to Cloudflare Workers Static Assets over HTTP/2 with `CLOUDFLARE_API_TOKEN`.
 
 ## Showcase
 
@@ -179,8 +179,8 @@ Use `--root <path>` for another directory, `--deployed` for deployment records, 
 
 ## Deploy
 
-When `CLOUDFLARE_API_TOKEN` is set, `blueprint deploy` uploads assets directly to Cloudflare Workers Static Assets over HTTP/2 using SHA-256 bucket deduplication.
-Without `CLOUDFLARE_API_TOKEN`, Blueprint falls back to Wrangler 4+ (`wrangler login` or `npm install -g wrangler`).
+Set `CLOUDFLARE_API_TOKEN` with the `Workers Scripts: Edit` permission before you run `blueprint deploy`.
+Blueprint uploads static assets directly to Cloudflare Workers Static Assets over HTTP/2 using SHA-256 bucket deduplication.
 New Cloudflare accounts also need a one-time `workers.dev` subdomain registration in the [Cloudflare dashboard](https://dash.cloudflare.com/?to=/:account/workers-and-pages).
 
 After reviewing the preview, deploy an explicit target:
