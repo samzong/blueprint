@@ -100,7 +100,7 @@ Use at least 3 CSS px lines, 8 CSS px markers, 14 CSS px labels, a visible focus
 
 ## Copyable dashboard layout
 
-If the Artifact already uses a host surface system such as a user Theme (`.blueprint/theme/STYLE.md`, see [User themes](user-themes.md)), keep the outer shell, filter chrome, and card borders from that host system (`--bg`, `--surface-subtle`, `--line`). Keep `background: var(--chart-surface)` on each `.bar-track`, `.bar-well`, and plot canvas so marks keep their screened contrast, and use `var(--chart-grid)` only for plot gridlines and axis ticks.
+If the Artifact already uses a host surface system such as a user Theme (`.blueprint/theme/THEME.md`, see [User themes](user-themes.md)), keep the outer shell, filter chrome, and card borders from that host system (`--bg`, `--surface-subtle`, `--line`). Keep `background: var(--chart-surface)` on each `.bar-track`, `.bar-well`, and plot canvas so marks keep their screened contrast, and use `var(--chart-grid)` only for plot gridlines and axis ticks.
 
 If no host surface system applies, copy the standalone fallback shell below after the baseline tokens. Replace the example questions and data, and keep each related pair in comparison order in the DOM (`2` columns on desktop, stacked on `375px`). Keep native controls mounted and wire them to one data transformation. Each card contains a title, a reader question, a plot, direct labels or a legend, and a data-alternative entry. It is layout CSS, not a new Kind or reusable chart component.
 

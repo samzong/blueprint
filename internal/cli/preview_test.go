@@ -50,7 +50,7 @@ func awaitLine(t *testing.T, ctx context.Context, lines <-chan string, contains 
 func TestPreviewRebuildAndShutdown(t *testing.T) {
 	root := isolated(t)
 	dir := fixture(t, root, "slides")
-	put(t, root, "config/themes/calm/STYLE.md", "# Calm\nReadable type.\n")
+	put(t, root, "config/themes/calm/THEME.md", "# Calm\nReadable type.\n")
 	succeed(t, root, "init", "--slides", dir, "--theme", "calm")
 	succeed(t, root, "build", dir)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

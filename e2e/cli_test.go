@@ -152,11 +152,11 @@ func requireJSON(t *testing.T, raw string, dst any) {
 
 func (c cli) theme(t *testing.T) {
 	t.Helper()
-	put(t, c.root, "config/themes/atelier/STYLE.md", "# Atelier\nUse warm colors and clear typography.\n")
+	put(t, c.root, "config/themes/atelier/THEME.md", "# Atelier\nUse warm colors and clear typography.\n")
 	var report struct{ Pass bool }
 	requireJSON(t, c.run(t, true, "theme", "check", "atelier", "--json"), &report)
 	if !report.Pass {
-		t.Fatal("valid STYLE.md Theme rejected")
+		t.Fatal("valid THEME.md Theme rejected")
 	}
 	c.run(t, true, "theme", "use", "atelier", "--json")
 	var list []struct {
@@ -171,8 +171,8 @@ func (c cli) theme(t *testing.T) {
 
 func (c cli) snapshot(t *testing.T, dir string) {
 	t.Helper()
-	if got := read(t, dir, ".blueprint/theme/STYLE.md"); got != read(t, c.root, "config/themes/atelier/STYLE.md") {
-		t.Fatal("Theme snapshot differs from STYLE.md")
+	if got := read(t, dir, ".blueprint/theme/THEME.md"); got != read(t, c.root, "config/themes/atelier/THEME.md") {
+		t.Fatal("Theme snapshot differs from THEME.md")
 	}
 	var manifest struct{ Theme *struct{ ID string } }
 	requireJSON(t, read(t, dir, ".blueprint.json"), &manifest)
@@ -188,7 +188,7 @@ func TestPageAndTheme(t *testing.T) {
 	c.run(t, true, "init", dir)
 	c.run(t, true, "check", dir)
 	c.snapshot(t, dir)
-	put(t, dir, ".blueprint/theme/STYLE.md", "Tampered Theme")
+	put(t, dir, ".blueprint/theme/THEME.md", "Tampered Theme")
 	c.run(t, false, "check", dir)
 	adopted := filepath.Join(c.root, "adopted")
 	original := `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Existing</title><style>main{color:teal}</style></head><body><main>Keep this layout</main></body></html>`
@@ -389,7 +389,7 @@ func TestCLICommands(t *testing.T) {
 
 func TestKindPinnedDefaultSkippedAndExternalDocsOutput(t *testing.T) {
 	c := isolated(t)
-	put(t, c.root, "config/themes/page-only/STYLE.md", "# Page Only\nNeutral starter theme.\n")
+	put(t, c.root, "config/themes/page-only/THEME.md", "# Page Only\nNeutral starter theme.\n")
 	put(t, c.root, "config/themes/page-only/theme.json", `{"kind":"page"}`)
 	c.run(t, true, "theme", "use", "page-only", "--json")
 
@@ -412,7 +412,7 @@ func TestKindPinnedDefaultSkippedAndExternalDocsOutput(t *testing.T) {
 	}
 	c.run(t, false, "build", docsDir, "--theme", "page-only")
 
-	put(t, c.root, "config/themes/universal-theme/STYLE.md", "# Universal Theme\nNeutral editorial theme.\n")
+	put(t, c.root, "config/themes/universal-theme/THEME.md", "# Universal Theme\nNeutral editorial theme.\n")
 	put(t, c.root, "config/themes/universal-theme/theme.json", `{"mode":"light","palettes":{"light":{"surfaces":{"bg":"#f3f2f1","surface":"#ffffff"},"text":{"fg":"#0b0c0c","muted":"#505a5f"},"marks":{"border":"#6f777b","accent":"#1d70b8"}}}}`)
 	externalDocsDir := filepath.Join(c.root, "docs-ext-src")
 	put(t, externalDocsDir, "src/docs.json", `{"title":"External Output Docs","lang":"en"}`)

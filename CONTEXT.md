@@ -2,7 +2,7 @@
 
 ## Product model
 
-Blueprint turns a conversational brief into a portable static Artifact through a closed set of three project Kinds (`page`, `slides`, `docs`) plus standalone `.svg` diagram tooling. A Kind defines the delivery and compilation contract. Aesthetics belong to the authoring agent, project-local CSS, or user-saved Themes (`STYLE.md`) rather than closed built-in brand stylesheets.
+Blueprint turns a conversational brief into a portable static Artifact through a closed set of three project Kinds (`page`, `slides`, `docs`) plus standalone `.svg` diagram tooling. A Kind defines the delivery and compilation contract. Aesthetics belong to the authoring agent, project-local CSS, or user-saved Themes (`THEME.md`) rather than closed built-in brand stylesheets.
 
 ## Canonical terminology
 
@@ -26,7 +26,7 @@ Standalone `.svg` diagrams work both as managed `page` Artifacts (`blueprint ini
 
 ### Theme
 
-A reusable visual-system contract stored by the user under `$BLUEPRINT_CONFIG_DIR/themes/<id>/` (default `~/.config/blueprint/themes/<id>/`), with `STYLE.md` as the only required file and optional `theme.json` or local brand assets. User Themes apply through CLI `--theme <id>` or a compatible default Theme (`blueprint theme use <id>`), work across all three Kinds (`page`, `slides`, `docs`), snapshot into `<projectRoot>/.blueprint/theme/`, and map `theme.json` `palettes` into zero-specificity (`:where(:root)`) `--bp-*` custom properties. Legacy token IDs (`dify-x`, `paper-mint`, `briefing`, `win98-web`) remain accepted as read-only `--bp-*` fallbacks when no user Theme with that ID exists.
+A reusable visual-system contract stored by the user under `$BLUEPRINT_CONFIG_DIR/themes/<id>/` (default `~/.config/blueprint/themes/<id>/`), with `THEME.md` as the only required file and optional `theme.json` or local brand assets. User Themes apply through CLI `--theme <id>` or a compatible default Theme (`blueprint theme use <id>`), work across all three Kinds (`page`, `slides`, `docs`), snapshot into `<projectRoot>/.blueprint/theme/`, and map `theme.json` `palettes` into zero-specificity (`:where(:root)`) `--bp-*` custom properties. Legacy token IDs (`dify-x`, `paper-mint`, `briefing`, `win98-web`) remain accepted as read-only `--bp-*` fallbacks when no user Theme with that ID exists.
 
 ### Visual direction
 

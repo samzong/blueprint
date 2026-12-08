@@ -89,7 +89,7 @@ func TestLocalesAndThemeSnapshot(t *testing.T) {
 	root := fixture(t, `{"title":"Deck","lang":"en","locales":[{"lang":"en","label":"English"},{"lang":"zh-CN","source":"translated.html","title":"Translated"}]}`, `<section>English</section>`)
 	put(t, root, "src/translated.html", `<section><section><h1>Translated</h1></section><section>Second vertical slide</section></section>`)
 	themeRoot := t.TempDir()
-	put(t, themeRoot, "STYLE.md", "Use project CSS for the visual direction.")
+	put(t, themeRoot, "THEME.md", "Use project CSS for the visual direction.")
 	theme, err := themes.ValidateTheme(themeRoot, "atelier")
 	if err != nil {
 		t.Fatal(err)
@@ -170,7 +170,7 @@ func TestRejectOutputAncestorSymlink(t *testing.T) {
 func TestSlidesThemeErrorsAndConflicts(t *testing.T) {
 	cfgDir := t.TempDir()
 	t.Setenv("BLUEPRINT_CONFIG_DIR", cfgDir)
-	put(t, cfgDir, "themes/dynamic/STYLE.md", "# Dynamic\n")
+	put(t, cfgDir, "themes/dynamic/THEME.md", "# Dynamic\n")
 	put(t, cfgDir, "themes/dynamic/theme.json", `{"description":"Global dynamic","palettes":{"light":{"surfaces":{"bg":"#f4f1ea"},"text":{"fg":"#1a1a1a"},"marks":{"accent":"#123456"}}}}`)
 
 	h := slides.Handler{}
@@ -215,7 +215,7 @@ func TestSlidesThemeErrorsAndConflicts(t *testing.T) {
 
 	snapRoot := fixture(t, `{"title":"Deck"}`, `<section><h1>Snapshotted</h1></section>`)
 	themeDir := t.TempDir()
-	put(t, themeDir, "STYLE.md", "# Atelier")
+	put(t, themeDir, "THEME.md", "# Atelier")
 	put(t, themeDir, "theme.json", `{"palettes":{"light":{"surfaces":{"bg":"#ffffff"},"text":{"fg":"#111111"},"marks":{"accent":"#2244cc"}}}}`)
 	validated, err := themes.ValidateTheme(themeDir, "atelier")
 	if err != nil {

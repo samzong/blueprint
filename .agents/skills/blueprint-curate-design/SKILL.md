@@ -130,7 +130,7 @@ Change the shallowest correct owner:
 
 - Reference example or one-off composition: public example or Artifact source.
 - Topic-specific geometry: Artifact CSS.
-- Reusable visual language across Kinds: its user Theme contract (`STYLE.md` and optional `theme.json` under `$BLUEPRINT_CONFIG_DIR/themes/<id>/`, documented in `skill/blueprint/references/user-themes.md`) or, for shared runtime tokens, `internal/themes/` and `presets/`. Keep compiler-provided CSS to screened `--bp-*` tokens, chrome styling, and zero-specificity (`:where(...)`) starter shells with no content `!important`, and put reusable layout patterns into `STYLE.md` as adaptable composition recipes rather than closed class allowlists.
+- Reusable visual language across Kinds: its user Theme contract (`THEME.md` and optional `theme.json` under `$BLUEPRINT_CONFIG_DIR/themes/<id>/`, documented in `skill/blueprint/references/user-themes.md`) or, for shared runtime tokens, `internal/themes/` and `presets/`. Keep compiler-provided CSS to screened `--bp-*` tokens, chrome styling, and zero-specificity (`:where(...)`) starter shells with no content `!important`, and put reusable layout patterns into `THEME.md` as adaptable composition recipes rather than closed class allowlists.
 - Kind source, runtime, validation, build, or deployment behavior: Kind contract plus the owning implementation and proportionate tests.
 - Cross-Kind foundation: shared design system and each affected implementation owner.
 

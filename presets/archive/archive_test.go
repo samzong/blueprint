@@ -259,7 +259,7 @@ func TestDocsFailureModes(t *testing.T) {
 func TestDocsUserThemesAndStageMarkdown(t *testing.T) {
 	cfgDir := t.TempDir()
 	t.Setenv("BLUEPRINT_CONFIG_DIR", cfgDir)
-	writeTestFile(t, cfgDir, "themes/editorial/STYLE.md", "# Editorial\nCalm reading surface.\n")
+	writeTestFile(t, cfgDir, "themes/editorial/THEME.md", "# Editorial\nCalm reading surface.\n")
 	writeTestFile(t, cfgDir, "themes/editorial/theme.json", `{
   "mode": "both",
   "palettes": {
@@ -293,7 +293,7 @@ func TestDocsUserThemesAndStageMarkdown(t *testing.T) {
 			t.Fatalf("Build output missing %q", want)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(root, ".blueprint/theme/STYLE.md")); err != nil {
+	if _, err := os.Stat(filepath.Join(root, ".blueprint/theme/THEME.md")); err != nil {
 		t.Fatalf("expected editorial theme snapshot written, err=%v", err)
 	}
 	if err := h.Check(catalog.CheckContext{Context: context.Background(), ProjectRoot: root, EntryPath: entry}); err != nil {

@@ -30,7 +30,7 @@ func put(t *testing.T, root, name, content string) {
 func themeFixture(t *testing.T, metadata string) string {
 	t.Helper()
 	root := t.TempDir()
-	put(t, root, "STYLE.md", "# Calm\nUse clear typography and generous whitespace.\n")
+	put(t, root, "THEME.md", "# Calm\nUse clear typography and generous whitespace.\n")
 	if metadata != "" {
 		put(t, root, "theme.json", metadata)
 	}
@@ -53,7 +53,7 @@ func TestUniversalThemeSnapshots(t *testing.T) {
 		t.Fatal(err)
 	}
 	if theme.HasThemeJSON || theme.Metadata.Kind != "" || len(theme.Files) != 3 {
-		t.Fatal("STYLE.md-only theme must be universal")
+		t.Fatal("THEME.md-only theme must be universal")
 	}
 	for _, kind := range catalog.AllIDs() {
 		t.Run(string(kind), func(t *testing.T) {
@@ -97,13 +97,13 @@ func TestUniversalThemeSnapshots(t *testing.T) {
 			}
 		})
 	}
-	put(t, source, "STYLE.md", "Changed after validation")
+	put(t, source, "THEME.md", "Changed after validation")
 	root := t.TempDir()
 	ref, err := ApplySnapshot(root, theme)
 	if err != nil || VerifySnapshot(root, ref) != nil {
 		t.Fatalf("captured bytes were not used: %v", err)
 	}
-	captured, _ := os.ReadFile(filepath.Join(root, ".blueprint/theme/STYLE.md"))
+	captured, _ := os.ReadFile(filepath.Join(root, ".blueprint/theme/THEME.md"))
 	if string(captured) == "Changed after validation" {
 		t.Fatal("snapshot reopened untrusted source")
 	}
@@ -164,7 +164,7 @@ func TestThemeValidationFailures(t *testing.T) {
 	} {
 		t.Run(item.name, func(t *testing.T) {
 			root := themeFixture(t, item.metadata)
-			put(t, root, "STYLE.md", item.style)
+			put(t, root, "THEME.md", item.style)
 			if item.logo != "" {
 				put(t, root, item.logo, "asset")
 			}
@@ -204,7 +204,7 @@ func TestPaletteMetadataAgainstStyle(t *testing.T) {
 	} {
 		t.Run(item.name, func(t *testing.T) {
 			root := themeFixture(t, metadata)
-			put(t, root, "STYLE.md", "# Colors\n```css\n"+item.css+"\n```\n")
+			put(t, root, "THEME.md", "# Colors\n```css\n"+item.css+"\n```\n")
 			result := EvaluateThemeDirectory(root, "calm")
 			if result.Check.Valid != item.pass {
 				t.Fatalf("valid=%v failures=%v", result.Check.Valid, result.Check.Failures)
@@ -235,7 +235,7 @@ func TestThemeIDsAndTrustedStore(t *testing.T) {
 		}
 	}
 	config := themeStore(t)
-	put(t, config, "themes/calm/STYLE.md", "# Calm")
+	put(t, config, "themes/calm/THEME.md", "# Calm")
 	if _, err := SetDefaultTheme("calm"); err != nil {
 		t.Fatal(err)
 	}
@@ -247,7 +247,7 @@ func TestThemeIDsAndTrustedStore(t *testing.T) {
 	if err != nil || len(list) != 1 || !list[0].Default || !list[0].Valid || list[0].Kind != nil {
 		t.Fatalf("list universal default: %v %+v", err, list)
 	}
-	put(t, config, "themes/broken/STYLE.md", "")
+	put(t, config, "themes/broken/THEME.md", "")
 	checks, err := CheckUserThemes()
 	if err != nil || checks.Pass || len(checks.Themes) != 2 {
 		t.Fatalf("invalid theme must remain visible: %v", err)
@@ -272,7 +272,7 @@ func TestSymlinksAcrossTrustBoundaries(t *testing.T) {
 		t.Run(location, func(t *testing.T) {
 			config := themeStore(t)
 			outside := themeFixture(t, `{}`)
-			put(t, config, "themes/calm/STYLE.md", "# Calm")
+			put(t, config, "themes/calm/THEME.md", "# Calm")
 			target, link := outside, ""
 			switch location {
 			case "config-root":
@@ -285,13 +285,13 @@ func TestSymlinksAcrossTrustBoundaries(t *testing.T) {
 			case "theme-root":
 				link = filepath.Join(config, "themes/calm")
 			case "style":
-				target = filepath.Join(outside, "STYLE.md")
-				link = filepath.Join(config, "themes/calm/STYLE.md")
+				target = filepath.Join(outside, "THEME.md")
+				link = filepath.Join(config, "themes/calm/THEME.md")
 			case "metadata":
 				target = filepath.Join(outside, "theme.json")
 				link = filepath.Join(config, "themes/calm/theme.json")
 			case "nested-file":
-				target = filepath.Join(outside, "STYLE.md")
+				target = filepath.Join(outside, "THEME.md")
 				link = filepath.Join(config, "themes/calm/leak.txt")
 			case "nested-dir":
 				link = filepath.Join(config, "themes/calm/assets")
@@ -344,9 +344,9 @@ func TestSnapshotRejectsLinks(t *testing.T) {
 			case "theme":
 				link = filepath.Join(root, ".blueprint/theme")
 			case "file":
-				link = filepath.Join(root, ".blueprint/theme/STYLE.md")
-				put(t, outside, "STYLE.md", "outside")
-				outside = filepath.Join(outside, "STYLE.md")
+				link = filepath.Join(root, ".blueprint/theme/THEME.md")
+				put(t, outside, "THEME.md", "outside")
+				outside = filepath.Join(outside, "THEME.md")
 			case "nested":
 				link = filepath.Join(root, ".blueprint/theme/assets")
 			}
@@ -371,8 +371,8 @@ func TestSnapshotRejectsLinks(t *testing.T) {
 
 func TestThemePlanResolution(t *testing.T) {
 	config := themeStore(t)
-	put(t, config, "themes/calm/STYLE.md", "# Calm")
-	put(t, config, "themes/pinned/STYLE.md", "# Pinned")
+	put(t, config, "themes/calm/THEME.md", "# Calm")
+	put(t, config, "themes/pinned/THEME.md", "# Pinned")
 	put(t, config, "themes/pinned/theme.json", `{"kind":"slides"}`)
 	if _, err := SetDefaultTheme("calm"); err != nil {
 		t.Fatal(err)
@@ -415,7 +415,7 @@ func TestThemePlanResolution(t *testing.T) {
 
 func TestDefaultThemeCompatibilityAndPaletteTokenCSS(t *testing.T) {
 	config := themeStore(t)
-	put(t, config, "themes/page-only/STYLE.md", "# Page Only")
+	put(t, config, "themes/page-only/THEME.md", "# Page Only")
 	put(t, config, "themes/page-only/theme.json", `{"preset":"html"}`)
 	if _, err := SetDefaultTheme("page-only"); err != nil {
 		t.Fatal(err)

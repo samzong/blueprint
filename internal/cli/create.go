@@ -189,7 +189,7 @@ func (o Options) initArtifact(ctx context.Context, kind catalog.Kind, dir, theme
 	}
 	if plan.ValidatedTheme == nil && plan.TokenCSS != "" {
 		if theme != "" {
-			return fmt.Errorf("legacy token theme %q has no STYLE.md snapshot for init; pass --theme %s to \"blueprint build\" or set \"theme\" in src config", theme, theme)
+			return fmt.Errorf("legacy token theme %q has no THEME.md snapshot for init; pass --theme %s to \"blueprint build\" or set \"theme\" in src config", theme, theme)
 		}
 		plan.AnnouncedThemeID = ""
 		plan.RemoveSnapshot = false

@@ -41,7 +41,7 @@ func TestLegacyThemeTokenFallbackAndUserOverride(t *testing.T) {
 		t.Fatalf("expected legacy paper-mint accent token in built docs HTML")
 	}
 
-	put(t, root, "config/themes/dify-x/STYLE.md", "# Custom Dify-X\nUser theme override.\n")
+	put(t, root, "config/themes/dify-x/THEME.md", "# Custom Dify-X\nUser theme override.\n")
 	put(t, root, "config/themes/dify-x/theme.json", `{"description":"Custom Dify-X","palettes":{"light":{"surfaces":{"bg":"#ffffff"},"text":{"fg":"#111111"},"marks":{"accent":"#aa1122"}}}}`)
 	overrideDir := filepath.Join(root, "override-slides")
 	put(t, overrideDir, "src/slides.json", `{"title":"Override","lang":"en","theme":"dify-x"}`)
@@ -285,7 +285,7 @@ func TestBrokenUserThemeMatchingLegacyIDNotSwallowedAndInitRejectsLegacy(t *test
 		t.Fatalf("expected init --theme dify-x to fail with clear guidance, got code=%d err=%q", code, errOut)
 	}
 
-	put(t, root, "config/themes/dify-x/STYLE.md", "# Broken Dify-X\n")
+	put(t, root, "config/themes/dify-x/THEME.md", "# Broken Dify-X\n")
 	put(t, root, "config/themes/dify-x/theme.json", `{invalid json`)
 
 	slidesDir := filepath.Join(root, "broken-slides")
