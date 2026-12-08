@@ -68,7 +68,7 @@ func listCommand(o Options) *cobra.Command {
 func themeCommand(o Options) *cobra.Command {
 	cmd := &cobra.Command{Use: "theme", Short: "Manage user Themes", Args: cobra.NoArgs}
 	list := &cobra.Command{Use: "list", Short: "List saved Themes", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
-		entries, err := themes.ListUserThemes()
+		entries, err := themes.ListThemes(o.CWD)
 		if err != nil {
 			return err
 		}
@@ -77,9 +77,16 @@ func themeCommand(o Options) *cobra.Command {
 			return printReport(cmd, entries)
 		}
 		for _, entry := range entries {
-			marker := ""
+			var tags []string
+			if entry.Scope == themes.ThemeScopeProject {
+				tags = append(tags, "project")
+			}
 			if entry.Default {
-				marker = " (default)"
+				tags = append(tags, "default")
+			}
+			marker := ""
+			if len(tags) > 0 {
+				marker = " (" + strings.Join(tags, ", ") + ")"
 			}
 			fmt.Fprintln(o.Out, tui.Line(entry.ID)+marker)
 			if entry.Error != "" {
@@ -100,7 +107,11 @@ func themeCommand(o Options) *cobra.Command {
 			}
 		} else {
 			for _, entry := range report.Themes {
-				fmt.Fprintf(o.Out, "%s: valid=%t\n", tui.Line(entry.ID), entry.Valid)
+				label := tui.Line(entry.ID)
+				if entry.Scope == themes.ThemeScopeProject {
+					label += " (project)"
+				}
+				fmt.Fprintf(o.Out, "%s: valid=%t\n", label, entry.Valid)
 				for _, failure := range entry.Failures {
 					fmt.Fprintln(o.Out, "  "+tui.Line(failure))
 				}
@@ -126,7 +137,7 @@ func themeCommand(o Options) *cobra.Command {
 		if len(args) != 1 {
 			return fmt.Errorf("provide a Theme id or --clear")
 		}
-		theme, err := themes.SetDefaultTheme(args[0])
+		theme, err := themes.SetDefaultThemeIn(o.CWD, args[0])
 		if err != nil {
 			return err
 		}

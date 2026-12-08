@@ -21,7 +21,7 @@ Use this contract for a searchable, downloadable collection of Markdown document
 - `lang`: valid language tag; defaults to `en`
 - `downloadName`: ZIP filename; defaults to `<project>.zip`
 - `sourceUrl`: optional HTTP or HTTPS base URL for the original documents, such as a repository blob path. It adds a source link per document and in the sidebar.
-- `theme`: optional saved user Theme ID from the active Themes directory (`blueprint theme dir`, default `~/.config/blueprint/themes/<id>/`). Unknown theme names fail compilation. Prefer applying user Themes through CLI `--theme <id>`.
+- `theme`: optional saved Theme ID from `./.blueprint/themes/<id>/` (project scope) or the active user Themes directory (`blueprint theme dir`, default `~/.config/blueprint/themes/<id>/`). Unknown theme names fail compilation. Prefer applying Themes through CLI `--theme <id>`.
 
 ## Compilation and validation
 

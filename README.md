@@ -113,8 +113,10 @@ blueprint export diagram.svg --format png
 ### Universal user Themes (`THEME.md`)
 
 User Themes work across all three Kinds: `page`, `slides`, and `docs`.
-Store user Themes under the active Themes directory, which defaults to `$BLUEPRINT_CONFIG_DIR/themes/<id>/` (`~/.config/blueprint/themes/<id>/`).
-Change the Themes directory with `blueprint theme dir <path>` (saved as `themesDir` in `config.json`), or override it per process with `$BLUEPRINT_THEMES_DIR`.
+Themes support two scopes: project scope under `./.blueprint/themes/<id>/` in the current directory, and user scope under the active user Themes directory.
+Project-scoped Themes override user-scoped Themes with the same ID.
+The default user Themes directory is `$BLUEPRINT_CONFIG_DIR/themes/<id>/` (`~/.config/blueprint/themes/<id>/`).
+Change the user Themes directory with `blueprint theme dir <path>` (saved as `themesDir` in `config.json`), or override it per process with `$BLUEPRINT_THEMES_DIR`.
 Reset to the default location with `blueprint theme dir --clear`.
 Only `THEME.md` is required.
 A Theme Kit adds optional `theme.json` with `id`, SemVer `version`, `description`, `kind`, `mode`, `palettes`, and local `brand` metadata.
@@ -128,6 +130,7 @@ blueprint theme init ./my-theme --kind page --mode both
 blueprint theme check ./my-theme --json
 blueprint theme pack ./my-theme -o my-theme.bptheme
 blueprint theme install my-theme.bptheme
+blueprint theme install my-theme.bptheme --project
 blueprint theme list --json
 blueprint theme check my-theme
 blueprint theme use my-theme

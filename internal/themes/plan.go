@@ -21,6 +21,10 @@ type ThemePlan struct {
 }
 
 func ResolveThemePlan(projectRoot string, kind catalog.Kind, themeFlag string, noTheme bool) (*ThemePlan, error) {
+	return ResolveThemePlanIn("", projectRoot, kind, themeFlag, noTheme)
+}
+
+func ResolveThemePlanIn(workingDir, projectRoot string, kind catalog.Kind, themeFlag string, noTheme bool) (*ThemePlan, error) {
 	if noTheme && themeFlag != "" {
 		return nil, fmt.Errorf("theme and no-theme cannot be used together")
 	}
@@ -61,7 +65,14 @@ func ResolveThemePlan(projectRoot string, kind catalog.Kind, themeFlag string, n
 	if id == "" {
 		return plan, nil
 	}
-	theme, err := LoadTrustedTheme(id)
+	var theme *ValidatedTheme
+	var loadErr error
+	if fromDefault {
+		theme, loadErr = LoadTrustedTheme(id)
+	} else {
+		theme, loadErr = LoadScopedTheme(ProjectScopeForTarget(workingDir, projectRoot), id)
+	}
+	err = loadErr
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			if css, legacy := LegacyTokenCSS(id); legacy {

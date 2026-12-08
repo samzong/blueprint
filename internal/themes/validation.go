@@ -20,8 +20,17 @@ import (
 )
 
 const maxMetadataBytes = 256 * 1024
+const maxThemeDirs = 64
+const maxThemeDepth = 16
 
 type ThemeMode string
+
+type ThemeScope string
+
+const (
+	ThemeScopeUser    ThemeScope = "user"
+	ThemeScopeProject ThemeScope = "project"
+)
 
 type Brand struct {
 	Name    string `json:"name,omitempty"`
@@ -60,6 +69,7 @@ type ValidatedTheme struct {
 type ThemeCheckEntry struct {
 	Version        string               `json:"version,omitempty"`
 	ID             string               `json:"id"`
+	Scope          ThemeScope           `json:"scope,omitempty"`
 	Valid          bool                 `json:"valid"`
 	Kind           *catalog.Kind        `json:"kind,omitempty"`
 	Mode           ThemeMode            `json:"mode,omitempty"`
@@ -105,55 +115,80 @@ func decodeObject(data []byte, value any) error {
 }
 
 func readThemeFiles(root *os.Root, relative string) ([]ThemeFile, error) {
-	directory, err := workspace.OpenDirectory(root, relative)
-	if err != nil {
+	remaining := int64(maxThemeBytes)
+	dirs := 0
+	files := []ThemeFile{}
+	if err := readThemeFilesBounded(root, relative, 0, &dirs, &remaining, &files); err != nil {
 		return nil, err
 	}
-	defer directory.Close()
+	return files, nil
+}
+
+func readThemeFilesBounded(root *os.Root, relative string, depth int, dirs *int, remaining *int64, files *[]ThemeFile) error {
+	if depth > maxThemeDepth {
+		return fmt.Errorf("theme exceeds directory depth limit of %d", maxThemeDepth)
+	}
+	*dirs++
+	if *dirs > maxThemeDirs {
+		return fmt.Errorf("theme exceeds %d directories", maxThemeDirs)
+	}
+	directory, err := workspace.OpenDirectory(root, relative)
+	if err != nil {
+		return err
+	}
 	file, err := directory.Open(".")
 	if err != nil {
-		return nil, err
+		directory.Close()
+		return err
 	}
 	entries, err := file.ReadDir(-1)
 	file.Close()
+	directory.Close()
 	if err != nil {
-		return nil, err
+		return err
 	}
-	files := []ThemeFile{}
 	for _, entry := range entries {
 		name := filepath.Join(relative, entry.Name())
 		if entry.Type()&os.ModeSymlink != 0 {
-			return nil, fmt.Errorf("%s: symbolic links are not allowed", name)
+			return fmt.Errorf("%s: symbolic links are not allowed", name)
 		}
 		if entry.IsDir() {
 			if strings.EqualFold(entry.Name(), "scripts") || strings.HasPrefix(entry.Name(), ".") {
-				return nil, fmt.Errorf("%s: unsupported theme directory", name)
+				return fmt.Errorf("%s: unsupported theme directory", name)
 			}
 			if name != "assets" && !strings.HasPrefix(filepath.ToSlash(name), "assets/") {
 				data, err := workspace.ReadRegularFile(root, "theme.json", maxMetadataBytes)
 				var metadata ThemeMetadata
 				if err != nil || json.Unmarshal(data, &metadata) != nil || metadata.Brand == nil || !strings.HasPrefix(metadata.Brand.Logo, filepath.ToSlash(name)+"/") {
-					return nil, fmt.Errorf("%s: unsupported theme directory", name)
+					return fmt.Errorf("%s: unsupported theme directory", name)
 				}
 			}
-			children, err := readThemeFiles(root, name)
-			if err != nil {
-				return nil, err
+			if err := readThemeFilesBounded(root, name, depth+1, dirs, remaining, files); err != nil {
+				return err
 			}
-			files = append(files, children...)
 			continue
 		}
-		limit := int64(0)
-		if name == "THEME.md" || name == "theme.json" {
-			limit = maxMetadataBytes
+		if len(*files) >= maxThemeFiles {
+			return fmt.Errorf("theme exceeds %d files", maxThemeFiles)
 		}
-		content, err := workspace.ReadRegularFile(root, name, limit)
+		readLimit := *remaining
+		if readLimit <= 0 {
+			readLimit = 1
+		}
+		if (name == "THEME.md" || name == "theme.json") && readLimit > maxMetadataBytes {
+			readLimit = maxMetadataBytes
+		}
+		content, err := workspace.ReadRegularFile(root, name, readLimit)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		files = append(files, ThemeFile{RelativePath: filepath.ToSlash(name), Content: content})
+		if int64(len(content)) > *remaining {
+			return fmt.Errorf("theme exceeds %d bytes", maxThemeBytes)
+		}
+		*remaining -= int64(len(content))
+		*files = append(*files, ThemeFile{RelativePath: filepath.ToSlash(name), Content: content})
 	}
-	return files, nil
+	return nil
 }
 
 func themeDigest(files []ThemeFile) string {

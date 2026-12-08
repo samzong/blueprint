@@ -183,7 +183,7 @@ func (o Options) initArtifact(ctx context.Context, kind catalog.Kind, dir, theme
 			resultErr = errors.Join(resultErr, state.restore())
 		}
 	}()
-	plan, err := themes.ResolveThemePlan(dir, kind, theme, noTheme)
+	plan, err := themes.ResolveThemePlanIn(o.CWD, dir, kind, theme, noTheme)
 	if err != nil {
 		return err
 	}
@@ -228,6 +228,7 @@ func (o Options) initArtifact(ctx context.Context, kind catalog.Kind, dir, theme
 	initRes, err := h.Init(catalog.BuildContext{
 		Context:     ctx,
 		ProjectRoot: dir,
+		WorkingDir:  o.CWD,
 		ThemeID:     plan.AnnouncedThemeID,
 		NoTheme:     noTheme,
 		Version:     version.Version,
@@ -407,7 +408,7 @@ func (o Options) buildArtifact(ctx context.Context, dir string, kind catalog.Kin
 			resultErr = errors.Join(resultErr, state.restore())
 		}
 	}()
-	plan, err := themes.ResolveThemePlan(dir, kind, theme, noTheme)
+	plan, err := themes.ResolveThemePlanIn(o.CWD, dir, kind, theme, noTheme)
 	if err != nil {
 		return err
 	}
@@ -442,6 +443,7 @@ func (o Options) buildArtifact(ctx context.Context, dir string, kind catalog.Kin
 	entry, err := h.Build(catalog.BuildContext{
 		Context:     ctx,
 		ProjectRoot: dir,
+		WorkingDir:  o.CWD,
 		OutputPath:  resolvedOutput,
 		ThemeID:     plan.AnnouncedThemeID,
 		NoTheme:     noTheme,

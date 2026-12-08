@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"sort"
 	"strings"
 
 	"github.com/samzong/blueprint/internal/workspace"
@@ -38,17 +37,18 @@ type ThemeDirInfo struct {
 }
 
 type ThemeListEntry struct {
-	Version        *string `json:"version"`
-	Default        bool    `json:"default"`
-	Description    *string `json:"description"`
-	Error          string  `json:"error,omitempty"`
-	HasBrandAssets bool    `json:"hasBrandAssets"`
-	HasThemeJSON   bool    `json:"hasThemeJson"`
-	ID             string  `json:"id"`
-	Mode           *string `json:"mode"`
-	Kind           *string `json:"kind,omitempty"`
-	SHA256         *string `json:"sha256"`
-	Valid          bool    `json:"valid"`
+	Version        *string    `json:"version"`
+	Default        bool       `json:"default"`
+	Description    *string    `json:"description"`
+	Error          string     `json:"error,omitempty"`
+	HasBrandAssets bool       `json:"hasBrandAssets"`
+	HasThemeJSON   bool       `json:"hasThemeJson"`
+	ID             string     `json:"id"`
+	Scope          ThemeScope `json:"scope,omitempty"`
+	Mode           *string    `json:"mode"`
+	Kind           *string    `json:"kind,omitempty"`
+	SHA256         *string    `json:"sha256"`
+	Valid          bool       `json:"valid"`
 }
 
 type ThemeCheckReport struct {
@@ -495,20 +495,7 @@ func LoadTrustedTheme(id string) (*ValidatedTheme, error) {
 		return nil, err
 	}
 	defer store.Close()
-	root, err := workspace.OpenDirectory(store, id)
-	if err != nil {
-		return nil, err
-	}
-	defer root.Close()
-	files, err := readThemeFiles(root, ".")
-	if err != nil {
-		return nil, err
-	}
-	validated, err := validateFiles(files, id, filepath.Join(themesDir, id))
-	if err != nil {
-		return nil, err
-	}
-	return validated, nil
+	return loadThemeFromStore(store, themesDir, id)
 }
 
 func SetDefaultTheme(id string) (*ValidatedTheme, error) {
@@ -537,85 +524,9 @@ func ClearDefaultTheme() error {
 }
 
 func CheckUserThemes(ids ...string) (*ThemeCheckReport, error) {
-	if len(ids) > 1 {
-		return nil, fmt.Errorf("expected at most one theme id")
-	}
-	root, _, err := trustedThemesRoot()
-	if errors.Is(err, fs.ErrNotExist) && len(ids) == 0 {
-		return &ThemeCheckReport{Pass: true, Themes: []ThemeCheckEntry{}}, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	defer root.Close()
-	names := ids
-	if len(ids) == 0 {
-		file, err := root.Open(".")
-		if err != nil {
-			return nil, err
-		}
-		entries, err := file.ReadDir(-1)
-		file.Close()
-		if err != nil {
-			return nil, err
-		}
-		for _, entry := range entries {
-			if entry.Name() == ".DS_Store" && entry.Type().IsRegular() {
-				continue
-			}
-			names = append(names, entry.Name())
-		}
-	}
-	sort.Strings(names)
-	report := &ThemeCheckReport{Pass: true, Themes: []ThemeCheckEntry{}}
-	for _, id := range names {
-		check := ThemeCheckEntry{ID: id, Failures: []string{}}
-		validated, err := LoadTrustedTheme(id)
-		if err != nil {
-			check.Failures = append(check.Failures, err.Error())
-			report.Pass = false
-		} else {
-			check.Valid, check.SHA256 = true, &validated.SHA256
-			check.Mode, check.Description, check.Contrast, check.Version = validated.Metadata.Mode, validated.Metadata.Description, validated.Contrast, validated.Metadata.Version
-			check.HasBrandAssets, check.HasThemeJSON = validated.HasBrandAssets, validated.HasThemeJSON
-			if validated.Metadata.Kind != "" {
-				k := validated.Metadata.Kind
-				check.Kind = &k
-			}
-		}
-		report.Themes = append(report.Themes, check)
-	}
-	return report, nil
+	return CheckThemes("", ids...)
 }
 
 func ListUserThemes() ([]ThemeListEntry, error) {
-	config, err := ReadUserConfig()
-	if err != nil {
-		return nil, err
-	}
-	report, err := CheckUserThemes()
-	if err != nil {
-		return nil, err
-	}
-	entries := []ThemeListEntry{}
-	for _, check := range report.Themes {
-		entry := ThemeListEntry{ID: check.ID, Valid: check.Valid, SHA256: check.SHA256, HasBrandAssets: check.HasBrandAssets, HasThemeJSON: check.HasThemeJSON, Error: strings.Join(check.Failures, "; ")}
-		entry.Default = config.Defaults != nil && config.Defaults.HTML == check.ID
-		if check.Version != "" {
-			entry.Version = &check.Version
-		}
-		if check.Description != "" {
-			entry.Description = &check.Description
-		}
-		if check.Mode != "" {
-			mode := string(check.Mode)
-			entry.Mode = &mode
-		}
-		if check.Kind != nil {
-			k := string(*check.Kind)
-			entry.Kind = &k
-		}
-		entries = append(entries, entry)
-	}
-	return entries, nil
+	return ListThemes("")
 }
