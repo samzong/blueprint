@@ -14,6 +14,7 @@ import (
 
 	"github.com/samzong/blueprint/internal/catalog"
 	"github.com/samzong/blueprint/internal/delivery"
+	"github.com/samzong/blueprint/internal/diagram"
 	"github.com/samzong/blueprint/internal/htmlkit"
 	"github.com/samzong/blueprint/internal/workspace"
 )
@@ -158,6 +159,24 @@ func stageManagedProject(ctx context.Context, t *target, dst string, requireFres
 			return catalog.SiteOutput{}, fmt.Errorf("not built: %s does not exist; run \"blueprint build\" first", entryRel)
 		}
 		return catalog.SiteOutput{}, fmt.Errorf("%s: entry file not found", entryAbs)
+	}
+	if strings.EqualFold(filepath.Ext(entryRel), ".svg") {
+		src, err := diagram.CheckFile(ctx, entryAbs)
+		if err != nil {
+			return catalog.SiteOutput{}, err
+		}
+		if err := os.MkdirAll(dst, 0o755); err != nil {
+			return catalog.SiteOutput{}, err
+		}
+		outRoot, err := workspace.OpenSafeRoot(dst)
+		if err != nil {
+			return catalog.SiteOutput{}, err
+		}
+		defer outRoot.Close()
+		if err := workspace.AtomicWrite(outRoot, "index.html", diagram.RenderPreviewHTML(src), 0o644); err != nil {
+			return catalog.SiteOutput{}, err
+		}
+		return catalog.SiteOutput{RootDir: dst, EntryFile: filepath.Join(dst, "index.html"), SingleFile: true}, nil
 	}
 	if requireFresh && owned && t.Handler != nil && t.Handler.Spec().Compilable {
 		currentHash, hashErr := t.Handler.SourceHash(t.Project.Root)

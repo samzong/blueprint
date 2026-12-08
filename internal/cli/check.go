@@ -48,6 +48,12 @@ func checkTargetWithStatus(ctx context.Context, t *target) (string, error) {
 			}
 			return "", fmt.Errorf("%s: entry file not found", entryAbs)
 		}
+		if strings.EqualFold(filepath.Ext(entryAbs), ".svg") {
+			if _, err := diagram.CheckFile(ctx, entryAbs); err != nil {
+				return "", err
+			}
+			return "ok", nil
+		}
 		if t.Project.Manifest.Kind == catalog.KindPage {
 			if err := checkPreservedProject(t, siteRoot, entryAbs, raw); err != nil {
 				return "", err

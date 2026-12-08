@@ -8,9 +8,12 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"io/fs"
 	"math"
+	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -60,6 +63,65 @@ func CheckFile(ctx context.Context, svgPath string) (Source, error) {
 		return Source{}, err
 	}
 	return ParseSource(raw, absPath)
+}
+
+func FindDirectorySVG(dir string) (string, error) {
+	root, err := workspace.OpenSafeRoot(dir)
+	if err != nil {
+		return "", err
+	}
+	defer root.Close()
+	entries, err := fs.ReadDir(root.FS(), ".")
+	if err != nil {
+		return "", err
+	}
+	var allSVGs []string
+	var markedSVGs []string
+	for _, entry := range entries {
+		if entry.IsDir() || entry.Type()&os.ModeSymlink != 0 {
+			continue
+		}
+		name := entry.Name()
+		lower := strings.ToLower(name)
+		if !strings.HasSuffix(lower, ".svg") || strings.HasSuffix(lower, ".export.svg") {
+			continue
+		}
+		info, lerr := root.Lstat(name)
+		if lerr != nil || info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+			continue
+		}
+		allSVGs = append(allSVGs, name)
+		data, rerr := workspace.ReadRegularFile(root, name, 4*1024*1024)
+		if rerr == nil && bytes.Contains(data, []byte(sourceMarker)) {
+			markedSVGs = append(markedSVGs, name)
+		}
+	}
+	if len(allSVGs) == 0 {
+		return "", fs.ErrNotExist
+	}
+	sort.Strings(allSVGs)
+	sort.Strings(markedSVGs)
+	if len(markedSVGs) == 1 {
+		return markedSVGs[0], nil
+	}
+	if len(markedSVGs) > 1 {
+		baseName := strings.ToLower(filepath.Base(filepath.Clean(dir))) + ".svg"
+		for _, candidate := range markedSVGs {
+			if strings.ToLower(candidate) == baseName {
+				return candidate, nil
+			}
+		}
+		for _, candidate := range markedSVGs {
+			if strings.EqualFold(candidate, "diagram.svg") {
+				return candidate, nil
+			}
+		}
+		return "", fmt.Errorf("multiple SVG diagrams in %s; pass a specific .svg file", dir)
+	}
+	if len(allSVGs) == 1 {
+		return allSVGs[0], nil
+	}
+	return "", fs.ErrNotExist
 }
 
 func RenderPreviewHTML(src Source) []byte {

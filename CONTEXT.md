@@ -18,11 +18,11 @@ Blueprint treats on-disk `index.html` as sacred:
 ### Kind
 
 The closed project contract:
-- `page`: Standalone HTML page (single-file or multi-file with local assets). No build step; the author or agent edits `index.html` directly.
+- `page`: Standalone HTML page (single-file or multi-file with local assets) or adopted Blueprint `<name>.svg` diagram Artifact (`entry: "<name>.svg"`). No build step; the author or agent edits `index.html` or `<name>.svg` directly.
 - `slides`: 16:9 stage presentation deck compiled from `src/slides.json` and `src/*.html` into a self-contained Reveal.js `index.html`.
 - `docs`: Searchable Markdown documentation site compiled from `src/docs.json` (or legacy `src/archive.json`) and `src/docs/**/*.md` into `index.html`, `llms.txt`, and `llms-full.txt`, with Go-side GFM rendering, relative `.md` link rewriting, and progressive Mermaid rendering.
 
-Standalone `.svg` diagrams are file-level targets (`blueprint check <file.svg>`, `blueprint preview <file.svg>`, `blueprint export <file.svg> --format png|svg`) rather than a project Kind.
+Standalone `.svg` diagrams work both as managed `page` Artifacts (`blueprint init <dir|file.svg>`, recorded in `.blueprint.json` so `blueprint list` and `deploy` track them without writing disk `index.html`) and as zero-manifest file-level targets (`blueprint check <file.svg>`, `blueprint preview <file.svg>`, `blueprint export <file.svg> --format png|svg`).
 
 ### Theme
 

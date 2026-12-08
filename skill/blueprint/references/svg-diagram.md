@@ -18,14 +18,16 @@ The root `<svg>` must provide:
 
 Use unique IDs. Keep all fonts, styles, markers, filters, patterns, and vector artwork inline. Raster imagery may use `data:image/...`; external URLs, scripts, event handlers, nested SVGs, and `foreignObject` are rejected.
 
-## Check and preview
+## Init, check, and preview
 
 ```bash
-blueprint check diagram.svg
-blueprint preview diagram.svg --open
+blueprint init <output-dir>
+blueprint check <output-dir|diagram.svg>
+blueprint preview <output-dir|diagram.svg> --open
 ```
 
-`blueprint preview <file.svg>` renders the SVG inside an isolated in-memory viewer with live reload without modifying or shadowing any sibling `index.html` in the same directory.
+When the diagram lives in its own Artifact directory (such as `.local/<slug>/<slug>.svg`), run `blueprint init <output-dir>` (or `blueprint init <output-dir>/<slug>.svg`) so `.blueprint.json` records `entry: "<slug>.svg"` and `blueprint list` / `bp` TUI discover it without writing an `index.html` on disk.
+`blueprint preview <output-dir|file.svg>` renders the SVG inside an isolated in-memory viewer with live reload without modifying or shadowing any sibling `index.html` in the same directory.
 Inspect the rendered result until hierarchy, spacing, connector routes, exact copy, and edge crops survive at the intended size.
 
 Do not ask the user to provide nodes, coordinates, colors, or a Theme. Infer them from the repository and the requested message. Ask one question only when the intended audience or architecture altitude would materially change the diagram.
@@ -37,5 +39,5 @@ blueprint export diagram.svg --format svg --output exported.svg
 blueprint export diagram.svg --format png --output diagram.png
 ```
 
-`blueprint export` also accepts legacy project directories containing `src/diagram.svg`.
+`blueprint export` accepts a `.svg` file, a managed `.svg`-entry Artifact directory, or legacy project directories containing `src/diagram.svg`.
 SVG export preserves the canonical drawing (refusing to overwrite the source file). PNG export renders that same SVG via `wazero` `resvg`. When a diagram belongs inside a `page`, `slides`, or `docs` Artifact, validate and visually inspect the SVG first, then embed it directly or export PNG/SVG.
