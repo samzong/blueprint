@@ -53,8 +53,20 @@ func (o Options) checkThemes(args []string) (*themes.ThemeCheckReport, error) {
 		return themes.CheckUserThemes(arg)
 	}
 	dir := o.path(strings.ReplaceAll(arg, "\\", "/"))
-	evaluation := themes.EvaluateThemeDirectory(dir, filepath.Base(dir))
-	return &themes.ThemeCheckReport{Pass: evaluation.Check.Valid, Themes: []themes.ThemeCheckEntry{evaluation.Check}}, nil
+	theme, err := themes.LoadSourceTheme(dir)
+	entry := themes.ThemeCheckEntry{ID: filepath.Base(dir), Failures: []string{}}
+	if err != nil {
+		entry.Failures = append(entry.Failures, err.Error())
+	} else {
+		entry.ID, entry.Valid, entry.SHA256 = theme.ID, true, &theme.SHA256
+		entry.Version, entry.Description, entry.Mode = theme.Metadata.Version, theme.Metadata.Description, theme.Metadata.Mode
+		entry.HasBrandAssets, entry.HasThemeJSON, entry.Contrast = theme.HasBrandAssets, theme.HasThemeJSON, theme.Contrast
+		if theme.Metadata.Kind != "" {
+			kind := theme.Metadata.Kind
+			entry.Kind = &kind
+		}
+	}
+	return &themes.ThemeCheckReport{Pass: entry.Valid, Themes: []themes.ThemeCheckEntry{entry}}, nil
 }
 
 func themeSyncCommand(o Options) *cobra.Command {
