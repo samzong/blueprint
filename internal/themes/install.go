@@ -27,15 +27,7 @@ func Install(source string, force bool) (*PackageResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	config, err := openConfig(true)
-	if err != nil {
-		return nil, err
-	}
-	defer config.Close()
-	if err := config.Mkdir("themes", 0755); err != nil && !errors.Is(err, fs.ErrExist) {
-		return nil, err
-	}
-	store, err := workspace.OpenDirectory(config, "themes")
+	store, themesDir, err := openThemesRoot(true)
 	if err != nil {
 		return nil, err
 	}
@@ -97,7 +89,7 @@ func Install(source string, force bool) (*PackageResult, error) {
 	if err := replaceInstallation(store, staging, theme.ID, force); err != nil {
 		return nil, err
 	}
-	return &PackageResult{ID: theme.ID, Version: theme.Metadata.Version, SHA256: theme.SHA256, Directory: filepath.Join(ThemesRootDir(), theme.ID)}, nil
+	return &PackageResult{ID: theme.ID, Version: theme.Metadata.Version, SHA256: theme.SHA256, Directory: filepath.Join(themesDir, theme.ID)}, nil
 }
 
 func installTarget(store *os.Root, id string, force bool) error {

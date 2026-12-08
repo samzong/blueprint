@@ -42,7 +42,11 @@ func (o Options) checkThemes(args []string) (*themes.ThemeCheckReport, error) {
 		if err := themes.AssertValidThemeID(arg); err != nil {
 			return nil, err
 		}
-		if _, err := os.Lstat(filepath.Join(themes.ThemesRootDir(), arg)); err == nil || !os.IsNotExist(err) {
+		themesDir, err := themes.ResolveThemesDir()
+		if err != nil {
+			return nil, err
+		}
+		if _, err := os.Lstat(filepath.Join(themesDir, arg)); err == nil || !os.IsNotExist(err) {
 			return themes.CheckUserThemes(arg)
 		}
 		if info, err := os.Lstat(o.path(arg)); err == nil && info.IsDir() {

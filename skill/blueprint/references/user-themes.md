@@ -22,7 +22,8 @@ Do not change the saved default as part of this selection.
 
 ## Theme Kit files and metadata
 
-Store installed Themes under `$BLUEPRINT_CONFIG_DIR/themes/<id>/`, default `~/.config/blueprint/themes/<id>/`.
+Store installed Themes under the active Themes directory (`blueprint theme dir`), default `~/.config/blueprint/themes/<id>/`.
+Change the directory with `blueprint theme dir <path>`, reset it with `blueprint theme dir --clear`, or override it per process with `$BLUEPRINT_THEMES_DIR`.
 Never discover Themes from project repositories. Local source kits are checked or installed only through an explicit directory argument.
 A nonempty UTF-8 `THEME.md` is the only required file. Its body must remain nonempty after optional YAML frontmatter.
 `theme.json` and `THEME.md` each allow at most 256 KiB.
@@ -199,7 +200,7 @@ Follow this extraction contract when learning or saving a visual system from a r
 
 If the user wants one Artifact inspired by a reference page, author the styles directly as a project-local `Visual direction` in `index.html` or `src/style.css`.
 Do not save a global user theme for a one-off page.
-Create a reusable user theme under `$BLUEPRINT_CONFIG_DIR/themes/<id>/` only when the user asks to learn, save, or reuse that visual system across Artifacts.
+Create a reusable user theme in the active Themes directory (`blueprint theme dir`) only when the user asks to learn, save, or reuse that visual system across Artifacts.
 
 ### Reference inspection and provenance firewall
 
@@ -275,7 +276,7 @@ Avoid:
 ### Confirmation and check gate
 
 1. In a local source directory, use `theme init` and draft the kit. Show the proposed `THEME.md`, any optional `theme.json`, or the diff against an existing theme to the user.
-2. Unless the user already authorized the exact Theme and destination, wait for confirmation before installing under `~/.config/blueprint/themes/<id>/` (or `$BLUEPRINT_CONFIG_DIR/themes/<id>/`).
+2. Unless the user already authorized the exact Theme and destination, wait for confirmation before installing into the active Themes directory (`blueprint theme dir`, default `~/.config/blueprint/themes/<id>/`).
 3. After authorization, install the source or package and run `blueprint theme check <id>` to make sure that structure, palette contrast (`text` >= 4.5:1 and `marks` >= 3.0:1), and CSS token parity pass.
 4. If the user asks to set the theme as the default user theme, run `blueprint theme use <id>`.
 

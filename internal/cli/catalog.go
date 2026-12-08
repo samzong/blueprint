@@ -134,7 +134,57 @@ func themeCommand(o Options) *cobra.Command {
 		return nil
 	}}
 	use.Flags().BoolVar(&clear, "clear", false, "Clear the default Theme")
-	cmd.AddCommand(list, check, use, themeInitCommand(o), themeSyncCommand(o), themePackCommand(o), themeInstallCommand(o))
+	var clearDir bool
+	dir := &cobra.Command{Use: "dir [path]", Short: "Show, set, or reset the Themes directory", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+		asJSON, _ := cmd.Flags().GetBool("json")
+		if clearDir {
+			if len(args) != 0 {
+				return fmt.Errorf("--clear does not accept a directory path")
+			}
+			if err := themes.ClearThemesDir(); err != nil {
+				return err
+			}
+			info, err := themes.ResolveThemesDirInfo()
+			if err != nil {
+				return err
+			}
+			if asJSON {
+				return printReport(cmd, info)
+			}
+			fmt.Fprintln(o.Out, "Reset Themes directory:", tui.Line(themes.DefaultThemesDir()))
+			return nil
+		}
+		if len(args) == 0 {
+			info, err := themes.ResolveThemesDirInfo()
+			if err != nil {
+				return err
+			}
+			if asJSON {
+				return printReport(cmd, info)
+			}
+			fmt.Fprintln(o.Out, tui.Line(info.Directory))
+			return nil
+		}
+		target, err := themes.ExpandThemesPath(args[0], o.CWD)
+		if err != nil {
+			return err
+		}
+		saved, err := themes.SetThemesDir(target)
+		if err != nil {
+			return err
+		}
+		info, err := themes.ResolveThemesDirInfo()
+		if err != nil {
+			return err
+		}
+		if asJSON {
+			return printReport(cmd, info)
+		}
+		fmt.Fprintln(o.Out, "Themes directory:", tui.Line(saved))
+		return nil
+	}}
+	dir.Flags().BoolVar(&clearDir, "clear", false, "Reset the Themes directory to the default location")
+	cmd.AddCommand(list, check, use, dir, themeInitCommand(o), themeSyncCommand(o), themePackCommand(o), themeInstallCommand(o))
 	return cmd
 }
 

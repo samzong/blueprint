@@ -29,7 +29,7 @@ func TestStaticBinaryEntry(t *testing.T) {
 	}
 	for _, args := range [][]string{{"--version"}, {"--help"}, {}, {"init", filepath.Join(root, "artifact")}, {"check", filepath.Join(root, "artifact")}, {"list", "--root", root, "--json"}} {
 		cmd := exec.Command(binary, args...)
-		cmd.Env = append(os.Environ(), "NO_COLOR=1", "BLUEPRINT_CONFIG_DIR="+filepath.Join(root, "config"), "BLUEPRINT_STATE_DIR="+filepath.Join(root, "state"))
+		cmd.Env = append(os.Environ(), "NO_COLOR=1", "BLUEPRINT_CONFIG_DIR="+filepath.Join(root, "config"), "BLUEPRINT_STATE_DIR="+filepath.Join(root, "state"), "BLUEPRINT_THEMES_DIR=")
 		output, err := cmd.CombinedOutput()
 		if err != nil {
 			t.Fatalf("%v: %v: %s", args, err, output)
