@@ -88,8 +88,8 @@ func themeCommand(o Options) *cobra.Command {
 		}
 		return nil
 	}}
-	check := &cobra.Command{Use: "check [id]", Short: "Validate saved Themes", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
-		report, err := themes.CheckUserThemes(args...)
+	check := &cobra.Command{Use: "check [id|dir]", Short: "Validate saved or local Themes", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+		report, err := o.checkThemes(args)
 		if err != nil {
 			return err
 		}
@@ -134,7 +134,7 @@ func themeCommand(o Options) *cobra.Command {
 		return nil
 	}}
 	use.Flags().BoolVar(&clear, "clear", false, "Clear the default Theme")
-	cmd.AddCommand(list, check, use)
+	cmd.AddCommand(list, check, use, themeInitCommand(o), themeSyncCommand(o))
 	return cmd
 }
 

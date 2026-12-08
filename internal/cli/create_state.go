@@ -16,6 +16,7 @@ type savedFile struct {
 }
 
 type createState struct {
+	public         *publicThemeState
 	root           *os.Root
 	manifest       *savedFile
 	theme          []savedFile
@@ -35,6 +36,10 @@ func saveCreateState(dir string) (*createState, error) {
 			root.Close()
 		}
 	}()
+	state.public, err = savePublicThemeState(root)
+	if err != nil {
+		return nil, err
+	}
 	info, err := root.Lstat(".blueprint.json")
 	if err == nil {
 		raw, err := workspace.ReadRegularFile(root, ".blueprint.json", 0)
@@ -90,7 +95,8 @@ func saveCreateState(dir string) (*createState, error) {
 	return state, nil
 }
 
-func (s *createState) restore() error {
+func (s *createState) restore() (resultErr error) {
+	defer func() { resultErr = errors.Join(resultErr, s.public.restore(s.root)) }()
 	var failures []error
 	if s.manifest == nil {
 		if err := s.root.Remove(".blueprint.json"); err != nil && !errors.Is(err, fs.ErrNotExist) {

@@ -105,7 +105,7 @@ func ApplySnapshot(projectRoot string, theme *ValidatedTheme) (*workspace.ThemeR
 			return nil, err
 		}
 	}
-	return &workspace.ThemeRef{ID: validated.ID, SHA256: validated.SHA256}, nil
+	return &workspace.ThemeRef{ID: validated.ID, SHA256: validated.SHA256, Version: validated.Metadata.Version}, nil
 }
 
 func RemoveSnapshot(projectRoot string) error {

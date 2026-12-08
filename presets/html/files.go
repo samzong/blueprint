@@ -13,6 +13,7 @@ import (
 
 	blueprint "github.com/samzong/blueprint"
 	"github.com/samzong/blueprint/internal/htmlkit"
+	"github.com/samzong/blueprint/internal/themes"
 	"github.com/samzong/blueprint/internal/workspace"
 )
 
@@ -27,6 +28,10 @@ func RunContext(ctx context.Context) context.Context {
 }
 
 func Scaffold(project, preset string) error {
+	return scaffold(project, preset, "")
+}
+
+func scaffold(project, preset, themeID string) error {
 	root, err := workspace.OpenSafeRoot(project)
 	if err != nil {
 		return err
@@ -47,6 +52,26 @@ func Scaffold(project, preset string) error {
 	name := strings.Trim(nameSeparator.ReplaceAllString(strings.ToLower(filepath.Base(absolute)), "-"), "-")
 	if name == "" {
 		name = "blueprint-project"
+	}
+	themeHead, baseTokens := "", "--bp-bg: #ffffff; --bp-surface: #f5f5f5; --bp-fg: #111111; --bp-muted: #525252; --bp-border: #d4d4d4; --bp-accent: #111111; "
+	if themeID != "" {
+		theme, err := themes.ValidateTheme(filepath.Join(project, ".blueprint", "theme"), themeID)
+		if err != nil {
+			return err
+		}
+		themeHead = "<style>@layer theme {:where(:root){" + baseTokens + "}" + themes.PaletteTokenCSS(theme.Metadata.Palettes) + "}</style>\n"
+		baseTokens = ""
+		for _, file := range theme.Files {
+			if file.RelativePath == "assets/theme.css" {
+				themeHead += "<link rel=\"stylesheet\" href=\"./assets/theme/theme.css\">\n"
+			}
+		}
+		themeHead += "<link rel=\"stylesheet\" href=\"./assets/custom.css\">\n"
+		for _, file := range theme.Files {
+			if file.RelativePath == "assets/theme.js" {
+				themeHead += "<script src=\"./assets/theme/theme.js\" defer></script>\n"
+			}
+		}
 	}
 	templateRoot := "assets/templates/" + preset
 	return fs.WalkDir(blueprint.EmbeddedAssetsFS, templateRoot, func(path string, d fs.DirEntry, walkErr error) error {
@@ -70,7 +95,7 @@ func Scaffold(project, preset string) error {
 		case ".html":
 			replacement = html.EscapeString
 		}
-		data = []byte(strings.NewReplacer("__PROJECT_TITLE__", replacement(title), "__PROJECT_NAME__", replacement(name)).Replace(string(data)))
+		data = []byte(strings.NewReplacer("__PROJECT_TITLE__", replacement(title), "__PROJECT_NAME__", replacement(name), "__THEME_HEAD__", themeHead, "__BASE_TOKENS__", baseTokens).Replace(string(data)))
 		file, err := root.OpenFile(filepath.FromSlash(rel), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
 		if err != nil {
 			return err

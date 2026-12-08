@@ -96,11 +96,14 @@ func stripNot(selector string) string {
 	return out.String()
 }
 
-func cssVariables(markdown string) (map[string]map[string]string, []string) {
+func cssVariables(markdown string, styles ...string) (map[string]map[string]string, []string) {
 	variables := map[string]map[string]string{"default": {}, "light": {}, "dark": {}}
 	conflicts := []string{}
 	for _, block := range cssFence.FindAllStringSubmatch(markdown, -1) {
-		parser := css.NewParser(parse.NewInputString(block[1]), false)
+		styles = append(styles, block[1])
+	}
+	for _, style := range styles {
+		parser := css.NewParser(parse.NewInputString(style), false)
 		stack := []string{"default"}
 		for {
 			grammar, _, data := parser.Next()
@@ -147,7 +150,7 @@ func cssVariables(markdown string) (map[string]map[string]string, []string) {
 				}
 				key := strings.TrimPrefix(string(data), "--")
 				if previous, exists := variables[mode][key]; exists && previous != value {
-					conflicts = append(conflicts, fmt.Sprintf("THEME.md defines conflicting values for --%s in %s CSS", key, mode))
+					conflicts = append(conflicts, fmt.Sprintf("Theme CSS defines conflicting values for --%s in %s CSS", key, mode))
 				}
 				variables[mode][key] = value
 			}
@@ -165,8 +168,8 @@ func sortedKeys(values map[string]string) []string {
 	return keys
 }
 
-func checkPaletteContrasts(palettes map[string]ModePalette, style string) *ThemeContrastReport {
-	variables, conflicts := cssVariables(style)
+func checkPaletteContrasts(palettes map[string]ModePalette, style string, assets ...string) *ThemeContrastReport {
+	variables, conflicts := cssVariables(style, assets...)
 	report := &ThemeContrastReport{Failures: conflicts, Pairs: []ThemeContrastPair{}}
 	for _, mode := range []string{"light", "dark"} {
 		colors, exists := palettes[mode]
@@ -198,7 +201,7 @@ func checkPaletteContrasts(palettes map[string]ModePalette, style string) *Theme
 					cssHex, exists = variables["default"][token]
 				}
 				if exists && cssHex != group[token] {
-					report.Failures = append(report.Failures, fmt.Sprintf("%s token --%s differs between theme.json and THEME.md", mode, token))
+					report.Failures = append(report.Failures, fmt.Sprintf("%s token --%s differs between theme.json and Theme CSS", mode, token))
 				}
 			}
 		}

@@ -86,6 +86,6 @@ func ResolveThemePlan(projectRoot string, kind catalog.Kind, themeFlag string, n
 	}
 	plan.AnnouncedThemeID = theme.ID
 	plan.ValidatedTheme = theme
-	plan.ThemeRecord = &workspace.ThemeRef{ID: theme.ID, SHA256: theme.SHA256}
+	plan.ThemeRecord = &workspace.ThemeRef{ID: theme.ID, SHA256: theme.SHA256, Version: theme.Metadata.Version}
 	return plan, nil
 }

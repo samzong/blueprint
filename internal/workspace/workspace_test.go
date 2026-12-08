@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"sync"
@@ -124,7 +125,7 @@ func TestThemeManifestAllKinds(t *testing.T) {
 				t.Fatalf("theme support for %s: %v", kind, err)
 			}
 			read, err := ReadManifest(dir)
-			if err != nil || read.Theme == nil || *read.Theme != *manifest.Theme {
+			if err != nil || read.Theme == nil || !reflect.DeepEqual(read.Theme, manifest.Theme) {
 				t.Fatalf("theme did not round-trip: %v", err)
 			}
 		})

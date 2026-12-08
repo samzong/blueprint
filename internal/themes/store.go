@@ -22,6 +22,7 @@ type UserConfig struct {
 }
 
 type ThemeListEntry struct {
+	Version        *string `json:"version"`
 	Default        bool    `json:"default"`
 	Description    *string `json:"description"`
 	Error          string  `json:"error,omitempty"`
@@ -221,7 +222,7 @@ func CheckUserThemes(ids ...string) (*ThemeCheckReport, error) {
 			report.Pass = false
 		} else {
 			check.Valid, check.SHA256 = true, &validated.SHA256
-			check.Mode, check.Description, check.Contrast = validated.Metadata.Mode, validated.Metadata.Description, validated.Contrast
+			check.Mode, check.Description, check.Contrast, check.Version = validated.Metadata.Mode, validated.Metadata.Description, validated.Contrast, validated.Metadata.Version
 			check.HasBrandAssets, check.HasThemeJSON = validated.HasBrandAssets, validated.HasThemeJSON
 			if validated.Metadata.Kind != "" {
 				k := validated.Metadata.Kind
@@ -246,6 +247,9 @@ func ListUserThemes() ([]ThemeListEntry, error) {
 	for _, check := range report.Themes {
 		entry := ThemeListEntry{ID: check.ID, Valid: check.Valid, SHA256: check.SHA256, HasBrandAssets: check.HasBrandAssets, HasThemeJSON: check.HasThemeJSON, Error: strings.Join(check.Failures, "; ")}
 		entry.Default = config.Defaults != nil && config.Defaults.HTML == check.ID
+		if check.Version != "" {
+			entry.Version = &check.Version
+		}
 		if check.Description != "" {
 			entry.Description = &check.Description
 		}
