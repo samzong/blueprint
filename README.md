@@ -113,13 +113,17 @@ blueprint export diagram.svg --format png
 ### Universal user Themes (`THEME.md`)
 
 User Themes work across all three Kinds: `page`, `slides`, and `docs`.
-Store user Themes under `$BLUEPRINT_CONFIG_DIR/themes/<id>/` (default `~/.config/blueprint/themes/<id>/`).
+Store user Themes under the active Themes directory, which defaults to `$BLUEPRINT_CONFIG_DIR/themes/<id>/` (`~/.config/blueprint/themes/<id>/`).
+Change the Themes directory with `blueprint theme dir <path>` (saved as `themesDir` in `config.json`), or override it per process with `$BLUEPRINT_THEMES_DIR`.
+Reset to the default location with `blueprint theme dir --clear`.
 Only `THEME.md` is required.
 A Theme Kit adds optional `theme.json` with `id`, SemVer `version`, `description`, `kind`, `mode`, `palettes`, and local `brand` metadata.
 Browser CSS, JavaScript, images, and fonts belong in `assets/**`. Metadata can fall back to YAML frontmatter in `THEME.md`.
 See [user Themes](skill/blueprint/references/user-themes.md) for the schema and contrast rules.
 
 ```bash
+blueprint theme dir
+blueprint theme dir ~/my-themes
 blueprint theme init ./my-theme --kind page --mode both
 blueprint theme check ./my-theme --json
 blueprint theme pack ./my-theme -o my-theme.bptheme
@@ -131,6 +135,7 @@ blueprint init .local/report --theme my-theme
 blueprint theme sync .local/report
 blueprint init .local/plain --no-theme
 blueprint theme use --clear
+blueprint theme dir --clear
 ```
 
 Applying a Theme snapshots controlled files into `<output>/.blueprint/theme/`, records its ID, version, and SHA-256 digest in `.blueprint.json`, and maps `theme.json` `palettes` into zero-specificity `--bp-*` custom properties across `slides` and `docs`.

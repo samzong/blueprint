@@ -17,7 +17,7 @@ flowchart TB
 
     subgraph CLI["blueprint / bp Single Static Binary (Go, CGO_ENABLED=0)"]
         direction TB
-        Entry["CLI & Dual-Mode UX<br/>cmd/blueprint · bp [target] · init [new] · build · preview · check · export · deploy [--dry-run] · list · theme init/check/list/use/sync/pack/install<br/>cobra + fang/v2 · bubbletea/v2 minimal TUI · sacred index.html ownership · disk-only preview & deploy"]:::cli
+        Entry["CLI & Dual-Mode UX<br/>cmd/blueprint · bp [target] · init [new] · build · preview · check · export · deploy [--dry-run] · list · theme init/check/list/use/dir/sync/pack/install<br/>cobra + fang/v2 · bubbletea/v2 minimal TUI · sacred index.html ownership · disk-only preview & deploy"]:::cli
         Catalog["Kind Registry (internal/catalog)<br/>Handler interface: Init · Build · Check · SourceHash<br/>Closed Kinds: page · slides (Reveal.js) · docs (goldmark + Mermaid)"]:::cli
         Workspace["Workspace & Themes (internal/workspace · themes · palette)<br/>os.Root boundary · schemaVersion 1 (.blueprint.json kind + legacy preset read)<br/>Vite dist/ resolution · mount-safe pruned index · OKLab/CVD · THEME.md frontmatter + theme.json id/version<br/>Theme Kit browser asset allowlist · portable CSS · no host scripts"]:::cli
         HtmlSvg["Validation & Diagrams (internal/htmlkit · diagram · svgkit)<br/>tdewolff/parse/v2 CSS/URL · x/net/html · blueprint:stamp & blueprint:outputs<br/>.svg init adoption + standalone check/preview/export · wazero AOT resvg.wasm + CJK font check"]:::cli
@@ -34,7 +34,7 @@ flowchart TB
         Delivery --> Workspace
     end
 
-    ThemeStore["Trusted user theme store<br/>$BLUEPRINT_CONFIG_DIR or ~/.config/blueprint<br/>themes/{id}/THEME.md · theme.json id/version/description · assets/**"]:::external
+    ThemeStore["Trusted user theme store<br/>$BLUEPRINT_THEMES_DIR · config.json themesDir · default ~/.config/blueprint/themes<br/>{id}/THEME.md · theme.json id/version/description · assets/**"]:::external
     Artifact["Managed Artifact or Standalone File<br/>page (HTML or .svg entry) / slides / docs (.blueprint.json · optional .blueprint/theme/ · .assetsignore)<br/>or standalone .html / .md / .svg"]:::artifact
     Preview["Local Preview & Browser<br/>127.0.0.1 HTTP + SSE live reload"]:::external
     Cloudflare["Cloudflare Workers Static Assets<br/>HTTP/2 direct upload (<=25 MiB) · optional Basic Auth gate"]:::external
