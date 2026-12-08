@@ -100,7 +100,7 @@ func runWorkbench(ctx context.Context, o Options) error {
 				if err := form.RunWithContext(ctx); err != nil {
 					return "", err
 				}
-				if err := o.create(ctx, preset, o.path(directory), "", "", false); err != nil {
+				if err := o.create(ctx, preset, o.path(directory), "", "", false, false); err != nil {
 					return "", err
 				}
 				return "Created " + directory, nil
@@ -154,7 +154,7 @@ func runQuickStart(ctx context.Context, o Options) error {
 		return err
 	}
 	targetDir := o.path(strings.TrimSpace(directory))
-	if err := o.create(ctx, "html", targetDir, "", "", false); err != nil {
+	if err := o.create(ctx, "html", targetDir, "", "", false, false); err != nil {
 		return err
 	}
 	return runForegroundPreview(ctx, o, targetDir)

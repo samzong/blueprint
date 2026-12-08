@@ -75,6 +75,7 @@ Add brand chrome only from verified local assets, add extra locales only when so
 
 Preserve preset, ID, and deployment records on managed projects.
 Stop before writing non-empty directories unless adopting a directory containing `index.html` with `blueprint create html <dir>`.
+For compiled Presets, `blueprint create <preset> <output>` refuses to overwrite an existing `index.html` unless it carries an intact compiler build stamp for `<preset>` or `--force` is explicitly passed after owner confirmation. `blueprint preview` and `blueprint deploy` serve and publish pre-existing, legacy, or hand-edited `index.html` files directly without recompiling `src/` over them.
 
 ### Rebuild dated material
 
@@ -130,7 +131,7 @@ Treat an upgrade as a preservation-first semantic merge, not regeneration:
 1. Run `blueprint list --json` and `blueprint --version`; use `preset` to load references and treat `createdWith` as the last verified contract version.
 2. Inspect sources, output, and Git history; treat user content, branding, theme snapshots, CSS, and layout as owner-controlled.
 3. Preserve existing HTML/CSS/JS, `<output>/.blueprint/theme/`, and `.blueprint.json` theme metadata (`STYLE.md` governs only while `theme` is recorded and passes `check`, unless `--theme` or `--no-theme` is passed). Never inject Chrome or retrofit [HTML workbench](references/html-workbench.md) unasked; report contract conflicts instead of overwriting.
-4. Patch existing scaffold sources or semantic sources cleanly, adding missing runtime, accessibility, or validator requirements around customizations; never start by overwriting with `blueprint create`.
+4. Patch existing scaffold sources or semantic sources cleanly, adding missing runtime, accessibility, or validator requirements around customizations; never start by overwriting with `blueprint create` (and never pass `--force` to overwrite an existing `index.html` without explicit owner confirmation).
 5. Run `blueprint check <target>`, check rendered behavior, inspect the diff for lost content or styling, and update only `.blueprint.json.createdWith` on success (`html` unchanged-entry check counts as verified).
 
 ## Operate a project

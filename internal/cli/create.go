@@ -32,11 +32,12 @@ func (o Options) choosePreset(ctx context.Context) (string, error) {
 
 func createCommand(o Options) *cobra.Command {
 	var output, theme string
-	var noTheme bool
+	var noTheme, force bool
 	cmd := &cobra.Command{Use: "new [preset] [directory]", Aliases: []string{"create"}, Short: "Create or rebuild an Artifact", Args: cobra.MaximumNArgs(2)}
 	cmd.Flags().StringVar(&output, "output", "", "Output path for a compiled Preset")
 	cmd.Flags().StringVar(&theme, "theme", "", "Apply a user Theme or legacy token preset")
 	cmd.Flags().BoolVar(&noTheme, "no-theme", false, "Remove the user Theme snapshot")
+	cmd.Flags().BoolVar(&force, "force", false, "Overwrite an existing non-compiler HTML output")
 	cmd.MarkFlagsMutuallyExclusive("theme", "no-theme")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		id := ""
@@ -56,12 +57,12 @@ func createCommand(o Options) *cobra.Command {
 		if len(args) > 1 {
 			dir = o.path(args[1])
 		}
-		return o.create(cmd.Context(), id, dir, output, theme, noTheme)
+		return o.create(cmd.Context(), id, dir, output, theme, noTheme, force)
 	}
 	return cmd
 }
 
-func (o Options) create(ctx context.Context, id, dir, output, theme string, noTheme bool) (resultErr error) {
+func (o Options) create(ctx context.Context, id, dir, output, theme string, noTheme, force bool) (resultErr error) {
 	p, ok := catalog.Lookup(catalog.PresetID(id))
 	if !ok {
 		if id == "app" || catalog.IsRetiredPreset(id) {
@@ -106,10 +107,44 @@ func (o Options) create(ctx context.Context, id, dir, output, theme string, noTh
 	if existing != nil && existing.Deployment != nil && existing.Deployment.Credentials != nil {
 		return fmt.Errorf("legacy credentials require migration before updating the Artifact")
 	}
+	createdOutputDir := ""
 	if output != "" {
-		output, err = o.validateOutputFile(dir, output)
+		output, createdOutputDir, err = o.validateOutputFileTracked(dir, output)
+		if createdOutputDir != "" {
+			defer func() {
+				if resultErr != nil {
+					resultErr = errors.Join(resultErr, os.RemoveAll(createdOutputDir))
+				}
+			}()
+		}
 		if err != nil {
 			return err
+		}
+	}
+	if p.Spec().ID != catalog.PresetHTML && !force {
+		if output == "" {
+			if err := guardProjectCompiledEntry(dir, "index.html", p.Spec().ID); err != nil {
+				return err
+			}
+			if existing != nil && filepath.ToSlash(existing.Entry) != "index.html" {
+				if err := guardProjectCompiledEntry(dir, existing.Entry, p.Spec().ID); err != nil {
+					return err
+				}
+			}
+		} else if rel, relErr := filepath.Rel(dir, output); relErr == nil && filepath.IsLocal(rel) {
+			relSlash := filepath.ToSlash(rel)
+			if err := guardProjectCompiledEntry(dir, relSlash, p.Spec().ID); err != nil {
+				return err
+			}
+			if existing != nil && filepath.ToSlash(existing.Entry) != relSlash {
+				if err := guardProjectCompiledEntry(dir, existing.Entry, p.Spec().ID); err != nil {
+					return err
+				}
+			}
+		} else {
+			if err := guardExistingCompiledOutput(output, p.Spec().ID); err != nil {
+				return err
+			}
 		}
 	}
 	if existing == nil && p.Spec().ID == catalog.PresetHTML && theme == "" {
@@ -192,6 +227,11 @@ func (o Options) create(ctx context.Context, id, dir, output, theme string, noTh
 }
 
 func (o Options) validateOutputFile(project, rawOutput string) (string, error) {
+	resolved, _, err := o.validateOutputFileTracked(project, rawOutput)
+	return resolved, err
+}
+
+func (o Options) validateOutputFileTracked(project, rawOutput string) (string, string, error) {
 	if filepath.Separator == '\\' {
 		rawOutput = strings.ReplaceAll(rawOutput, "/", string(filepath.Separator))
 	}
@@ -201,7 +241,7 @@ func (o Options) validateOutputFile(project, rawOutput string) (string, error) {
 			var err error
 			cwd, err = os.Getwd()
 			if err != nil {
-				return "", err
+				return "", "", err
 			}
 		}
 		rawOutput = cwd + string(filepath.Separator) + rawOutput
@@ -212,19 +252,19 @@ func (o Options) validateOutputFile(project, rawOutput string) (string, error) {
 		rawDir += string(filepath.Separator)
 	}
 	if baseName == "" || baseName == "." || baseName == ".." {
-		return "", fmt.Errorf("output must name a file")
+		return "", "", fmt.Errorf("output must name a file")
 	}
-	parent, resolvedDir, err := htmlpreset.OutputDirectory(project, rawDir)
+	parent, resolvedDir, createdDir, err := htmlpreset.OutputDirectoryTracked(project, rawDir)
 	if err != nil {
-		return "", err
+		return "", createdDir, err
 	}
 	defer parent.Close()
 	if info, err := parent.Lstat(baseName); err == nil {
 		if info.Mode()&os.ModeSymlink != 0 || info.IsDir() {
-			return "", fmt.Errorf("%s: output must be a regular file without symbolic links", baseName)
+			return "", createdDir, fmt.Errorf("%s: output must be a regular file without symbolic links", baseName)
 		}
 	} else if !os.IsNotExist(err) {
-		return "", err
+		return "", createdDir, err
 	}
-	return filepath.Join(resolvedDir, baseName), nil
+	return filepath.Join(resolvedDir, baseName), createdDir, nil
 }

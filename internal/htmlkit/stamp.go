@@ -125,31 +125,54 @@ func InjectBuildStamp(htmlBytes []byte, preset string, sourceHash string) []byte
 	return out
 }
 
+type StampInfo struct {
+	Present    bool
+	Preset     string
+	SourceHash string
+	Intact     bool
+}
+
+func InspectBuildStamp(htmlBytes []byte) StampInfo {
+	if len(htmlBytes) == 0 {
+		return StampInfo{}
+	}
+
+	start, end, payload, isMeta, ok := findSingleStamp(htmlBytes)
+	if !ok {
+		hasMarker := bytes.Contains(htmlBytes, []byte(stampMetaPrefix)) || bytes.Contains(htmlBytes, []byte(stampCommentPrefix))
+		return StampInfo{Present: hasMarker}
+	}
+
+	if isMeta {
+		if headClose := indexFold(htmlBytes, "</head>"); headClose >= 0 && end > headClose {
+			return StampInfo{Present: true}
+		}
+	} else if start != 0 {
+		return StampInfo{Present: true}
+	}
+
+	p, h, d, validParts := splitStampPayload(payload)
+	if !validParts {
+		return StampInfo{Present: true}
+	}
+
+	expectedDigest := computeStampDigest(p, h, htmlBytes[:start], htmlBytes[end:])
+	intact := len(d) == len(expectedDigest) && subtle.ConstantTimeCompare([]byte(d), []byte(expectedDigest)) == 1
+	return StampInfo{
+		Present:    true,
+		Preset:     p,
+		SourceHash: h,
+		Intact:     intact,
+	}
+}
+
 func VerifyFastCheck(htmlBytes []byte, preset string, expectedSourceHash string) bool {
 	if len(htmlBytes) == 0 || preset == "" || expectedSourceHash == "" {
 		return false
 	}
 
-	start, end, payload, isMeta, ok := findSingleStamp(htmlBytes)
-	if !ok {
-		return false
-	}
-
-	if isMeta {
-		if headClose := indexFold(htmlBytes, "</head>"); headClose >= 0 && end > headClose {
-			return false
-		}
-	} else if start != 0 {
-		return false
-	}
-
-	p, h, d, validParts := splitStampPayload(payload)
-	if !validParts || p != preset || h != expectedSourceHash {
-		return false
-	}
-
-	expectedDigest := computeStampDigest(preset, expectedSourceHash, htmlBytes[:start], htmlBytes[end:])
-	return len(d) == len(expectedDigest) && subtle.ConstantTimeCompare([]byte(d), []byte(expectedDigest)) == 1
+	info := InspectBuildStamp(htmlBytes)
+	return info.Present && info.Intact && info.Preset == preset && info.SourceHash == expectedSourceHash
 }
 
 func computeStampDigest(preset string, sourceHash string, part1 []byte, part2 []byte) string {

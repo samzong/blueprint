@@ -38,6 +38,11 @@ func stageTarget(ctx context.Context, t *target, dst string) (catalog.SiteOutput
 		if err := themes.VerifySnapshot(t.Project.Root, manifest.Theme); err != nil {
 			return catalog.SiteOutput{}, err
 		}
+		if raw, preserved, err := inspectPreservedEntry(t); err != nil {
+			return catalog.SiteOutput{}, err
+		} else if preserved {
+			return stagePreservedProject(t, raw, dst)
+		}
 		return t.Preset.StageSite(catalog.BuildContext{Context: ctx, ProjectRoot: t.Project.Root}, dst)
 	}
 	if t.Kind == kindMarkdown {
@@ -195,14 +200,20 @@ func (o Options) preview(ctx context.Context, t *target, additional string, port
 		} else if directCompiled {
 			opts.WatchPaths = []string{t.Path}
 		} else {
-			for _, name := range []string{"src", "index.html"} {
-				path := filepath.Join(t.Project.Root, name)
-				if _, err := os.Lstat(path); err == nil {
-					opts.WatchPaths = append(opts.WatchPaths, path)
-				}
+			if _, preservedProject, preservedErr := inspectPreservedEntry(t); preservedErr == nil && preservedProject {
+				fmt.Fprintf(o.Err, "Note: serving existing %s as-is; pass --force to blueprint create to rebuild from src/.\n", tui.Line(filepath.Base(t.Entry)))
 			}
-			if len(opts.WatchPaths) == 0 {
+			if t.Preset != nil && t.Preset.Spec().Delivery == catalog.KindStaticDir {
 				opts.WatchPaths = []string{t.Project.Root}
+			} else {
+				for _, path := range []string{filepath.Join(t.Project.Root, "src"), t.Entry} {
+					if _, err := os.Lstat(path); err == nil {
+						opts.WatchPaths = append(opts.WatchPaths, path)
+					}
+				}
+				if len(opts.WatchPaths) == 0 {
+					opts.WatchPaths = []string{t.Project.Root}
+				}
 			}
 		}
 		opts.Rebuild = func(ctx context.Context) (string, error) {
