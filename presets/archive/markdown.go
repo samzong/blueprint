@@ -125,29 +125,64 @@ func compileMarkdownDocument(docPath string, rawContent string, knownDocs map[st
 	}, nil
 }
 
+func resolveKnownDocPath(docPath, rawTarget string, knownDocs map[string]struct{}) (string, string, bool) {
+	target := strings.TrimSpace(rawTarget)
+	if unescaped, err := url.PathUnescape(target); err == nil {
+		target = unescaped
+	}
+	if strings.HasPrefix(target, "/") {
+		resolved := path.Clean(strings.TrimLeft(target, "/"))
+		if resolved == "." || resolved == ".." || strings.HasPrefix(resolved, "../") {
+			return resolved, "broken", false
+		}
+		if _, ok := knownDocs[resolved]; ok {
+			return resolved, "", true
+		}
+		return resolved, "broken", false
+	}
+	baseDir := path.Dir(docPath)
+	joined := target
+	if baseDir != "." {
+		joined = baseDir + "/" + target
+	}
+	resolved := path.Clean(joined)
+	if resolved == "." || resolved == ".." || strings.HasPrefix(resolved, "../") {
+		return resolved, "escape", false
+	}
+	if _, ok := knownDocs[resolved]; ok {
+		return resolved, "", true
+	}
+	if !strings.HasPrefix(target, "./") && !strings.HasPrefix(target, "../") {
+		rootCandidate := path.Clean(target)
+		if _, ok := knownDocs[rootCandidate]; ok {
+			return rootCandidate, "", true
+		}
+	}
+	return resolved, "broken", false
+}
+
 func rewriteInternalDocLink(docPath, dest string, knownDocs map[string]struct{}) string {
 	trimmed := strings.TrimSpace(dest)
-	if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, "//") {
+	if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, "?") || strings.HasPrefix(trimmed, "//") {
 		return ""
 	}
-	if u, err := url.Parse(trimmed); err == nil && u.Scheme != "" {
+	if hasURLScheme(trimmed) {
 		return ""
 	}
 	target := trimmed
 	fragment := ""
-	if hashIdx := strings.IndexByte(trimmed, '#'); hashIdx >= 0 {
-		target = trimmed[:hashIdx]
-		fragment = trimmed[hashIdx+1:]
+	if hashIdx := strings.IndexByte(target, '#'); hashIdx >= 0 {
+		fragment = target[hashIdx+1:]
+		target = target[:hashIdx]
 	}
-	if target == "" {
+	if qIdx := strings.IndexByte(target, '?'); qIdx >= 0 {
+		target = target[:qIdx]
+	}
+	if strings.TrimSpace(target) == "" {
 		return ""
 	}
-	dir := path.Dir(docPath)
-	if dir == "." {
-		dir = ""
-	}
-	resolved := path.Clean(path.Join(dir, target))
-	if _, ok := knownDocs[resolved]; !ok {
+	resolved, _, ok := resolveKnownDocPath(docPath, target, knownDocs)
+	if !ok {
 		return ""
 	}
 	slug := strings.TrimSuffix(resolved, ".md")
@@ -237,41 +272,19 @@ func validateDocumentLink(docPath string, rawDest string, knownDocs map[string]s
 	}
 
 	if unescaped, err := url.PathUnescape(target); err == nil {
-		target = unescaped
-	}
-
-	if !strings.HasSuffix(strings.ToLower(target), ".md") {
-		return nil
-	}
-
-	if strings.HasPrefix(target, "/") {
-		resolved := path.Clean(strings.TrimLeft(target, "/"))
-		if resolved == "." || resolved == ".." || strings.HasPrefix(resolved, "../") {
-			return fmt.Errorf("%s: broken relative markdown link %q", docPath, rawDest)
-		}
-		if _, ok := knownDocs[resolved]; !ok {
-			return fmt.Errorf("%s: broken markdown link %q (resolved to %q)", docPath, rawDest, resolved)
-		}
-		return nil
-	}
-
-	baseDir := path.Dir(docPath)
-	joined := target
-	if baseDir != "." {
-		joined = baseDir + "/" + target
-	}
-	resolved := path.Clean(joined)
-	if resolved == "." || resolved == ".." || strings.HasPrefix(resolved, "../") {
-		return fmt.Errorf("%s: relative markdown link %q escapes archive root", docPath, rawDest)
-	}
-	if _, ok := knownDocs[resolved]; ok {
-		return nil
-	}
-	if !strings.HasPrefix(target, "./") && !strings.HasPrefix(target, "../") {
-		rootCandidate := path.Clean(target)
-		if _, ok := knownDocs[rootCandidate]; ok {
+		if !strings.HasSuffix(strings.ToLower(unescaped), ".md") {
 			return nil
 		}
+	} else if !strings.HasSuffix(strings.ToLower(target), ".md") {
+		return nil
+	}
+
+	resolved, reason, ok := resolveKnownDocPath(docPath, target, knownDocs)
+	if ok {
+		return nil
+	}
+	if reason == "escape" {
+		return fmt.Errorf("%s: relative markdown link %q escapes archive root", docPath, rawDest)
 	}
 	return fmt.Errorf("%s: broken relative markdown link %q (resolved to %q)", docPath, rawDest, resolved)
 }

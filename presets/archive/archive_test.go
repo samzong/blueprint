@@ -65,7 +65,8 @@ func TestDocsCompileGFMMermaidLinksLLMsAndOutputsGuard(t *testing.T) {
 	writeTestFile(t, root, "src/docs/README.md", "# Welcome Home\n\nSee [step two](guides/2-setup.md) and https://example.org/info.\n\n| Col | Val |\n| --- | --- |\n| A | ~~old~~ |\n\n- [x] Ready\n\n```mermaid\ngraph TD\nA-->B\n```\n")
 	writeTestFile(t, root, "src/docs/guides/README.md", "# Guides Overview\n\nIntro paragraph for guides.\n")
 	writeTestFile(t, root, "src/docs/guides/0-first.md", "# First Step\n\nStart here.\n")
-	writeTestFile(t, root, "src/docs/guides/1-sub/deep.md", "# Deep Guide\n\nSubdir page.\n")
+	writeTestFile(t, root, "src/docs/guides/1-sub/deep.md", "# Deep Guide\n\nSubdir page: [slash](/guides/2-setup.md), [root](guides/2-setup.md), [space](../../my%20doc.md).\n")
+	writeTestFile(t, root, "src/docs/my doc.md", "# My Doc\n\nSpace path.\n")
 	writeTestFile(t, root, "src/docs/guides/10-advanced.md", "# Advanced\n\nBack to [overview](README.md).\n")
 	writeTestFile(t, root, "src/docs/guides/2-setup.md", "# Setup Guide\n\n## Prerequisites\n\nInstall dependencies.\n")
 	writeTestFile(t, root, "src/style.css", ":root { --bp-accent: #0f766e; }\n")
@@ -135,14 +136,18 @@ func TestDocsCompileGFMMermaidLinksLLMsAndOutputsGuard(t *testing.T) {
 	if err := json.Unmarshal([]byte(rest[:end]), &payload); err != nil {
 		t.Fatalf("unmarshal payload: %v", err)
 	}
-	if len(payload.Documents) != 6 {
-		t.Fatalf("expected 6 documents, got %d", len(payload.Documents))
+	if len(payload.Documents) != 7 {
+		t.Fatalf("expected 7 documents, got %d", len(payload.Documents))
 	}
-	wantOrder := []string{"README.md", "guides/README.md", "guides/0-first.md", "guides/1-sub/deep.md", "guides/2-setup.md", "guides/10-advanced.md"}
+	wantOrder := []string{"README.md", "guides/README.md", "guides/0-first.md", "guides/1-sub/deep.md", "guides/2-setup.md", "guides/10-advanced.md", "my doc.md"}
 	for i, want := range wantOrder {
 		if payload.Documents[i].Path != want {
 			t.Fatalf("order[%d] = %q, want %q", i, payload.Documents[i].Path, want)
 		}
+	}
+	deepHTML := payload.Documents[3].HTML
+	if strings.Contains(deepHTML, `.md"`) || strings.Count(deepHTML, `href="#/guides/2-setup"`) != 2 || !strings.Contains(deepHTML, `href="#/my%20doc"`) {
+		t.Fatalf("expected leading-slash, archive-root, and percent-encoded links rewritten in deep.md, got: %s", deepHTML)
 	}
 	if len(payload.Documents[4].Headings) != 2 || payload.Documents[4].Headings[1].ID != "prerequisites" {
 		t.Fatalf("unexpected headings metadata: %+v", payload.Documents[4].Headings)

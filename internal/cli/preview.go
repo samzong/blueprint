@@ -188,7 +188,11 @@ func (o Options) preview(ctx context.Context, t *target, additional string, port
 			if rebuildOwned && ownedCompilable && t.Project != nil {
 				_, exists, owned, _, inspectErr := inspectEntryOwnership(t.Entry, t.Project.Manifest.Kind)
 				if inspectErr == nil && exists && owned {
-					if buildErr := o.buildArtifact(ctx, t.Project.Root, t.Project.Manifest.Kind, "", "", false); buildErr != nil {
+					rebuildOutput := ""
+					if t.Project.Manifest.Entry != "" && t.Project.Manifest.Entry != "index.html" {
+						rebuildOutput = t.Entry
+					}
+					if buildErr := o.buildArtifact(ctx, t.Project.Root, t.Project.Manifest.Kind, rebuildOutput, "", false); buildErr != nil {
 						return catalog.SiteOutput{}, buildErr
 					}
 				}

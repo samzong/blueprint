@@ -1,6 +1,6 @@
 # Architecture diagram direction
 
-The user should be able to say “draw an architecture diagram” and receive a composed diagram, not a schema to fill in. Inspect the live repository, determine the one message the diagram must make obvious, and directly author the complete `src/diagram.svg`.
+The user should be able to say “draw an architecture diagram” and receive a composed diagram, not a schema to fill in. Inspect the live repository, determine the one message the diagram must make obvious, and directly author a complete standalone `<name>.svg` file with `data-blueprint-diagram="true"`.
 
 ## Start from system truth
 
@@ -33,8 +33,8 @@ Adapt either pattern to the system. Do not turn them into named user options or 
 1. Inspect the project and state the diagram's one-sentence thesis internally.
 2. Sketch the major visual regions and reading order before adding detail.
 3. Write the complete SVG directly, including type hierarchy, shapes, connectors, and small icons.
-4. Run `blueprint create architecture <project>` and `blueprint check <project>`.
-5. Render the PNG, inspect it at full size and thumbnail size, and revise visible imbalance, collision, repetition, weak hierarchy, misleading routes, and clipped text.
-6. Give the user the reviewable HTML or rendered image. Export SVG or PNG after the composition is accepted.
+4. Run `blueprint check <file.svg>` and `blueprint export <file.svg> --format png`.
+5. Inspect the exported PNG at full size and thumbnail size (or `blueprint preview <file.svg> --open`), and revise visible imbalance, collision, repetition, weak hierarchy, misleading routes, and clipped text.
+6. Give the user the standalone `.svg` or exported PNG/SVG after the composition is accepted.
 
 Never stop at structural validity. A valid but generic equal-card grid is a failed architecture diagram unless the system genuinely has equal parallel units. Do not use repeated cards as a substitute for composition. Do not make the user do the layout work.

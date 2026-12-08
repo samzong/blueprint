@@ -110,12 +110,21 @@ func TestH1InitBuildTransactions(t *testing.T) {
 		put(t, dir, "src/slides.json", `{"title":"External","lang":"en"}`)
 		put(t, dir, "src/slides.html", `<section><h1>External</h1></section>`)
 		succeed(t, root, "init", "--slides", dir)
-		succeed(t, root, "build", dir, "--output", filepath.Join(root, "external.html"), "--theme", "calm")
+		handEdited := `<!doctype html><html><head><title>Sacred</title></head><body>Do not overwrite</body></html>`
+		put(t, dir, "index.html", handEdited)
+		succeed(t, root, "build", dir, "--output", "external.html", "--theme", "calm")
 		if _, err := os.Stat(filepath.Join(root, "external.html")); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := os.Stat(filepath.Join(dir, ".blueprint")); !os.IsNotExist(err) {
 			t.Error("external output left .blueprint theme snapshot")
+		}
+		succeed(t, root, "build", dir, "--output", "index.html")
+		if got := string(mustRead(t, filepath.Join(dir, "index.html"))); got != handEdited {
+			t.Fatal("relative --output index.html from parent dir overwrote deck/index.html")
+		}
+		if _, err := os.Stat(filepath.Join(root, "index.html")); err != nil {
+			t.Fatalf("expected relative --output index.html written in CWD: %v", err)
 		}
 	})
 }

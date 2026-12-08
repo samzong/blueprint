@@ -286,10 +286,14 @@ func (o Options) buildArtifact(ctx context.Context, dir string, kind catalog.Kin
 			return err
 		}
 	}
+	resolvedOutput := ""
+	if output != "" {
+		resolvedOutput = targetOutput
+	}
 	entry, err := h.Build(catalog.BuildContext{
 		Context:     ctx,
 		ProjectRoot: dir,
-		OutputPath:  output,
+		OutputPath:  resolvedOutput,
 		ThemeID:     plan.AnnouncedThemeID,
 		NoTheme:     noTheme,
 		Version:     version.Version,
