@@ -1,19 +1,23 @@
-package architecture
+package diagram
 
 import (
 	"bytes"
+	"context"
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"math"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/samzong/blueprint/internal/htmlkit"
 	"github.com/samzong/blueprint/internal/svgkit"
-	"golang.org/x/net/html"
+	"github.com/samzong/blueprint/internal/workspace"
+	xnethtml "golang.org/x/net/html"
 )
 
 const sourceMarker = "data-blueprint-diagram"
@@ -36,25 +40,59 @@ var (
 	}
 )
 
-type diagramSource struct {
+type Source struct {
 	Width  int
 	Height int
 	SVG    string
 	Title  string
 }
 
-func parseDiagramSource(raw []byte, filename string) (diagramSource, error) {
+func CheckFile(ctx context.Context, svgPath string) (Source, error) {
+	if err := checkContext(ctx); err != nil {
+		return Source{}, err
+	}
+	absPath, err := filepath.Abs(svgPath)
+	if err != nil {
+		return Source{}, err
+	}
+	raw, err := readRegularHostFile(absPath)
+	if err != nil {
+		return Source{}, err
+	}
+	return ParseSource(raw, absPath)
+}
+
+func RenderPreviewHTML(src Source) []byte {
+	const viewerCSS = `*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:#e9ebef;color:#171a21;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Helvetica,Arial,sans-serif}.diagram-shell{min-height:100vh;padding:24px}.diagram-toolbar{width:min(100%,1900px);margin:0 auto 14px;display:flex;align-items:center;justify-content:space-between;gap:16px}.diagram-meta{display:flex;align-items:center;gap:10px;min-width:0;font-size:13px;color:#4a515c}.diagram-meta strong{overflow:hidden;color:#171a21;text-overflow:ellipsis;white-space:nowrap}.diagram-actions{display:flex;gap:8px}.diagram-actions button{appearance:none;border:1px solid #aeb4be;border-radius:7px;background:#fff;color:#171a21;font:600 13px/1 inherit;padding:10px 13px;cursor:pointer}.diagram-actions button:hover{border-color:#2347eb;color:#2347eb}.diagram-canvas{width:min(100%,1900px);margin:0 auto;background:#fff;box-shadow:0 18px 60px rgba(15,23,42,.12)}.diagram-canvas svg{display:block;width:100%;height:auto}@media(max-width:720px){.diagram-shell{padding:12px}.diagram-toolbar{align-items:flex-start;flex-direction:column}.diagram-actions{width:100%}.diagram-actions button{flex:1}}`
+	var b strings.Builder
+	b.WriteString("<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"UTF-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n<link rel=\"icon\" href=\"data:,\">\n<title>")
+	b.WriteString(html.EscapeString(src.Title))
+	b.WriteString("</title>\n<style>")
+	b.WriteString(viewerCSS)
+	b.WriteString("</style>\n</head>\n<body>\n<main class=\"diagram-shell\">\n  <div class=\"diagram-toolbar\">\n    <div class=\"diagram-meta\"><strong>")
+	b.WriteString(html.EscapeString(src.Title))
+	b.WriteString("</strong><span>")
+	b.WriteString(fmt.Sprintf("%d × %d", src.Width, src.Height))
+	b.WriteString("</span></div>\n    <div class=\"diagram-actions\"><button type=\"button\" data-download=\"svg\">Download SVG</button><button type=\"button\" data-download=\"png\">Download PNG</button></div>\n  </div>\n  <div class=\"diagram-canvas\">")
+	b.WriteString(src.SVG)
+	b.WriteString("</div>\n</main>\n<script>\n")
+	b.WriteString(fmt.Sprintf(`const diagram=document.querySelector("[%s]");const source=()=>new XMLSerializer().serializeToString(diagram);const save=(blob,name)=>{const link=document.createElement("a");link.href=URL.createObjectURL(blob);link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(link.href),0)};document.querySelector('[data-download="svg"]').addEventListener("click",()=>save(new Blob([source()],{type:"image/svg+xml"}),"diagram.svg"));document.querySelector('[data-download="png"]').addEventListener("click",()=>{const image=new Image();const url=URL.createObjectURL(new Blob([source()],{type:"image/svg+xml"}));image.onload=()=>{const canvas=document.createElement("canvas");canvas.width=%d;canvas.height=%d;canvas.getContext("2d").drawImage(image,0,0);canvas.toBlob(blob=>{URL.revokeObjectURL(url);if(blob)save(blob,"diagram.png")},"image/png")};image.src=url});`, sourceMarker, src.Width, src.Height))
+	b.WriteString("\n</script>\n</body>\n</html>\n")
+	return []byte(b.String())
+}
+
+func ParseSource(raw []byte, filename string) (Source, error) {
 	trimmed := bytes.TrimPrefix(raw, []byte{0xEF, 0xBB, 0xBF})
 	cleaned := strings.TrimSpace(xmlDeclPattern.ReplaceAllString(string(trimmed), ""))
 	if cleaned == "" {
-		return diagramSource{}, fmt.Errorf("%s: expected exactly one root <svg> element", filename)
+		return Source{}, fmt.Errorf("%s: expected exactly one root <svg> element", filename)
 	}
 	if strings.Contains(cleaned, "<![CDATA[") {
-		return diagramSource{}, fmt.Errorf("%s: CDATA sections are not allowed in SVG", filename)
+		return Source{}, fmt.Errorf("%s: CDATA sections are not allowed in SVG", filename)
 	}
 
 	if _, err := svgkit.ValidateSVG([]byte(cleaned)); err != nil {
-		return diagramSource{}, fmt.Errorf("%s: %w", filename, err)
+		return Source{}, fmt.Errorf("%s: %w", filename, err)
 	}
 
 	decoder := xml.NewDecoder(strings.NewReader(cleaned))
@@ -79,17 +117,17 @@ func parseDiagramSource(raw []byte, filename string) (diagramSource, error) {
 			if errors.Is(err, io.EOF) {
 				break
 			}
-			return diagramSource{}, fmt.Errorf("%s: invalid SVG XML: %w", filename, err)
+			return Source{}, fmt.Errorf("%s: invalid SVG XML: %w", filename, err)
 		}
 
 		switch t := tok.(type) {
 		case xml.ProcInst, xml.Directive:
-			return diagramSource{}, fmt.Errorf("%s: XML directives and processing instructions are not allowed in SVG", filename)
+			return Source{}, fmt.Errorf("%s: XML directives and processing instructions are not allowed in SVG", filename)
 		case xml.StartElement:
 			lower := strings.ToLower(t.Name.Local)
 			if !rootSeen {
 				if lower != "svg" {
-					return diagramSource{}, fmt.Errorf("%s: expected exactly one root <svg> element", filename)
+					return Source{}, fmt.Errorf("%s: expected exactly one root <svg> element", filename)
 				}
 				rootSeen = true
 				var hasXMLNS, hasMarker, hasWidth, hasHeight bool
@@ -115,30 +153,30 @@ func parseDiagramSource(raw []byte, filename string) (diagramSource, error) {
 					}
 				}
 				if !hasXMLNS {
-					return diagramSource{}, fmt.Errorf("%s: root SVG must declare xmlns=\"http://www.w3.org/2000/svg\"", filename)
+					return Source{}, fmt.Errorf("%s: root SVG must declare xmlns=\"http://www.w3.org/2000/svg\"", filename)
 				}
 				if !hasMarker {
-					return diagramSource{}, fmt.Errorf("%s: root SVG must declare %s=\"true\"", filename, sourceMarker)
+					return Source{}, fmt.Errorf("%s: root SVG must declare %s=\"true\"", filename, sourceMarker)
 				}
 				if hasWidth || hasHeight {
-					return diagramSource{}, fmt.Errorf("%s: root SVG dimensions must come from viewBox, not width or height", filename)
+					return Source{}, fmt.Errorf("%s: root SVG dimensions must come from viewBox, not width or height", filename)
 				}
 				w, h, err := parsePositiveIntegerViewBox(rawViewBox, filename)
 				if err != nil {
-					return diagramSource{}, err
+					return Source{}, err
 				}
 				width, height = w, h
 			} else {
 				if len(stack) == 0 {
-					return diagramSource{}, fmt.Errorf("%s: expected exactly one root <svg> element", filename)
+					return Source{}, fmt.Errorf("%s: expected exactly one root <svg> element", filename)
 				}
 				if lower == "svg" {
-					return diagramSource{}, fmt.Errorf("%s: nested SVG elements are not supported", filename)
+					return Source{}, fmt.Errorf("%s: nested SVG elements are not supported", filename)
 				}
 			}
 
 			if _, forbidden := forbiddenElements[lower]; forbidden {
-				return diagramSource{}, fmt.Errorf("%s: unsafe <%s> element", filename, t.Name.Local)
+				return Source{}, fmt.Errorf("%s: unsafe <%s> element", filename, t.Name.Local)
 			}
 
 			stack = append(stack, lower)
@@ -159,11 +197,11 @@ func parseDiagramSource(raw []byte, filename string) (diagramSource, error) {
 				val := strings.TrimSpace(attr.Value)
 
 				if strings.HasPrefix(nameLower, "on") {
-					return diagramSource{}, fmt.Errorf("%s: unsafe event handler attribute %s", filename, name)
+					return Source{}, fmt.Errorf("%s: unsafe event handler attribute %s", filename, name)
 				}
 				if nameLower == "id" {
 					if _, dup := ids[val]; dup {
-						return diagramSource{}, fmt.Errorf("%s: duplicate SVG id %q", filename, val)
+						return Source{}, fmt.Errorf("%s: duplicate SVG id %q", filename, val)
 					}
 					ids[val] = struct{}{}
 				}
@@ -171,19 +209,19 @@ func parseDiagramSource(raw []byte, filename string) (diagramSource, error) {
 					safeFragment := strings.HasPrefix(val, "#")
 					safeImage := lower == "image" && dataImagePattern.MatchString(val)
 					if !safeFragment && !safeImage {
-						return diagramSource{}, fmt.Errorf("%s: external SVG reference in %s", filename, name)
+						return Source{}, fmt.Errorf("%s: external SVG reference in %s", filename, name)
 					}
 				}
 				if nameLower == "style" {
 					if err := assertInlineSVGCSS(attr.Value, filename, "attribute "+name); err != nil {
-						return diagramSource{}, err
+						return Source{}, err
 					}
 				}
 			}
 
 		case xml.EndElement:
 			if len(stack) == 0 {
-				return diagramSource{}, fmt.Errorf("%s: unexpected closing tag", filename)
+				return Source{}, fmt.Errorf("%s: unexpected closing tag", filename)
 			}
 			top := stack[len(stack)-1]
 			stack = stack[:len(stack)-1]
@@ -204,14 +242,14 @@ func parseDiagramSource(raw []byte, filename string) (diagramSource, error) {
 			if top == "style" && inStyle > 0 {
 				inStyle--
 				if err := assertInlineSVGCSS(styleBuf.String(), filename, "style"); err != nil {
-					return diagramSource{}, err
+					return Source{}, err
 				}
 				styleBuf.Reset()
 			}
 
 		case xml.CharData:
 			if len(stack) == 0 && len(bytes.TrimSpace(t)) > 0 {
-				return diagramSource{}, fmt.Errorf("%s: expected exactly one root <svg> element", filename)
+				return Source{}, fmt.Errorf("%s: expected exactly one root <svg> element", filename)
 			}
 			if inTitle > 0 {
 				titleBuf.Write(t)
@@ -226,16 +264,16 @@ func parseDiagramSource(raw []byte, filename string) (diagramSource, error) {
 	}
 
 	if title == "" {
-		return diagramSource{}, fmt.Errorf("%s: SVG must contain a non-empty <title>", filename)
+		return Source{}, fmt.Errorf("%s: SVG must contain a non-empty <title>", filename)
 	}
 	if desc == "" {
-		return diagramSource{}, fmt.Errorf("%s: SVG must contain a non-empty <desc>", filename)
+		return Source{}, fmt.Errorf("%s: SVG must contain a non-empty <desc>", filename)
 	}
 	if err := verifyHTML5SVGFragment(cleaned, filename); err != nil {
-		return diagramSource{}, err
+		return Source{}, err
 	}
 
-	return diagramSource{
+	return Source{
 		Width:  width,
 		Height: height,
 		SVG:    cleaned,
@@ -244,16 +282,16 @@ func parseDiagramSource(raw []byte, filename string) (diagramSource, error) {
 }
 
 func verifyHTML5SVGFragment(svg string, filename string) error {
-	z := html.NewTokenizer(strings.NewReader(svg))
+	z := xnethtml.NewTokenizer(strings.NewReader(svg))
 	for {
 		tt := z.Next()
-		if tt == html.ErrorToken {
+		if tt == xnethtml.ErrorToken {
 			if err := z.Err(); err != nil && err != io.EOF {
 				return fmt.Errorf("%s: invalid HTML5 SVG fragment: %w", filename, err)
 			}
 			return nil
 		}
-		if tt == html.StartTagToken || tt == html.SelfClosingTagToken {
+		if tt == xnethtml.StartTagToken || tt == xnethtml.SelfClosingTagToken {
 			nameBytes, hasAttr := z.TagName()
 			lower := strings.ToLower(string(nameBytes))
 			if _, forbidden := forbiddenElements[lower]; forbidden {
@@ -324,31 +362,8 @@ func assertInlineSVGCSS(cssText string, filename string, location string) error 
 	return nil
 }
 
-func hasArchitecturePresetAttr(htmlBytes []byte) bool {
-	z := html.NewTokenizer(bytes.NewReader(htmlBytes))
-	for {
-		tt := z.Next()
-		if tt == html.ErrorToken {
-			return false
-		}
-		if tt == html.StartTagToken {
-			name, hasAttr := z.TagName()
-			if strings.EqualFold(string(name), "html") {
-				for hasAttr {
-					k, v, more := z.TagAttr()
-					hasAttr = more
-					if strings.EqualFold(string(k), "data-blueprint-preset") && string(v) == "architecture" {
-						return true
-					}
-				}
-				return false
-			}
-		}
-	}
-}
-
 func extractDiagramSVG(htmlBytes []byte, filename string) ([]byte, error) {
-	z := html.NewTokenizer(bytes.NewReader(htmlBytes))
+	z := xnethtml.NewTokenizer(bytes.NewReader(htmlBytes))
 	var captured [][]byte
 	var current bytes.Buffer
 	depth := 0
@@ -356,12 +371,12 @@ func extractDiagramSVG(htmlBytes []byte, filename string) ([]byte, error) {
 
 	for {
 		tt := z.Next()
-		if tt == html.ErrorToken {
+		if tt == xnethtml.ErrorToken {
 			break
 		}
 		raw := z.Raw()
 		switch tt {
-		case html.StartTagToken:
+		case xnethtml.StartTagToken:
 			nameBytes, hasAttr := z.TagName()
 			tag := strings.ToLower(string(nameBytes))
 			if capturing {
@@ -387,7 +402,7 @@ func extractDiagramSVG(htmlBytes []byte, filename string) ([]byte, error) {
 					current.Write(raw)
 				}
 			}
-		case html.SelfClosingTagToken:
+		case xnethtml.SelfClosingTagToken:
 			if capturing {
 				current.Write(raw)
 				continue
@@ -403,7 +418,7 @@ func extractDiagramSVG(htmlBytes []byte, filename string) ([]byte, error) {
 					}
 				}
 			}
-		case html.EndTagToken:
+		case xnethtml.EndTagToken:
 			if capturing {
 				current.Write(raw)
 				nameBytes, _ := z.TagName()
@@ -426,4 +441,21 @@ func extractDiagramSVG(htmlBytes []byte, filename string) ([]byte, error) {
 		return nil, fmt.Errorf("%s: expected exactly one Blueprint diagram SVG", filename)
 	}
 	return captured[0], nil
+}
+
+func readRegularHostFile(targetPath string) ([]byte, error) {
+	dir := filepath.Dir(targetPath)
+	root, err := workspace.OpenSafeRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	return workspace.ReadRegularFile(root, filepath.Base(targetPath), 0)
+}
+
+func checkContext(ctx context.Context) error {
+	if ctx == nil {
+		return nil
+	}
+	return ctx.Err()
 }

@@ -1,26 +1,28 @@
 # blueprint
 
-Blueprint turns a conversational brief into a portable Artifact: one managed output project.
-The single static Go binary (`blueprint` / `bp`, `CGO_ENABLED=0`) owns scaffolding, compilation, validation, SSE live preview, PNG export, and Cloudflare deployment.
-The embedded Agent Skill guides coding agents through Preset selection, open visual authoring, chart verification, and rendered acceptance.
+Blueprint turns a conversational brief into a portable static Artifact: one managed output project or standalone file.
+The single static Go binary (`blueprint` / `bp`, `CGO_ENABLED=0`) owns scaffolding, compilation, validation, SSE live preview, SVG/PNG export, and Cloudflare deployment.
+The embedded Agent Skill guides coding agents through Kind selection, open visual authoring, chart verification, and rendered acceptance.
 
 ## Architecture highlights
 
-- Single static binary: Go 1.27 binary with embedded templates, `Reveal.js`, `deck.js`, `resvg.wasm`, and the Agent Skill (`embed.FS`).
-- Open-aesthetics CSS cascade: every visual Preset ships only a zero-specificity `:where(...)` baseline using `--bp-*` custom properties so project `src/style.css` rules win without `!important`.
-- Built-in live preview: `blueprint preview` serves over `127.0.0.1` with `fsnotify` watching and SSE live reload (`/__blueprint/events`).
-- Pure-Go graphics and Markdown: `wazero` with disk-cached AOT `resvg.wasm` renders deterministic PNGs from SVG, and `goldmark` compiles GFM Markdown archives at build time.
-- Native Cloudflare upload: `blueprint deploy` uploads assets directly to Cloudflare Workers Static Assets over HTTP/2 via `blueprint deploy login` (OAuth 2.0 PKCE) or `CLOUDFLARE_API_TOKEN`, and removes deployments with `blueprint deploy --rm`.
+- Single static binary: Go 1.27 binary with embedded templates, `Reveal.js`, `archive-runtime.js`, `resvg.wasm`, and the Agent Skill (`embed.FS`).
+- Closed three-Kind model: `page` (standalone HTML), `slides` (16:9 Reveal.js stage deck), and `docs` (searchable GFM + Mermaid documentation site), plus file-level `.svg` diagram validation, preview, and PNG/SVG export.
+- Sacred `index.html` ownership: `blueprint preview` and `blueprint deploy` serve and publish on-disk HTML as-is without recompiling over it; `blueprint build` refuses to overwrite any non-stamped or hand-edited `index.html` or modified `llms*.txt` sidecar.
+- Open-aesthetics CSS cascade: compiled Kinds ship only a zero-specificity `:where(...)` baseline using `--bp-*` custom properties so project `src/style.css` rules win without `!important`.
+- Built-in live preview: `blueprint preview` (or bare `bp <target>`) serves over `127.0.0.1` with `fsnotify` watching and SSE live reload (`/__blueprint/events`).
+- Pure-Go graphics and Markdown: `wazero` with disk-cached AOT `resvg.wasm` renders deterministic PNGs from SVG, and `goldmark` compiles GFM Markdown and rewrites internal `.md` links at build time.
+- Native Cloudflare upload: `blueprint deploy` stages assets with Cloudflare-native `.assetsignore` support, supports `--dry-run [--json]`, uploads directly to Cloudflare Workers Static Assets over HTTP/2 via `blueprint deploy login` (OAuth 2.0 PKCE) or `CLOUDFLARE_API_TOKEN`, and removes deployments with `blueprint deploy --rm`.
 
 ## Showcase
 
-Open the live Artifact links below to explore selected Preset outputs.
+Open the live Artifact links below to explore selected outputs.
 
-| Pitch | Briefing | Archive |
+| Narrative Page | Interactive Briefing | Documentation Site |
 | --- | --- | --- |
-| [![Lathe pitch](docs/showcase/pitch.png)](https://lathe-ai-native-pitch.samzong.workers.dev/) | [![Blueprint briefing](docs/showcase/briefing.png)](https://blueprint-session-briefing.samzong.workers.dev/) | [![Mosoo archive](docs/showcase/archive.png)](https://mosoo-product-inquiry.samzong.workers.dev/) |
-| [Lathe pitch](https://lathe-ai-native-pitch.samzong.workers.dev/) | [Blueprint briefing](https://blueprint-session-briefing.samzong.workers.dev/) | [Mosoo archive](https://mosoo-product-inquiry.samzong.workers.dev/) |
-| [Lathe](https://github.com/lathe-cli/lathe) · `pitch` | [Blueprint](https://github.com/samzong/blueprint) · `briefing` | [Mosoo](https://github.com/langgenius/mosoo) · `archive` |
+| [![Lathe pitch](docs/showcase/pitch.png)](https://lathe-ai-native-pitch.samzong.workers.dev/) | [![Blueprint briefing](docs/showcase/briefing.png)](https://blueprint-session-briefing.samzong.workers.dev/) | [![Mosoo docs](docs/showcase/archive.png)](https://mosoo-product-inquiry.samzong.workers.dev/) |
+| [Lathe pitch](https://lathe-ai-native-pitch.samzong.workers.dev/) | [Blueprint briefing](https://blueprint-session-briefing.samzong.workers.dev/) | [Mosoo docs](https://mosoo-product-inquiry.samzong.workers.dev/) |
+| [Lathe](https://github.com/lathe-cli/lathe) · `page` | [Blueprint](https://github.com/samzong/blueprint) · `page` | [Mosoo](https://github.com/langgenius/mosoo) · `docs` |
 
 ## Install
 
@@ -55,10 +57,10 @@ Run `blueprint skill install --help` for scope, dry-run, and force flags.
 ### With a coding agent
 
 After installation, paste one of these requests into your coding agent.
-The agent selects the Preset, writes the source files, and runs the CLI.
+The agent selects the Kind, writes the source files, and runs the CLI.
 
 - "Use Blueprint to turn the attached sales data into an HTML dashboard in `.local/sales-report`. Show trends and explain the main changes. Open the local preview."
-- "Use Blueprint to map this repository's architecture in `.local/system-map`. Trace the actual code, draw the system boundaries, and preview the diagram."
+- "Use Blueprint to draw this repository's architecture diagram as `.local/system-map/diagram.svg`, validate it, and export a PNG."
 - "Use Blueprint to create a six-slide presentation about this project in `.local/project-talk`. Add speaker notes and open the preview."
 
 For an existing page, ask: "Preview `.local/sales-report` in my browser."
@@ -66,78 +68,72 @@ After review, you can ask: "Deploy `.local/sales-report` with password protectio
 
 ### From the terminal
 
-The `html` Preset creates starter files in an empty directory.
-`blueprint new` (alias `create`) creates or rebuilds any Preset, and bare `bp <target>` opens live preview directly for managed projects, HTML, or Markdown.
+`blueprint init` (alias `new`) creates or adopts an Artifact, `blueprint build` compiles `slides` or `docs` from `src/`, and bare `bp <target>` opens live preview directly for managed projects, HTML, Markdown, or `.svg` diagrams.
 
 ```bash
-blueprint new html .local/demo
+blueprint init .local/demo
 blueprint check .local/demo
 blueprint preview .local/demo --open
 ```
 
-Preview stays in the foreground until `SIGINT` or `SIGTERM` and reloads the browser over SSE when source files change.
+Preview stays in the foreground until `SIGINT` or `SIGTERM` and reloads the browser over SSE when files change.
 `--open` launches the default browser.
 Keep `.local/` ignored in Git when you use it for Artifacts.
 
-Source-compiled Presets compile agent-authored files under `src/`:
+Compilable Kinds compile agent-authored files under `src/`:
 
-| Preset | Required sources | Optional sources |
-| --- | --- | --- |
-| `architecture` | `src/diagram.svg` | `src/style.css` |
-| `pitch` | `src/pitch.json`, `src/sections.html` | `src/style.css`, local images |
-| `briefing` | `src/briefing.json`, `src/slides.html` | `src/style.css`, `src/assets/` |
-| `slides` | `src/slides.json`, `src/slides.html` (or configured locale HTML) | `src/style.css`, `src/locales/`, `src/assets/` |
-| `archive` | `src/archive.json`, `src/docs/**/*.md` | `src/style.css` |
+| Kind | Init flag | Required sources | Optional sources |
+| --- | --- | --- | --- |
+| `slides` | `blueprint init --slides <dir>` | `src/slides.json`, `src/slides.html` (or configured locale HTML) | `src/style.css`, `src/locales/`, `src/assets/` |
+| `docs` | `blueprint init --docs <dir>` | `src/docs.json` (or legacy `src/archive.json`), `src/docs/**/*.md` | `src/style.css` |
 
-After writing the sources, run `blueprint create <preset> <output>`, `blueprint check <output>`, and `blueprint preview <output> --open`.
+After writing sources under `src/`, run `blueprint build <dir>`, `blueprint check <dir>`, and `blueprint preview <dir> --open`.
 
-## Presets
+## Kinds and SVG diagrams
 
-A Preset defines the Artifact contract.
+A Kind defines the project contract.
 A Theme defines a reusable visual system within that contract.
 See [CONTEXT.md](CONTEXT.md) for canonical terminology and [docs/architecture/live/blueprint.mmd](docs/architecture/live/blueprint.mmd) for system boundaries.
 
-| Preset | Delivery | Summary |
+| Target | Delivery | Summary |
 | --- | --- | --- |
-| `html` | Static directory | Agent-authored semantic HTML with optional user Theme or [HTML baseline](skill/blueprint/references/html-baseline.md) |
-| `architecture` | Single HTML + SVG/PNG export | Agent-authored `src/diagram.svg` wrapped in a review shell with `wazero` `resvg` PNG export |
-| `pitch` | Single HTML | Scroll story with open `<section>` authoring, `--bp-*` tokens, `deck.js`, and `src/style.css` |
-| `briefing` | Single HTML | Full-screen slide deck with open `<section>` authoring, `--bp-*` tokens, `deck.js`, and `src/style.css` |
-| `slides` | Single HTML | `Reveal.js` `1920x1080` presentation with multi-locale switching, speaker notes, and unrestricted `src/style.css` |
-| `archive` | Static directory (`index.html`, `llms.txt`, `llms-full.txt`) | Neutral default `goldmark` GFM Markdown reader with search, relative link checks, ZIP export, and optional `--theme win98-web` or `archive.json` `"theme"` |
+| `page` | Static HTML (single-file or directory) | Agent-authored semantic HTML (dashboards, reports, explainers, scroll stories, interactive concepts) with optional user Theme or [HTML baseline](skill/blueprint/references/html-baseline.md) |
+| `slides` | Single HTML | `Reveal.js` `1920x1080` stage presentation with multi-locale switching, speaker notes, and unrestricted `src/style.css` |
+| `docs` | Static bundle (`index.html`, `llms.txt`, `llms-full.txt`) | Go-compiled `goldmark` GFM Markdown documentation site with search, rewritten internal `.md` links, lazy Mermaid diagrams, and ZIP export |
+| `<file.svg>` | Standalone SVG + PNG export | File-level diagram validation (`blueprint check`), isolated viewer (`blueprint preview`), and `wazero` `resvg` PNG/SVG export (`blueprint export`) |
 
-For `architecture`, export the canonical SVG or a rasterized PNG directly from the CLI:
+For any Blueprint SVG diagram (or legacy directory with `src/diagram.svg`):
 
 ```bash
-blueprint export .local/system-map --format svg
-blueprint export .local/system-map --format png
+blueprint check diagram.svg
+blueprint preview diagram.svg --open
+blueprint export diagram.svg --format png
 ```
 
 ### Universal user Themes (`STYLE.md`)
 
-User Themes work across all five visual Presets: `html`, `slides`, `pitch`, `briefing`, and `archive`.
+User Themes work across all three Kinds: `page`, `slides`, and `docs`.
 Store user Themes under `$BLUEPRINT_CONFIG_DIR/themes/<id>/` (default `~/.config/blueprint/themes/<id>/`).
 Only `STYLE.md` is required.
-Optional `theme.json` declares `preset`, `mode`, `description`, `palettes`, and local `brand` metadata.
+Optional `theme.json` declares `kind`, `mode`, `description`, `palettes`, and local `brand` metadata.
 See [user Themes](skill/blueprint/references/user-themes.md) for the schema and contrast rules.
 
 ```bash
 blueprint theme list
 blueprint theme check my-theme
 blueprint theme use my-theme
-blueprint create slides .local/talk --theme my-theme
-blueprint create html .local/plain --no-theme
+blueprint init --slides .local/talk --theme my-theme
+blueprint init .local/plain --no-theme
 blueprint theme use --clear
 ```
 
-Applying a Theme snapshots controlled files into `<output>/.blueprint/theme/`, records its ID and SHA-256 digest in `.blueprint.json`, and maps `theme.json` `palettes` into zero-specificity `--bp-*` custom properties across `slides`, `pitch`, `briefing`, and `archive`.
-Legacy built-in names (`dify-x`, `paper-mint`, `briefing`, `win98-web`) remain accepted via `--theme` or source JSON `"theme"` as optional `--bp-*` token presets for backward compatibility.
-Blueprint loads user Themes only from the user configuration directory via `--theme` or a compatible default Theme, never from project repositories or source JSON `"theme"` fields.
+Applying a Theme snapshots controlled files into `<output>/.blueprint/theme/`, records its ID and SHA-256 digest in `.blueprint.json`, and maps `theme.json` `palettes` into zero-specificity `--bp-*` custom properties across `slides` and `docs`.
+Blueprint loads user Themes only from the user configuration directory via `--theme` or a compatible default Theme, never from untrusted project repositories.
 
 ### Acceptance and chart screening
 
 `blueprint check` proves structure and source freshness, not visual quality or factual freshness.
-Before delivering `html`, the agent follows [rendered acceptance](skill/blueprint/references/rendered-acceptance.md).
+Before delivering `page`, the agent follows [rendered acceptance](skill/blueprint/references/rendered-acceptance.md).
 For charts, the agent follows [chart method](skill/blueprint/references/chart-method.md) and [chart verification](skill/blueprint/references/chart-verification.md) and runs numeric palette screening:
 
 ```bash
@@ -150,30 +146,32 @@ Use `--kind sequential|diverging|status|mark|text` and `--surface '#hex'` for th
 ## Preview and discover existing Artifacts
 
 `blueprint list` discovers managed projects in parallel under the current directory and shows deployment protection, active user Theme, and last update time.
+Existing `.blueprint.json` files (`schemaVersion: 1`) from earlier Blueprint versions remain readable and deployable with zero migration.
 Use `--root <path>` for another directory, `--deployed` for deployment records, and `--json` for machine-readable output.
 
 `blueprint preview <file.html> --open` isolates an unmanaged single file in a temporary directory so sibling files stay hidden unless you pass a safe `--root <dir>`.
 `--root` rejects broad directories such as `$HOME`, `/`, and `~/Downloads`.
 For managed Artifacts, `blueprint preview` and `blueprint deploy` serve and publish existing pre-0.4, custom, or hand-edited `index.html` files as-is without recompiling `src/` over them.
-`blueprint create` requires `--force` before overwriting any non-compiler `index.html`.
 
 ## Deploy
 
 Sign in interactively with `blueprint deploy login` (check with `blueprint deploy status`, sign out with `blueprint deploy logout`), or set `CLOUDFLARE_API_TOKEN` with the `Workers Scripts: Edit` permission for CI and non-interactive shells.
+Inspect staged files offline first with `blueprint deploy <target> --dry-run --json`.
 Blueprint uploads static assets directly to Cloudflare Workers Static Assets over HTTP/2 using SHA-256 bucket deduplication, and removes published Workers with `blueprint deploy --rm [target]`.
 New Cloudflare accounts also need a one-time `workers.dev` subdomain registration in the [Cloudflare dashboard](https://dash.cloudflare.com/?to=/:account/workers-and-pages).
 
 After reviewing the preview, deploy an explicit target:
 
 ```bash
+blueprint deploy .local/demo --dry-run --json
 blueprint deploy .local/demo --name repo-task
 blueprint deploy ~/Downloads/artifact.html
 blueprint deploy ./exported-site --no-track
 blueprint deploy --project demo
 ```
 
-Managed projects publish their built output, verify the HTTPS URL, and record the deployment in `.blueprint.json`.
-Directory deployment blocks broad paths, skips dotfiles and `node_modules`, rejects symbolic links, and limits each asset to 25 MiB.
+Managed projects publish their built output on disk, verify the HTTPS URL, and record the deployment in `.blueprint.json`.
+Self-contained single-file HTML entries stage only `index.html` (plus `llms.txt` / `llms-full.txt` for `docs`). Multi-file directory deployments honor `.assetsignore`, skip dotfiles, `node_modules`, and unreferenced `src/`, reject symbolic links, limit each asset to 25 MiB, and block broad paths.
 
 ### Password protection
 
@@ -201,7 +199,6 @@ CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o ./blueprint ./cmd/blueprint
 - [tetratelabs/wazero](https://github.com/tetratelabs/wazero) and [resvg](https://github.com/linebender/resvg) for zero-CGo SVG-to-PNG rendering
 - [yuin/goldmark](https://github.com/yuin/goldmark) for compile-time GFM Markdown rendering
 - [tdewolff/parse](https://github.com/tdewolff/parse) for zero-allocation CSS and URL lexing
-- [a-h/templ](https://github.com/a-h/templ) for type-safe Go HTML templates
 - [Charm](https://charm.land/) (`bubbletea/v2`, `fang/v2`, `huh/v2`, `lipgloss/v2`) for CLI and TUI UX
 - [kitup](https://github.com/lathe-cli/kitup) for Agent Skill installation
 - [Reveal.js](https://revealjs.com/) for stage presentations

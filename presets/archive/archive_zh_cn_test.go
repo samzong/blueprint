@@ -15,13 +15,13 @@ func TestArchiveZhCNLabels(t *testing.T) {
 	writeTestFile(t, root, "src/archive.json", `{"title":"中文知识库","lang":"zh-CN"}`)
 	writeTestFile(t, root, "src/docs/README.md", "# 概览\n\n这是中文文档内容。\n")
 
-	p := New()
-	entry, err := p.Create(catalog.BuildContext{
+	h := New()
+	entry, err := h.Build(catalog.BuildContext{
 		Context:     context.Background(),
 		ProjectRoot: root,
 	})
 	if err != nil {
-		t.Fatalf("Create zh-CN archive failed: %v", err)
+		t.Fatalf("Build zh-CN docs failed: %v", err)
 	}
 	htmlBytes, err := os.ReadFile(entry)
 	if err != nil {

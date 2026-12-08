@@ -1,6 +1,6 @@
-# Preset: slides
+# Kind: slides
 
-Use this contract for stage presentations, conference talks, speaker decks, and any request that explicitly names Reveal.js.
+Use this contract for 16:9 stage presentations, conference talks, speaker decks, and any request that explicitly names Reveal.js.
 Reveal.js owns presentation state on a `1920x1080` stage.
 The compiler owns the document wrapper, runtime, optional deck chrome, multi-locale switching, validation, and portable output.
 
@@ -20,7 +20,7 @@ The compiler owns the document wrapper, runtime, optional deck chrome, multi-loc
 
 `slides.json` requires `title`.
 `lang` is optional and defaults to `en`.
-`theme` is optional. Omit it to author custom aesthetics in `src/style.css` over the thin `:where(...)` `--bp-*` baseline, pass a legacy `--bp-*` token preset such as `dify-x` or `paper-mint`, or set a project-local CSS label. This field never reads `$BLUEPRINT_CONFIG_DIR`. Apply a user Theme with CLI `--theme <id>` instead.
+`theme` is optional. Omit it to author custom aesthetics in `src/style.css` over the thin `:where(...)` `--bp-*` baseline, or apply a saved user Theme with CLI `--theme <id>`. If `slides.json` sets `"theme"`, it must name a valid saved user Theme in `$BLUEPRINT_CONFIG_DIR/themes/<id>/` (unknown theme names fail compilation).
 
 ```json
 {
@@ -100,20 +100,22 @@ Author unrestricted custom typography, grids, dark slides, and visual layouts in
 
 - Outline the narrative before writing markup.
 - Give every slide one repeatable claim and one visual job.
-- Let the talk length and narrative determine the slide count; split a slide before its content crowds the viewport. `blueprint check` enforces a static capacity budget of 1600 visible characters, 8 top-level list items, and 3 list nesting levels per leaf `<section>` unless `data-density="allow"` is set.
+- Let the talk length and narrative determine the slide count; split a slide before its content crowds the viewport. `blueprint build` and `blueprint check` enforce a static capacity budget of 1600 visible characters, 8 top-level list items, and 3 list nesting levels per leaf `<section>` unless `data-density="allow"` is set.
 - Keep body copy readable from a room and move supporting detail into speaker notes.
 - Prefer diagrams, comparisons, metrics, product evidence, and real visual assets over bullet walls.
 - Put volatile claims, release facts, security claims, and quantitative evidence in compact source notes and keep caveats in speaker notes.
 - Write complete speaker notes for timed or externally presented decks.
 - Make sure that every dated or volatile claim matches current sources before presenting it as current.
 
-## Build
+## Initialize and build
 
 ```bash
-blueprint create slides <project> [--theme <id> | --no-theme]
-blueprint check <project>/index.html
-blueprint preview <project>/index.html --open
+blueprint init --slides <project> [--theme <id> | --no-theme]
+blueprint build <project>
+blueprint check <project>
+blueprint preview <project> --open
 ```
 
+`blueprint build` refuses to overwrite any existing `index.html` without an intact `blueprint:stamp` for `slides`.
 Preview only the generated root `index.html`.
 Test arrow navigation, `F` fullscreen toggling, overview, fragments, speaker view, every configured language, brand contrast on dark slides, images, and `?print-pdf` before delivery.

@@ -42,11 +42,16 @@ func loadArchiveSource(projectRoot string) (archiveConfig, []ArchiveDocument, []
 	}
 	defer root.Close()
 
-	configBytes, err := workspace.ReadRegularFile(root, "src/archive.json", 1024*1024)
-	if err != nil {
-		return archiveConfig{}, nil, nil, fmt.Errorf("src/archive.json: %w", err)
+	configRel := "src/docs.json"
+	configBytes, err := workspace.ReadRegularFile(root, configRel, 1024*1024)
+	if errors.Is(err, fs.ErrNotExist) {
+		configRel = "src/archive.json"
+		configBytes, err = workspace.ReadRegularFile(root, configRel, 1024*1024)
 	}
-	cfg, err := parseArchiveConfig(configBytes, "src/archive.json", projectRoot)
+	if err != nil {
+		return archiveConfig{}, nil, nil, fmt.Errorf("%s: %w", configRel, err)
+	}
+	cfg, err := parseArchiveConfig(configBytes, configRel, projectRoot)
 	if err != nil {
 		return archiveConfig{}, nil, nil, err
 	}
@@ -66,7 +71,7 @@ func loadArchiveSource(projectRoot string) (archiveConfig, []ArchiveDocument, []
 
 	rawContents := make(map[string]string, len(docPaths))
 	sourceFiles := make([]string, 0, len(docPaths)+2)
-	sourceFiles = append(sourceFiles, "src/archive.json")
+	sourceFiles = append(sourceFiles, configRel)
 
 	for _, dp := range docPaths {
 		rel := "src/docs/" + dp
@@ -433,4 +438,15 @@ func buildAgentDocuments(cfg archiveConfig, docs []ArchiveDocument) (string, str
 	}
 
 	return strings.Join(indexLines, "\n"), strings.Join(fullLines, "\n")
+}
+
+func isInsideDir(baseDir, candidate string) bool {
+	rel, err := filepath.Rel(baseDir, candidate)
+	if err != nil {
+		return false
+	}
+	if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+		return false
+	}
+	return true
 }

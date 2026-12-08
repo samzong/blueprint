@@ -1,19 +1,19 @@
 # Blueprint shared design system
 
 This document has two parts.
-Part 1 defines runtime cascade and accessibility invariants that always apply across compiled visual Presets.
+Part 1 defines runtime cascade and accessibility invariants that always apply across compiled Kinds (`slides` and `docs`).
 Part 2 defines starter palette and typography defaults that apply only when no active user Theme (`STYLE.md`) or explicit user visual direction overrides them.
 
 ## Part 1: Runtime cascade and accessibility invariants
 
-These rules always apply across compiled Presets (`pitch`, `briefing`, `slides`, and `archive`).
+These rules always apply across compiled Kinds (`slides` and `docs`).
 
 ### Cascade and custom property slots
 
-Every compiled visual Preset exposes `--bp-*` CSS custom property slots in a zero-specificity runtime shell before `src/style.css`:
+Every compiled Kind exposes `--bp-*` CSS custom property slots in a zero-specificity runtime shell before `src/style.css`:
 
-- In `pitch`, `briefing`, and `slides`, runtime styles sit inside `@layer blueprint-runtime` and `:where(...)` selectors before `src/style.css`.
-- In `archive`, the reader shell uses `:where(...)` selectors with `--bp-*` custom properties before `src/style.css`.
+- In `slides`, runtime styles sit inside `@layer blueprint-runtime` and `:where(...)` selectors before `src/style.css`.
+- In `docs`, the reader shell uses `:where(...)` selectors with `--bp-*` custom properties before `src/style.css`.
 - Authoring rules in `src/style.css` override the runtime shell without `!important`.
 - Portable builds reject external CSS `@import` statements, remote font URLs, `file://` URLs, and `</style` tags.
 
@@ -36,13 +36,11 @@ Every compiled visual Preset exposes `--bp-*` CSS custom property slots in a zer
 - Use inline SVG for icons in single-file builds (`currentColor`, `1.5px` stroke width, `18px` to `20px` default size).
 - Do not use emoji as interface icons.
 - Prefer CSS transitions, and honor `prefers-reduced-motion`.
-- Do not add unrequested CTA, contact, or approval slides in `briefing`.
 
 ## Part 2: Default unthemed starter palette and typography
 
 Apply this section only when no active user Theme (`STYLE.md`) and no explicit user visual direction sets fonts, colors, or container widths.
 When a user Theme is active, `<output>/.blueprint/theme/STYLE.md` owns palette, typography, spacing, and surface styling.
-Legacy built-in names (`dify-x`, `paper-mint`, `briefing`, `win98-web`) remain accepted as optional `--bp-*` token presets for backward compatibility, not as required choices.
 
 ### Starter typography and widths
 

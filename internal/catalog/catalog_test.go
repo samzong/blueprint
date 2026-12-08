@@ -2,28 +2,45 @@ package catalog
 
 import "testing"
 
-func TestCanonicalPresetIDs(t *testing.T) {
-	ids := AllIDs()
-	if len(ids) != 6 {
-		t.Fatalf("expected 6 canonical presets, got %d", len(ids))
+func TestCanonicalKindsAndLegacyNormalization(t *testing.T) {
+	kinds := AllIDs()
+	if len(kinds) != 3 {
+		t.Fatalf("expected 3 canonical kinds, got %d", len(kinds))
 	}
-	for _, id := range ids {
-		if !IsValidPreset(string(id)) {
-			t.Fatalf("expected %q to be valid", id)
+	for _, kind := range kinds {
+		if !IsValidKind(string(kind)) {
+			t.Fatalf("expected %q to be valid", kind)
 		}
 	}
-	if IsValidPreset("nonexistent") {
-		t.Fatal("expected unknown preset to be invalid")
+	if IsValidKind("nonexistent") || IsValidKind("html") || IsValidKind("pitch") {
+		t.Fatal("expected unknown or legacy preset name not to be a canonical kind")
 	}
-	if ResolveAlias("deck") != PresetSlides {
-		t.Fatalf("expected deck alias to resolve to %q, got %q", PresetSlides, ResolveAlias("deck"))
+
+	legacyCases := map[string]Kind{
+		"html":           KindPage,
+		"architecture":   KindPage,
+		"pitch":          KindPage,
+		"briefing":       KindPage,
+		"dossier":        KindPage,
+		"prototype-lite": KindPage,
+		"prototype-full": KindPage,
+		"progress":       KindPage,
+		"slides":         KindSlides,
+		"archive":        KindDocs,
 	}
-	for _, retired := range []string{"prototype-lite", "prototype-full", "dossier", "progress"} {
-		if !IsRetiredPreset(retired) || IsValidPreset(retired) {
-			t.Fatalf("expected %q to be retired and not active", retired)
+	for raw, want := range legacyCases {
+		got, ok := NormalizeLegacyPreset(raw)
+		if !ok || got != want {
+			t.Fatalf("NormalizeLegacyPreset(%q) = (%q, %v), want (%q, true)", raw, got, ok, want)
 		}
 	}
-	if IsRetiredPreset(string(PresetHTML)) || IsRetiredPreset("nonexistent") {
-		t.Fatal("active or unknown preset must not be marked retired")
+	if _, ok := NormalizeLegacyPreset("nonexistent"); ok {
+		t.Fatal("expected unknown legacy preset to fail normalization")
+	}
+	if !MatchesStampKind("archive", KindDocs) || !MatchesStampKind("docs", KindDocs) {
+		t.Fatal("expected docs to match both docs and legacy archive stamps")
+	}
+	if !MatchesStampKind("slides", KindSlides) || MatchesStampKind("docs", KindSlides) {
+		t.Fatal("unexpected slides stamp kind match")
 	}
 }

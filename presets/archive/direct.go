@@ -1,7 +1,6 @@
 package archive
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"os"
@@ -122,8 +121,7 @@ func StageMarkdown(ctx context.Context, targetPath, dst string) (catalog.SiteOut
 	styleBlock := "<style>\n" + strings.TrimSpace(archiveBaseCSS) + "\n</style>"
 	scriptBlock := "<script>\nconst ARCHIVE = " + payloadJSON + ";\n" + runtimeJS + "\n</script>"
 
-	var buf bytes.Buffer
-	err = archivePage(templateData{
+	rendered := renderArchiveHTML(templateData{
 		Title:       cfg.Title,
 		Lang:        cfg.Lang,
 		SourceHash:  "direct",
@@ -131,13 +129,13 @@ func StageMarkdown(ctx context.Context, targetPath, dst string) (catalog.SiteOut
 		StyleBlock:  styleBlock,
 		InitialHTML: docs[0].HTML,
 		ScriptBlock: scriptBlock,
-	}).Render(ctx, &buf)
-	if err != nil {
-		return catalog.SiteOutput{}, fmt.Errorf("render archive HTML: %w", err)
-	}
-
-	stampedHTML := htmlkit.InjectBuildStamp(buf.Bytes(), string(catalog.PresetArchive), "direct")
+	})
 	llmsIndex, llmsFull := buildAgentDocuments(cfg, docs)
+	withOutputs := htmlkit.InjectOutputsMeta(rendered, map[string]string{
+		"llms.txt":      sha256Hex([]byte(llmsIndex)),
+		"llms-full.txt": sha256Hex([]byte(llmsFull)),
+	})
+	stampedHTML := htmlkit.InjectBuildStamp(withOutputs, string(catalog.KindDocs), "direct")
 
 	if err := os.MkdirAll(dstAbs, 0755); err != nil {
 		return catalog.SiteOutput{}, err

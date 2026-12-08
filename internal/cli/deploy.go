@@ -3,11 +3,13 @@ package cli
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"unicode"
 
@@ -94,6 +96,22 @@ type deployConfig struct {
 	NoTrack   bool
 	AllowRepo bool
 	Remove    bool
+	DryRun    bool
+	AsJSON    bool
+}
+
+type dryRunFile struct {
+	Path   string `json:"path"`
+	Size   int64  `json:"size"`
+	SHA256 string `json:"sha256"`
+}
+
+type dryRunReport struct {
+	Worker     string       `json:"worker"`
+	Kind       string       `json:"kind"`
+	Entry      string       `json:"entry"`
+	SingleFile bool         `json:"singleFile"`
+	Files      []dryRunFile `json:"files"`
 }
 
 func deployCommand(o Options) *cobra.Command {
@@ -108,29 +126,64 @@ func deployCommand(o Options) *cobra.Command {
 	cmd.Flags().BoolVar(&cfg.NoTrack, "no-track", false, "Do not record deployment metadata")
 	cmd.Flags().BoolVar(&cfg.AllowRepo, "allow-repo", false, "Allow deploying a repository root")
 	cmd.Flags().BoolVar(&cfg.Remove, "rm", false, "Remove a deployed Artifact from Cloudflare Workers")
+	cmd.Flags().BoolVar(&cfg.DryRun, "dry-run", false, "Stage files and inspect what would be deployed without uploading")
 	cmd.MarkFlagsMutuallyExclusive("protect", "public")
 	cmd.MarkFlagsMutuallyExclusive("rotate-credentials", "public")
 	cmd.MarkFlagsMutuallyExclusive("rm", "protect")
 	cmd.MarkFlagsMutuallyExclusive("rm", "public")
 	cmd.MarkFlagsMutuallyExclusive("rm", "rotate-credentials")
+	cmd.MarkFlagsMutuallyExclusive("rm", "dry-run")
 	cmd.AddCommand(deployLoginCommand(o), deployLogoutCommand(o), deployStatusCommand(o), credentialsCommand(o))
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		project, _ := cmd.Flags().GetString("project")
+		asJSON, _ := cmd.Flags().GetBool("json")
+		cfg.AsJSON = asJSON
 		if cfg.Remove {
-			asJSON, _ := cmd.Flags().GetBool("json")
 			return o.runUndeploy(cmd, args, project, cfg.Name, cfg.Account, asJSON)
 		}
 		t, err := o.selectTarget(cmd.Context(), actionDeploy, args, project)
 		if err != nil {
 			return err
 		}
-		_, _, err = o.deployTarget(cmd.Context(), t, cfg)
+		_, _, err = o.deployTarget(cmd.Context(), cmd, t, cfg)
 		return err
 	}
 	return cmd
 }
 
-func (o Options) deployTarget(ctx context.Context, t *target, cfg deployConfig) (*delivery.DeployResult, bool, error) {
+func collectStagedFiles(stageDir string) ([]dryRunFile, error) {
+	files := []dryRunFile{}
+	err := filepath.WalkDir(stageDir, func(p string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if d.IsDir() {
+			return nil
+		}
+		rel, err := filepath.Rel(stageDir, p)
+		if err != nil {
+			return err
+		}
+		data, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		sum := sha256.Sum256(data)
+		files = append(files, dryRunFile{
+			Path:   filepath.ToSlash(rel),
+			Size:   int64(len(data)),
+			SHA256: hex.EncodeToString(sum[:]),
+		})
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
+	return files, nil
+}
+
+func (o Options) deployTarget(ctx context.Context, cmd *cobra.Command, t *target, cfg deployConfig) (*delivery.DeployResult, bool, error) {
 	sourceRoot := t.Path
 	if !t.Directory {
 		sourceRoot = filepath.Dir(t.Path)
@@ -173,7 +226,7 @@ func (o Options) deployTarget(ctx context.Context, t *target, cfg deployConfig) 
 		return nil, false, err
 	}
 	reportStatus := func(message string) {
-		if o.Interactive {
+		if o.Interactive && !cfg.DryRun {
 			fmt.Fprintln(o.Err, tui.RenderDeployStep(message))
 		}
 	}
@@ -183,9 +236,38 @@ func (o Options) deployTarget(ctx context.Context, t *target, cfg deployConfig) 
 		return nil, false, err
 	}
 	defer os.RemoveAll(stage)
-	site, err := stageTarget(ctx, t, stage)
+	site, err := stageTarget(ctx, t, stage, true)
 	if err != nil {
 		return nil, false, err
+	}
+	if cfg.DryRun {
+		stagedFiles, err := collectStagedFiles(site.RootDir)
+		if err != nil {
+			return nil, false, err
+		}
+		kindName := string(catalog.KindPage)
+		if t.Project != nil {
+			kindName = string(t.Project.Manifest.Kind)
+		} else if t.Kind == kindMarkdown {
+			kindName = string(catalog.KindDocs)
+		} else if t.Kind == kindSVG {
+			kindName = "svg"
+		}
+		report := dryRunReport{
+			Worker:     worker,
+			Kind:       kindName,
+			Entry:      t.Entry,
+			SingleFile: site.SingleFile,
+			Files:      stagedFiles,
+		}
+		if cfg.AsJSON && cmd != nil {
+			return nil, false, printReport(cmd, report)
+		}
+		fmt.Fprintf(o.Out, "Dry run for %s (%s, %d files)\n", tui.Line(worker), kindName, len(stagedFiles))
+		for _, f := range stagedFiles {
+			fmt.Fprintf(o.Out, "  %s  %d B  %s\n", tui.Line(f.Path), f.Size, f.SHA256[:12])
+		}
+		return nil, false, nil
 	}
 	previous := (*workspace.Deployment)(nil)
 	if t.Project != nil {
@@ -200,28 +282,7 @@ func (o Options) deployTarget(ctx context.Context, t *target, cfg deployConfig) 
 	if err != nil {
 		return nil, false, err
 	}
-	if previous != nil && previous.Credentials != nil {
-		legacyAccountID := resolved.ID
-		if previous.Account != "" && previous.Account != requestedAccount {
-			legacy, err := o.resolveAccount(ctx, previous.Account)
-			if err != nil {
-				return nil, false, err
-			}
-			legacyAccountID = legacy.ID
-		}
-		if _, err := workspace.SaveCredentials(legacyAccountID, previous.WorkerName, *previous.Credentials); err != nil {
-			return nil, false, err
-		}
-		migrated := *previous
-		isProtected := true
-		migrated.Protected, migrated.Account, migrated.Credentials = &isProtected, legacyAccountID, nil
-		if err := workspace.RecordDeployment(t.Project.Root, migrated); err != nil {
-			return nil, false, err
-		}
-		previous = &migrated
-		fmt.Fprintln(o.Err, "Migrated legacy credentials to the local credential store. Rotate credentials if the manifest was committed.")
-	}
-	protected := cfg.Protect || cfg.Rotate || previous != nil && (previous.Credentials != nil || previous.Protected != nil && *previous.Protected)
+	protected := cfg.Protect || cfg.Rotate || previous != nil && previous.Protected != nil && *previous.Protected
 	if cfg.Public {
 		protected = false
 	}
@@ -284,13 +345,14 @@ func (o Options) deployTarget(ctx context.Context, t *target, cfg deployConfig) 
 	}
 	if !cfg.NoTrack && (t.Project != nil || t.Directory) {
 		if t.Project == nil {
-			if _, err := workspace.RecordProject(t.Path, catalog.PresetHTML, t.Entry, version.Version, workspace.RecordOptions{}); err != nil {
+			if _, err := workspace.RecordProject(t.Path, catalog.KindPage, t.Entry, version.Version, workspace.RecordOptions{}); err != nil {
 				return nil, false, err
 			}
 		}
 		if err := workspace.RecordDeployment(sourceRoot, workspace.Deployment{Account: result.AccountID, Protected: &protected, Provider: "cloudflare-workers", URL: result.URL, WorkerName: worker}); err != nil {
 			return nil, false, err
 		}
+		workspace.IndexProjectPath(sourceRoot)
 	}
 	if o.Interactive {
 		copied := copyToClipboard(result.URL)

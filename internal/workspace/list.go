@@ -22,7 +22,7 @@ type ListOptions struct {
 type ProjectSummary struct {
 	Path        string  `json:"path"`
 	Name        string  `json:"name,omitempty"`
-	Preset      string  `json:"preset,omitempty"`
+	Kind        string  `json:"kind,omitempty"`
 	ProjectID   string  `json:"projectId,omitempty"`
 	Entry       string  `json:"entry,omitempty"`
 	CreatedWith string  `json:"createdWith,omitempty"`
@@ -38,7 +38,7 @@ type ProjectSummary struct {
 var htmlThemeAttrPattern = regexp.MustCompile(`(?i)<html\b[^>]*\bdata-blueprint-theme\s*=\s*(?:"([^"]+)"|'([^']+)')`)
 
 func detectProjectTheme(root *os.Root, entry string) string {
-	for _, rel := range []string{"src/slides.json", "src/pitch.json", "src/briefing.json", "src/archive.json"} {
+	for _, rel := range []string{"src/slides.json", "src/docs.json", "src/archive.json"} {
 		data, err := ReadRegularFile(root, rel, 64*1024)
 		if err != nil {
 			continue
@@ -150,7 +150,7 @@ func readProjectSummary(root *os.Root, fullPath string) ProjectSummary {
 		summary.Error = readErr.Error()
 		return summary
 	}
-	summary.Name, summary.Preset, summary.ProjectID = manifest.Name, string(manifest.Preset), manifest.ProjectID
+	summary.Name, summary.Kind, summary.ProjectID = manifest.Name, string(manifest.Kind), manifest.ProjectID
 	summary.Entry, summary.CreatedWith = manifest.Entry, manifest.CreatedWith
 	protected := false
 	if deployment := manifest.Deployment; deployment != nil {

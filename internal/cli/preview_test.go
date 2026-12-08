@@ -51,7 +51,8 @@ func TestPreviewRebuildAndShutdown(t *testing.T) {
 	root := isolated(t)
 	dir := fixture(t, root, "slides")
 	put(t, root, "config/themes/calm/STYLE.md", "# Calm\nReadable type.\n")
-	succeed(t, root, "create", "slides", dir, "--theme", "calm")
+	succeed(t, root, "init", "--slides", dir, "--theme", "calm")
+	succeed(t, root, "build", dir)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	out := &outputLog{lines: make(chan string, 16)}
@@ -151,5 +152,20 @@ func TestPreviewUnmanagedDirectoryBoundary(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(root, ".blueprint.json")); !os.IsNotExist(err) {
 		t.Fatal("preview registered unmanaged directory")
+	}
+}
+
+func TestPreviewStandaloneSVGIsolation(t *testing.T) {
+	root := isolated(t)
+	dir := filepath.Join(root, "mixed")
+	put(t, dir, "index.html", completeHTML)
+	put(t, dir, "diagram.svg", `<svg xmlns="http://www.w3.org/2000/svg" data-blueprint-diagram="true" viewBox="0 0 640 360"><title>Flow Diagram</title><desc>Standalone SVG</desc><rect width="640" height="360" fill="#ffffff"/></svg>`)
+	u, _ := previewFixture(t, root, filepath.Join(dir, "diagram.svg"))
+	status, body := fetchPreview(t, u)
+	if status != 200 || !strings.Contains(body, "Flow Diagram") || !strings.Contains(body, "#4a515c") {
+		t.Fatalf("unexpected SVG preview response: status=%d", status)
+	}
+	if got := string(mustRead(t, filepath.Join(dir, "index.html"))); got != completeHTML {
+		t.Fatal("SVG preview modified sibling index.html")
 	}
 }

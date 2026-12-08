@@ -239,19 +239,11 @@
   }
   const h1 = document.querySelector("h1");
   const h2 = document.querySelector("h2");
-  const workbench = {
+  const typography = {
     bodyFontSize: parseFloat(styleOf(document.body).fontSize),
     h1FontSize: h1 ? parseFloat(styleOf(h1).fontSize) : null,
     h2FontSize: h2 ? parseFloat(styleOf(h2).fontSize) : null,
     distinctFontSizeCount: fontClusters.length,
-    hasStageWindow: Boolean(document.querySelector(".stage-window")),
-    hasWindowChrome: Boolean(document.querySelector(".window-chrome")),
-    tabCount: document.querySelectorAll(".vtab").length,
-    themeButtonCount: document.querySelectorAll("[data-theme-mode]").length,
-    hasLayoutToggle: Boolean(document.querySelector("#layout-toggle")),
-    hasQuotaStrip: Boolean(document.querySelector(".quota-strip")),
-    masterDetailCount: document.querySelectorAll(".master-detail").length,
-    hasFootnote: Boolean(document.querySelector(".footnote")),
   };
   return {
     viewport: innerWidth,
@@ -260,7 +252,7 @@
     duplicateIds: Array.from(duplicateIdSet),
     unnamedControls,
     unlabeledInputs,
-    workbench,
+    typography,
     textContrast: { pairs: Array.from(pairs.values()), unresolved: Array.from(unresolved.values()) },
   };
 })()

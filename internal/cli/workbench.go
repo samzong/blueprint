@@ -12,6 +12,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
+	"github.com/samzong/blueprint/internal/catalog"
 	"github.com/samzong/blueprint/internal/tui"
 	"github.com/samzong/blueprint/internal/workspace"
 )
@@ -74,7 +75,7 @@ func runWorkbench(ctx context.Context, o Options) error {
 				}
 				deployCtx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 				defer stop()
-				result, fresh, err := o.deployTarget(deployCtx, t, deployConfig{})
+				result, fresh, err := o.deployTarget(deployCtx, nil, t, deployConfig{})
 				if err != nil {
 					return "", err
 				}
@@ -86,7 +87,7 @@ func runWorkbench(ctx context.Context, o Options) error {
 		},
 		New: func() tea.Cmd {
 			return action(func(o Options) (string, error) {
-				preset, err := o.choosePreset(ctx)
+				kind, err := o.chooseKind(ctx)
 				if err != nil {
 					return "", err
 				}
@@ -100,8 +101,14 @@ func runWorkbench(ctx context.Context, o Options) error {
 				if err := form.RunWithContext(ctx); err != nil {
 					return "", err
 				}
-				if err := o.create(ctx, preset, o.path(directory), "", "", false, false); err != nil {
+				dirPath := o.path(directory)
+				if err := o.initArtifact(ctx, kind, dirPath, "", false); err != nil {
 					return "", err
+				}
+				if kind != catalog.KindPage {
+					if err := o.buildArtifact(ctx, dirPath, kind, "", "", false); err != nil {
+						return "", err
+					}
 				}
 				return "Created " + directory, nil
 			})
@@ -154,7 +161,7 @@ func runQuickStart(ctx context.Context, o Options) error {
 		return err
 	}
 	targetDir := o.path(strings.TrimSpace(directory))
-	if err := o.create(ctx, "html", targetDir, "", "", false, false); err != nil {
+	if err := o.initArtifact(ctx, catalog.KindPage, targetDir, "", false); err != nil {
 		return err
 	}
 	return runForegroundPreview(ctx, o, targetDir)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,60 +19,79 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func (o Options) choosePreset(ctx context.Context) (string, error) {
+func (o Options) chooseKind(ctx context.Context) (catalog.Kind, error) {
 	choices := []huh.Option[string]{
-		huh.NewOption("html - Standalone HTML page", "html"),
-		huh.NewOption("deck - Slides and presentation deck", "deck"),
-		huh.NewOption("archive - Searchable Markdown site", "archive"),
-		huh.NewOption("architecture - System architecture diagram", "architecture"),
+		huh.NewOption("page - Standalone HTML page", string(catalog.KindPage)),
+		huh.NewOption("slides - 16:9 stage presentation deck", string(catalog.KindSlides)),
+		huh.NewOption("docs - Searchable Markdown documentation site", string(catalog.KindDocs)),
 	}
-	value := "html"
-	err := huh.NewForm(huh.NewGroup(huh.NewSelect[string]().Title("Select a Preset").Options(choices...).Value(&value))).WithInput(o.In).WithOutput(o.ttyOutput()).RunWithContext(ctx)
-	return value, err
+	value := string(catalog.KindPage)
+	err := huh.NewForm(huh.NewGroup(huh.NewSelect[string]().Title("Select an Artifact kind").Options(choices...).Value(&value))).WithInput(o.In).WithOutput(o.ttyOutput()).RunWithContext(ctx)
+	return catalog.Kind(value), err
 }
 
-func createCommand(o Options) *cobra.Command {
-	var output, theme string
-	var noTheme, force bool
-	cmd := &cobra.Command{Use: "new [preset] [directory]", Aliases: []string{"create"}, Short: "Create or rebuild an Artifact", Args: cobra.MaximumNArgs(2)}
-	cmd.Flags().StringVar(&output, "output", "", "Output path for a compiled Preset")
-	cmd.Flags().StringVar(&theme, "theme", "", "Apply a user Theme or legacy token preset")
+func initCommand(o Options) *cobra.Command {
+	var slidesFlag, docsFlag, noTheme bool
+	var theme string
+	cmd := &cobra.Command{
+		Use:     "init [directory]",
+		Aliases: []string{"new"},
+		Short:   "Initialize or adopt a Blueprint Artifact",
+		Args:    cobra.MaximumNArgs(1),
+	}
+	cmd.Flags().BoolVar(&slidesFlag, "slides", false, "Initialize a 16:9 Reveal.js slides project")
+	cmd.Flags().BoolVar(&docsFlag, "docs", false, "Initialize a searchable Markdown docs project")
+	cmd.Flags().StringVar(&theme, "theme", "", "Apply a user Theme")
 	cmd.Flags().BoolVar(&noTheme, "no-theme", false, "Remove the user Theme snapshot")
-	cmd.Flags().BoolVar(&force, "force", false, "Overwrite an existing non-compiler HTML output")
+	cmd.MarkFlagsMutuallyExclusive("slides", "docs")
 	cmd.MarkFlagsMutuallyExclusive("theme", "no-theme")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		id := ""
-		if len(args) > 0 {
-			id = args[0]
-		} else {
-			if !o.Interactive {
-				return fmt.Errorf("pass a Preset: blueprint create <preset> [directory]")
-			}
-			var err error
-			id, err = o.choosePreset(cmd.Context())
-			if err != nil {
-				return err
-			}
+		kind := catalog.KindPage
+		if slidesFlag {
+			kind = catalog.KindSlides
+		} else if docsFlag {
+			kind = catalog.KindDocs
 		}
 		dir := o.CWD
-		if len(args) > 1 {
-			dir = o.path(args[1])
+		if len(args) > 0 {
+			dir = o.path(args[0])
 		}
-		return o.create(cmd.Context(), id, dir, output, theme, noTheme, force)
+		return o.initArtifact(cmd.Context(), kind, dir, theme, noTheme)
 	}
 	return cmd
 }
 
-func (o Options) create(ctx context.Context, id, dir, output, theme string, noTheme, force bool) (resultErr error) {
-	p, ok := catalog.Lookup(catalog.PresetID(id))
-	if !ok {
-		if id == "app" || catalog.IsRetiredPreset(id) {
-			return retiredPresetError(id)
-		}
-		return fmt.Errorf("unknown Preset %q", id)
+func buildCommand(o Options) *cobra.Command {
+	var output, theme string
+	var noTheme bool
+	cmd := &cobra.Command{
+		Use:   "build [target]",
+		Short: "Compile a slides or docs Artifact from src/",
+		Args:  cobra.MaximumNArgs(1),
 	}
-	if output != "" && !p.Spec().SupportsOutputFlag {
-		return fmt.Errorf("%s does not support --output", id)
+	projectFlag(cmd)
+	cmd.Flags().StringVar(&output, "output", "", "Write compiled HTML to another path")
+	cmd.Flags().StringVar(&theme, "theme", "", "Apply a user Theme")
+	cmd.Flags().BoolVar(&noTheme, "no-theme", false, "Remove the user Theme snapshot")
+	cmd.MarkFlagsMutuallyExclusive("theme", "no-theme")
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		project, _ := cmd.Flags().GetString("project")
+		t, err := o.selectTarget(cmd.Context(), actionBuild, args, project)
+		if err != nil {
+			return err
+		}
+		if t.Project == nil {
+			return fmt.Errorf("build requires a managed slides or docs project; run \"blueprint init --slides\" or \"blueprint init --docs\" first")
+		}
+		return o.buildArtifact(cmd.Context(), t.Project.Root, t.Project.Manifest.Kind, output, theme, noTheme)
+	}
+	return cmd
+}
+
+func (o Options) initArtifact(ctx context.Context, kind catalog.Kind, dir, theme string, noTheme bool) (resultErr error) {
+	h, ok := catalog.Lookup(kind)
+	if !ok {
+		return fmt.Errorf("unknown kind %q", kind)
 	}
 	if theme != "" && noTheme {
 		return fmt.Errorf("use --theme or --no-theme, not both")
@@ -100,54 +120,20 @@ func (o Options) create(ctx context.Context, id, dir, output, theme string, noTh
 	if err := workspace.AssertSafeSiteDirectory(dir); err != nil {
 		return err
 	}
-	existing, err := workspace.ReadCompatibleManifest(dir, p.Spec().ID)
-	if err != nil {
+	existing, err := workspace.ReadManifest(dir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	if existing != nil && existing.Deployment != nil && existing.Deployment.Credentials != nil {
-		return fmt.Errorf("legacy credentials require migration before updating the Artifact")
+	if existing != nil && existing.Kind != kind {
+		return fmt.Errorf("%s: kind is %s, not %s", workspace.ManifestFilename, existing.Kind, kind)
 	}
-	createdOutputDir := ""
-	if output != "" {
-		output, createdOutputDir, err = o.validateOutputFileTracked(dir, output)
-		if createdOutputDir != "" {
-			defer func() {
-				if resultErr != nil {
-					resultErr = errors.Join(resultErr, os.RemoveAll(createdOutputDir))
-				}
-			}()
-		}
-		if err != nil {
-			return err
+	if h.Spec().Compilable {
+		entryPath := filepath.Join(dir, "index.html")
+		if err := guardOwnedBuildOutput(entryPath, kind); err != nil {
+			return fmt.Errorf("refusing to initialize %s: %w", kind, err)
 		}
 	}
-	if p.Spec().ID != catalog.PresetHTML && !force {
-		if output == "" {
-			if err := guardProjectCompiledEntry(dir, "index.html", p.Spec().ID); err != nil {
-				return err
-			}
-			if existing != nil && filepath.ToSlash(existing.Entry) != "index.html" {
-				if err := guardProjectCompiledEntry(dir, existing.Entry, p.Spec().ID); err != nil {
-					return err
-				}
-			}
-		} else if rel, relErr := filepath.Rel(dir, output); relErr == nil && filepath.IsLocal(rel) {
-			relSlash := filepath.ToSlash(rel)
-			if err := guardProjectCompiledEntry(dir, relSlash, p.Spec().ID); err != nil {
-				return err
-			}
-			if existing != nil && filepath.ToSlash(existing.Entry) != relSlash {
-				if err := guardProjectCompiledEntry(dir, existing.Entry, p.Spec().ID); err != nil {
-					return err
-				}
-			}
-		} else {
-			if err := guardExistingCompiledOutput(output, p.Spec().ID); err != nil {
-				return err
-			}
-		}
-	}
-	if existing == nil && p.Spec().ID == catalog.PresetHTML && theme == "" {
+	if existing == nil && kind == catalog.KindPage && theme == "" {
 		entries, err := os.ReadDir(dir)
 		if err != nil {
 			return err
@@ -169,7 +155,118 @@ func (o Options) create(ctx context.Context, id, dir, output, theme string, noTh
 			resultErr = errors.Join(resultErr, state.restore())
 		}
 	}()
-	plan, err := themes.ResolveThemePlan(dir, p.Spec().ID, theme, noTheme)
+	plan, err := themes.ResolveThemePlan(dir, kind, theme, noTheme)
+	if err != nil {
+		return err
+	}
+	if plan.RemoveSnapshot {
+		if err := themes.RemoveSnapshot(dir); err != nil {
+			return err
+		}
+	}
+	if plan.ValidatedTheme != nil {
+		if _, err := themes.ApplySnapshot(dir, plan.ValidatedTheme); err != nil {
+			return err
+		}
+	}
+	initRes, err := h.Init(catalog.BuildContext{
+		Context:     ctx,
+		ProjectRoot: dir,
+		ThemeID:     plan.AnnouncedThemeID,
+		NoTheme:     noTheme,
+		Version:     version.Version,
+	})
+	if err != nil {
+		return err
+	}
+	if _, err := workspace.RecordProject(dir, kind, initRes.EntryPath, version.Version, workspace.RecordOptions{
+		Theme:      plan.ThemeRecord,
+		ClearTheme: plan.RemoveSnapshot,
+	}); err != nil {
+		return err
+	}
+	workspace.IndexProjectPath(dir)
+
+	if plan.SkippedDefaultID != "" {
+		fmt.Fprintf(o.Err, "Skipped default theme %s (does not apply to %s)\n", tui.Line(plan.SkippedDefaultID), kind)
+	}
+	if plan.AnnouncedThemeID != "" {
+		fmt.Fprintln(o.Out, "Using theme:", tui.Line(plan.AnnouncedThemeID))
+	}
+	if initRes.Adopted {
+		fmt.Fprintf(o.Out, "Adopted existing %s %s\n", kind, tui.Line(initRes.EntryPath))
+	} else {
+		fmt.Fprintf(o.Out, "Scaffolded %s %s\n", kind, tui.Line(dir))
+	}
+	if h.Spec().Compilable {
+		fmt.Fprintf(o.Out, "Build with: blueprint build %q\n", tui.Line(dir))
+	} else {
+		fmt.Fprintf(o.Out, "Preview with: blueprint preview %q\n", tui.Line(initRes.EntryPath))
+	}
+	return nil
+}
+
+func (o Options) buildArtifact(ctx context.Context, dir string, kind catalog.Kind, output, theme string, noTheme bool) (resultErr error) {
+	h, ok := catalog.Lookup(kind)
+	if !ok {
+		return fmt.Errorf("unknown kind %q", kind)
+	}
+	if !h.Spec().Compilable {
+		return fmt.Errorf("%s projects have no build step; edit index.html directly", kind)
+	}
+	if theme != "" && noTheme {
+		return fmt.Errorf("use --theme or --no-theme, not both")
+	}
+	dir, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return err
+	}
+	if err := workspace.AssertSafeSiteDirectory(dir); err != nil {
+		return err
+	}
+	existing, err := workspace.ReadManifest(dir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	var createdOutputDir string
+	targetOutput := filepath.Join(dir, "index.html")
+	if output != "" {
+		var err error
+		targetOutput, createdOutputDir, err = o.validateOutputFileTracked(dir, output)
+		if err != nil {
+			return err
+		}
+		defer func() {
+			if resultErr != nil && createdOutputDir != "" {
+				resultErr = errors.Join(resultErr, os.RemoveAll(createdOutputDir))
+			}
+		}()
+	}
+	if relOut, relErr := filepath.Rel(dir, targetOutput); relErr == nil && filepath.IsLocal(relOut) && existing != nil && existing.Entry != "" {
+		existingEntry, err := validateManagedEntryPath(dir, existing.Entry)
+		if err != nil {
+			return err
+		}
+		if existingEntry != targetOutput {
+			if err := guardOwnedBuildOutput(existingEntry, kind); err != nil {
+				return err
+			}
+		}
+	}
+	if err := guardOwnedBuildOutput(targetOutput, kind); err != nil {
+		return err
+	}
+	state, err := saveCreateState(dir)
+	if err != nil {
+		return err
+	}
+	defer state.root.Close()
+	defer func() {
+		if resultErr != nil {
+			resultErr = errors.Join(resultErr, state.restore())
+		}
+	}()
+	plan, err := themes.ResolveThemePlan(dir, kind, theme, noTheme)
 	if err != nil {
 		return err
 	}
@@ -189,7 +286,18 @@ func (o Options) create(ctx context.Context, id, dir, output, theme string, noTh
 			return err
 		}
 	}
-	entry, err := p.Create(catalog.BuildContext{Context: ctx, ProjectRoot: dir, OutputPath: output, ThemeID: plan.AnnouncedThemeID, NoTheme: noTheme, Version: version.Version})
+	resolvedOutput := ""
+	if output != "" {
+		resolvedOutput = targetOutput
+	}
+	entry, err := h.Build(catalog.BuildContext{
+		Context:     ctx,
+		ProjectRoot: dir,
+		OutputPath:  resolvedOutput,
+		ThemeID:     plan.AnnouncedThemeID,
+		NoTheme:     noTheme,
+		Version:     version.Version,
+	})
 	if err != nil {
 		return err
 	}
@@ -202,11 +310,15 @@ func (o Options) create(ctx context.Context, id, dir, output, theme string, noTh
 		return err
 	}
 	if filepath.IsLocal(rel) {
-		if _, err := workspace.RecordProject(dir, p.Spec().ID, entry, version.Version, workspace.RecordOptions{Theme: plan.ThemeRecord, ClearTheme: plan.RemoveSnapshot}); err != nil {
+		if _, err := workspace.RecordProject(dir, kind, entry, version.Version, workspace.RecordOptions{
+			Theme:      plan.ThemeRecord,
+			ClearTheme: plan.RemoveSnapshot,
+		}); err != nil {
 			return err
 		}
+		workspace.IndexProjectPath(dir)
 	}
-	if err := p.Check(catalog.CheckContext{Context: ctx, ProjectRoot: dir, EntryPath: entry}); err != nil {
+	if err := h.Check(catalog.CheckContext{Context: ctx, ProjectRoot: dir, EntryPath: entry}); err != nil {
 		return err
 	}
 	if !filepath.IsLocal(rel) {
@@ -214,14 +326,10 @@ func (o Options) create(ctx context.Context, id, dir, output, theme string, noTh
 			return err
 		}
 	}
-
-	if plan.SkippedDefaultID != "" {
-		fmt.Fprintf(o.Err, "Skipped default theme %s (does not apply to %s)\n", tui.Line(plan.SkippedDefaultID), p.Spec().ID)
-	}
 	if plan.AnnouncedThemeID != "" {
 		fmt.Fprintln(o.Out, "Using theme:", tui.Line(plan.AnnouncedThemeID))
 	}
-	fmt.Fprintln(o.Out, "Created", tui.Line(entry))
+	fmt.Fprintln(o.Out, "Built", tui.Line(entry))
 	fmt.Fprintf(o.Out, "Preview with: blueprint preview %q\n", tui.Line(entry))
 	return nil
 }
@@ -256,15 +364,21 @@ func (o Options) validateOutputFileTracked(project, rawOutput string) (string, s
 	}
 	parent, resolvedDir, createdDir, err := htmlpreset.OutputDirectoryTracked(project, rawDir)
 	if err != nil {
-		return "", createdDir, err
+		return "", "", err
 	}
 	defer parent.Close()
 	if info, err := parent.Lstat(baseName); err == nil {
 		if info.Mode()&os.ModeSymlink != 0 || info.IsDir() {
-			return "", createdDir, fmt.Errorf("%s: output must be a regular file without symbolic links", baseName)
+			if createdDir != "" {
+				_ = os.RemoveAll(createdDir)
+			}
+			return "", "", fmt.Errorf("%s: output must be a regular file without symbolic links", baseName)
 		}
 	} else if !os.IsNotExist(err) {
-		return "", createdDir, err
+		if createdDir != "" {
+			_ = os.RemoveAll(createdDir)
+		}
+		return "", "", err
 	}
 	return filepath.Join(resolvedDir, baseName), createdDir, nil
 }

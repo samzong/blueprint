@@ -37,7 +37,7 @@ func buildBenchWorkspace(tb testing.TB) string {
 		if err := os.WriteFile(entry, []byte("<!doctype html><title>Demo</title>"), 0644); err != nil {
 			tb.Fatal(err)
 		}
-		if _, err := RecordProject(artDir, catalog.PresetHTML, entry, "2.0.0"); err != nil {
+		if _, err := RecordProject(artDir, catalog.KindPage, entry, "2.0.0"); err != nil {
 			tb.Fatal(err)
 		}
 	}

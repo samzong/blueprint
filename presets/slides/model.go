@@ -1,4 +1,4 @@
-package shell
+package slides
 
 import (
 	"bytes"
@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/samzong/blueprint/internal/catalog"
 	"github.com/samzong/blueprint/internal/workspace"
 )
 
@@ -17,10 +16,12 @@ type Logo struct {
 	Src string `json:"src"`
 	Alt string `json:"alt"`
 }
+
 type Brand struct {
 	Label string `json:"label"`
 	Logos []Logo `json:"logos"`
 }
+
 type Locale struct {
 	Lang    string `json:"lang"`
 	Label   string `json:"label"`
@@ -28,6 +29,7 @@ type Locale struct {
 	Title   string `json:"title"`
 	Content string `json:"-"`
 }
+
 type Config struct {
 	Title        string          `json:"title"`
 	Lang         string          `json:"lang"`
@@ -43,12 +45,10 @@ type Config struct {
 }
 
 type Document struct {
-	ID            string
 	Config        Config
 	Brand         Brand
 	Hash          string
 	Dependencies  string
-	Labels        string
 	CSS           []string
 	Scripts       []string
 	Content       string
@@ -57,21 +57,21 @@ type Document struct {
 	ThemeMetadata string
 }
 
-func Read(root *os.Root, name string) ([]byte, error) {
+func readFile(root *os.Root, name string) ([]byte, error) {
 	return workspace.ReadRegularFile(root, filepath.FromSlash(name), 0)
 }
 
-func Load(root *os.Root, id string) (Config, error) {
+func loadConfig(root *os.Root) (Config, error) {
 	var cfg Config
-	raw, err := Read(root, "src/"+id+".json")
+	raw, err := readFile(root, "src/slides.json")
 	if err != nil {
 		return cfg, err
 	}
 	if err := json.Unmarshal(raw, &cfg); err != nil {
-		return cfg, fmt.Errorf("src/%s.json: %w", id, err)
+		return cfg, fmt.Errorf("src/slides.json: %w", err)
 	}
 	if strings.TrimSpace(cfg.Title) == "" {
-		return cfg, fmt.Errorf("src/%s.json: title is required", id)
+		return cfg, fmt.Errorf("src/slides.json: title is required")
 	}
 	if cfg.Lang == "" {
 		cfg.Lang = "en"
@@ -79,7 +79,7 @@ func Load(root *os.Root, id string) (Config, error) {
 	return cfg, nil
 }
 
-func (c Config) ReadBrand() (Brand, error) {
+func (c Config) readBrand() (Brand, error) {
 	var b Brand
 	if len(c.Brand) == 0 || bytes.Equal(c.Brand, []byte("null")) {
 		return b, nil
@@ -90,7 +90,7 @@ func (c Config) ReadBrand() (Brand, error) {
 	return b, json.Unmarshal(c.Brand, &b)
 }
 
-func SourceFiles(root *os.Root, extra []string) ([]string, error) {
+func sourceFiles(root *os.Root, extra []string) ([]string, error) {
 	files := append([]string(nil), extra...)
 	for _, dir := range []string{"src", ".blueprint/theme"} {
 		if _, err := root.Lstat(dir); err != nil {
@@ -116,8 +116,4 @@ func SourceFiles(root *os.Root, extra []string) ([]string, error) {
 		}
 	}
 	return files, nil
-}
-
-func Spec(id catalog.PresetID, source string) catalog.PresetSpec {
-	return catalog.PresetSpec{ID: id, Delivery: catalog.KindStaticSingle, SupportsUserTheme: true, SupportsOutputFlag: true, CompiledSources: []string{"src/" + string(id) + ".json", "src/" + source, "src/style.css"}, Summary: "Portable presentation with project-owned styles"}
 }

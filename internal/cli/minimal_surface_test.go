@@ -9,17 +9,7 @@ import (
 func TestMinimalHelpSurfaceAndCanonicalAliases(t *testing.T) {
 	root := isolated(t)
 	help := succeed(t, root, "--help")
-	for _, want := range []string{"new", "preview", "deploy", "list", "theme"} {
-		if !strings.Contains(help, want) {
-			t.Fatalf("root --help missing primary command %q:\n%s", want, help)
-		}
-	}
-	for _, hidden := range []string{"  palette", "  credentials", "  undeploy", "  export", "  check", "  skill", "  completion"} {
-		if strings.Contains(help, hidden) {
-			t.Fatalf("root --help should hide secondary command %q:\n%s", strings.TrimSpace(hidden), help)
-		}
-	}
-	order := []string{"  new", "  preview", "  deploy", "  list", "  theme"}
+	order := []string{"  init", "  build", "  preview", "  check", "  export", "  deploy", "  list", "  theme"}
 	prev := -1
 	for _, item := range order {
 		idx := strings.Index(help, item)
@@ -28,13 +18,19 @@ func TestMinimalHelpSurfaceAndCanonicalAliases(t *testing.T) {
 		}
 		prev = idx
 	}
+	for _, hidden := range []string{"  palette", "  credentials", "  undeploy", "  skill", "  completion"} {
+		if strings.Contains(help, hidden) {
+			t.Fatalf("root --help should hide secondary command %q:\n%s", strings.TrimSpace(hidden), help)
+		}
+	}
 
-	htmlDir := filepath.Join(root, "my-page")
-	succeed(t, root, "new", "html", htmlDir)
-	succeed(t, root, "check", htmlDir)
+	pageDir := filepath.Join(root, "my-page")
+	succeed(t, root, "new", pageDir)
+	succeed(t, root, "check", pageDir)
 
 	deckDir := fixture(t, root, "slides")
-	succeed(t, root, "new", "deck", deckDir)
+	succeed(t, root, "init", "--slides", deckDir)
+	succeed(t, root, "build", deckDir)
 	succeed(t, root, "check", deckDir)
 
 	deployHelp := succeed(t, root, "deploy", "--help")

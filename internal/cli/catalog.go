@@ -56,9 +56,9 @@ func listCommand(o Options) *cobra.Command {
 			return err
 		}
 		w := tabwriter.NewWriter(o.Out, 0, 4, 2, ' ', 0)
-		fmt.Fprintln(w, "ARTIFACT\tPRESET\tURL")
+		fmt.Fprintln(w, "ARTIFACT\tKIND\tURL")
 		for _, row := range rows {
-			fmt.Fprintf(w, "%s\t%s\t%s\n", row.Label(), row.Preset, row.ListURL())
+			fmt.Fprintf(w, "%s\t%s\t%s\n", row.Label(), row.Kind, row.ListURL())
 		}
 		return w.Flush()
 	}

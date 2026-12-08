@@ -148,8 +148,8 @@ func TestDeployCredentialLifecycleAndBundledStaging(t *testing.T) {
 		}
 		return out
 	}
-	dir := fixture(t, root, "html")
-	succeed(t, root, "create", "html", dir)
+	dir := fixture(t, root, "page")
+	succeed(t, root, "init", dir)
 	deploy("deploy", dir, "--name", "test-site", "--protect")
 	first, err := workspace.ReadCredentials("acc-test", "test-site")
 	if err != nil || first == nil {
@@ -193,9 +193,10 @@ func TestDeployCredentialLifecycleAndBundledStaging(t *testing.T) {
 	if err != nil || project.Manifest.Deployment == nil || *project.Manifest.Deployment.Protected {
 		t.Fatal("public metadata not recorded")
 	}
-	for _, id := range []string{"slides", "archive"} {
+	for _, id := range []string{"slides", "docs"} {
 		artifact := fixture(t, root, id)
-		succeed(t, root, "create", id, artifact)
+		succeed(t, root, "init", "--"+id, artifact)
+		succeed(t, root, "build", artifact)
 		deploy("deploy", artifact, "--name", "test-site", "--no-track")
 		project, err := workspace.FindProject(artifact)
 		if err != nil || project.Manifest.Deployment != nil {
@@ -270,8 +271,8 @@ func TestDeployInteractiveEmitsProgressTransitions(t *testing.T) {
 	}
 	client := &http.Client{Transport: cfTransport{server.Client().Transport, targetURL}}
 
-	dir := fixture(t, root, "html")
-	succeed(t, root, "create", "html", dir)
+	dir := fixture(t, root, "page")
+	succeed(t, root, "init", dir)
 
 	var nonInteractiveOut, nonInteractiveErr bytes.Buffer
 	code := Execute(context.Background(), []string{"deploy", dir, "--name", "quiet-site", "--no-track"}, Options{
@@ -329,8 +330,8 @@ func TestDeployInteractiveEmitsProgressTransitions(t *testing.T) {
 func TestDeployRequiresAPITokenWithoutWranglerFallback(t *testing.T) {
 	root := isolated(t)
 	t.Setenv("CLOUDFLARE_API_TOKEN", "")
-	dir := fixture(t, root, "html")
-	succeed(t, root, "create", "html", dir)
+	dir := fixture(t, root, "page")
+	succeed(t, root, "init", dir)
 
 	trapDir := t.TempDir()
 	marker := filepath.Join(trapDir, "called")
@@ -356,5 +357,73 @@ func TestDeployRequiresAPITokenWithoutWranglerFallback(t *testing.T) {
 	}
 	if _, err := os.Stat(marker); err == nil {
 		t.Fatal("wrangler binary on PATH was invoked")
+	}
+}
+
+func TestDeployDryRunAssetsIgnoreAndViteDist(t *testing.T) {
+	root := isolated(t)
+	t.Setenv("CLOUDFLARE_API_TOKEN", "")
+
+	single := filepath.Join(root, "single-deck")
+	put(t, single, "index.html", completeHTML)
+	put(t, single, "DECK.md", "private notes")
+	put(t, single, "design-qa/shot.png", "png")
+	succeed(t, root, "init", single)
+
+	type dryRunFile struct {
+		Path   string `json:"path"`
+		Size   int64  `json:"size"`
+		SHA256 string `json:"sha256"`
+	}
+	type dryRunPlan struct {
+		SingleFile bool         `json:"singleFile"`
+		Files      []dryRunFile `json:"files"`
+	}
+	filePaths := func(files []dryRunFile) string {
+		var out []string
+		for _, f := range files {
+			out = append(out, f.Path)
+		}
+		return strings.Join(out, ",")
+	}
+
+	out := succeed(t, root, "deploy", single, "--dry-run", "--json")
+	var singlePlan dryRunPlan
+	if err := json.Unmarshal([]byte(out), &singlePlan); err != nil {
+		t.Fatalf("invalid dry-run JSON: %v\n%s", err, out)
+	}
+	if !singlePlan.SingleFile || filePaths(singlePlan.Files) != "index.html" {
+		t.Fatalf("expected single-file dry-run to stage only index.html, got %+v", singlePlan)
+	}
+
+	multi := filepath.Join(root, "multi-dossier")
+	put(t, multi, "index.html", `<!doctype html><html><head><title>Dossier</title><script src="assets/app.js"></script></head><body>Hi</body></html>`)
+	put(t, multi, "assets/app.js", "console.log(1);")
+	put(t, multi, "notes/private.md", "secret")
+	put(t, multi, ".assetsignore", "notes/\n")
+	succeed(t, root, "init", multi)
+
+	multiOut := succeed(t, root, "deploy", multi, "--dry-run", "--json")
+	var multiPlan dryRunPlan
+	if err := json.Unmarshal([]byte(multiOut), &multiPlan); err != nil {
+		t.Fatal(err)
+	}
+	if filePaths(multiPlan.Files) != "assets/app.js,index.html" {
+		t.Fatalf("expected assets/app.js and index.html, got %+v", multiPlan.Files)
+	}
+
+	vite := filepath.Join(root, "legacy-dossier")
+	put(t, vite, "index.html", `<!doctype html><html><body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body></html>`)
+	put(t, vite, "dist/index.html", `<!doctype html><html><head><title>Built</title><script src="assets/index.js"></script></head><body>Built</body></html>`)
+	put(t, vite, "dist/assets/index.js", "console.log('built');")
+	put(t, vite, ".blueprint.json", `{"schemaVersion":1,"projectId":"p","name":"legacy-dossier","entry":"index.html","createdWith":"0.1.0","preset":"dossier","deployment":null}`)
+
+	viteOut := succeed(t, root, "deploy", vite, "--dry-run", "--json")
+	var vitePlan dryRunPlan
+	if err := json.Unmarshal([]byte(viteOut), &vitePlan); err != nil {
+		t.Fatal(err)
+	}
+	if filePaths(vitePlan.Files) != "assets/index.js,index.html" {
+		t.Fatalf("expected Vite dist assets staged, got %+v", vitePlan.Files)
 	}
 }

@@ -9,14 +9,13 @@ import (
 
 func TestArchitectureCJKExport(t *testing.T) {
 	c := isolated(t)
-	dir := filepath.Join(c.root, "architecture")
 	source := `<svg xmlns="http://www.w3.org/2000/svg" data-blueprint-diagram="true" viewBox="0 0 640 360"><title>系统架构</title><desc>用户请求进入服务</desc><rect width="640" height="360" fill="#fff"/><text x="80" y="180" font-size="48" fill="#123456">用户 → 服务 → 数据库</text></svg>`
-	put(t, dir, "src/diagram.svg", source)
-	c.run(t, true, "create", "architecture", dir)
-	c.run(t, true, "check", dir)
-	c.run(t, true, "export", dir, "--format", "svg", "--output", filepath.Join(c.root, "diagram.svg"))
+	svgFile := filepath.Join(c.root, "arch.svg")
+	put(t, c.root, "arch.svg", source)
+	c.run(t, true, "check", svgFile)
+	c.run(t, true, "export", svgFile, "--format", "svg", "--output", filepath.Join(c.root, "diagram.svg"))
 	requireContains(t, read(t, c.root, "diagram.svg"), "系统架构", "用户 → 服务 → 数据库")
-	c.run(t, true, "export", dir, "--format", "png", "--output", filepath.Join(c.root, "diagram.png"))
+	c.run(t, true, "export", svgFile, "--format", "png", "--output", filepath.Join(c.root, "diagram.png"))
 	raw := []byte(read(t, c.root, "diagram.png"))
 	cfg, err := png.DecodeConfig(bytes.NewReader(raw))
 	if err != nil || cfg.Width != 640 || cfg.Height != 360 {

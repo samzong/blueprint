@@ -199,200 +199,6 @@ function downloadAllDocs() {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** @param {string} _match @param {string} label @param {string} href @returns {string} */
-function markdownLink(_match, label, href) {
-  const [target, fragment = ""] = href.split("#");
-  let relative = "";
-  if (!/^[\w+.-]+:|^\/\//.test(href)) {
-    try { relative = decodeURIComponent(new URL(target, `https://archive.invalid/${activePath}`).pathname.slice(1)); } catch {}
-  }
-  const internalPath = relative && (docPathFromSlug(relative) || (!/^\.\.?\//.test(target) ? docPathFromSlug(target) : ""));
-  const labelHtml = inlineMarkdown(label);
-  if (internalPath) {
-    const slug = encodeURIComponent(slugFromDocPath(internalPath)).replaceAll("%2F", "/");
-    return `<a href="#/${slug}${fragment ? `#${encodeURIComponent(fragment)}` : ""}">${labelHtml}</a>`;
-  }
-  if (!/^(https?:|mailto:|#)/i.test(href)) return labelHtml;
-  return `<a href="${escapeHtml(href)}" target="_blank" rel="noreferrer">${labelHtml}</a>`;
-}
-
-/** @param {string} value @returns {string} */
-function inlineMarkdown(value) {
-  const tokens = /`([^`]+)`|(!?)\[([^\]]*)\]\(([^)]+)\)|\*\*([^*]+)\*\*|\*([^*]+)\*|~~([^~]+)~~/g;
-  let html = "", offset = 0;
-  for (const match of value.matchAll(tokens)) {
-    html += escapeHtml(value.slice(offset, match.index));
-    const [, code, image, label, href, bold, italic, deleted] = match;
-    if (code !== undefined) html += `<code>${escapeHtml(code)}</code>`;
-    else if (href !== undefined) {
-      const safe = /^(https?:\/\/|data:image\/(?:png|jpeg|gif|webp|avif);base64,[a-z0-9+/]+=*$)/i.test(href);
-      html += image ? safe
-        ? `<img src="${escapeHtml(href)}" alt="${escapeHtml(label)}" loading="lazy">`
-        : escapeHtml(`[Image: ${label}]`) : markdownLink("", label, href);
-    } else {
-      const tag = bold ? "strong" : italic ? "em" : "del";
-      html += `<${tag}>${escapeHtml(bold || italic || deleted)}</${tag}>`;
-    }
-    offset = match.index + match[0].length;
-  }
-  return html + escapeHtml(value.slice(offset));
-}
-
-/** @param {string} line @returns {boolean} */
-function isTableSeparator(line) {
-  return /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(line);
-}
-
-/** @param {string} line @returns {string[]} */
-function splitTableRow(line) {
-  return line
-    .trim()
-    .replace(/^\|/, "")
-    .replace(/\|$/, "")
-    .split("|")
-    .map((cell) => cell.trim());
-}
-
-/** @param {string} markdown @returns {string} */
-function markdownToHtml(markdown) {
-  const lines = markdown.replace(/\r\n/g, "\n").replace(/^---\n(?:[\s\S]*?\n)??---(?:\n|$)/, "").split("\n");
-  const html = [];
-  /** @type {"ul" | "ol" | null} */
-  let list = null;
-  const flushList = () => {
-    if (!list) return;
-    html.push(`</${list}>`);
-    list = null;
-  };
-  let index = 0;
-
-  while (index < lines.length) {
-    const line = lines[index];
-
-    if (line.startsWith("```")) {
-      flushList();
-      const language = line.replace(/^```/, "").trim().toLowerCase();
-      const code = [];
-      index += 1;
-      while (index < lines.length && !lines[index].startsWith("```")) {
-        code.push(lines[index]);
-        index += 1;
-      }
-      html.push(
-        language === "mermaid"
-          ? `<pre class="mermaid">${escapeHtml(code.join("\n"))}</pre>`
-          : `<pre><code>${escapeHtml(code.join("\n"))}</code></pre>`,
-      );
-      index += 1;
-      continue;
-    }
-
-    if (!line.trim()) {
-      flushList();
-      index += 1;
-      continue;
-    }
-
-    if (/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line)) {
-      flushList();
-      html.push("<hr>");
-      index += 1;
-      continue;
-    }
-
-    const tableNext = lines[index + 1];
-    if (line.includes("|") && tableNext && isTableSeparator(tableNext)) {
-      flushList();
-      const headers = splitTableRow(line);
-      const rows = [];
-      index += 2;
-      while (index < lines.length && lines[index].includes("|") && lines[index].trim()) {
-        rows.push(splitTableRow(lines[index]));
-        index += 1;
-      }
-      html.push("<table><thead><tr>");
-      headers.forEach((cell) => html.push(`<th>${inlineMarkdown(cell)}</th>`));
-      html.push("</tr></thead><tbody>");
-      rows.forEach((row) => {
-        html.push("<tr>");
-        headers.forEach((_header, cellIndex) => {
-          html.push(`<td>${inlineMarkdown(row[cellIndex] || "")}</td>`);
-        });
-        html.push("</tr>");
-      });
-      html.push("</tbody></table>");
-      continue;
-    }
-
-    const heading = line.match(/^(#{1,6})\s+(.+)$/);
-    if (heading) {
-      flushList();
-      const level = heading[1].length;
-      html.push(`<h${level}>${inlineMarkdown(heading[2])}</h${level}>`);
-      index += 1;
-      continue;
-    }
-
-    const quote = line.match(/^>\s?(.*)$/);
-    if (quote) {
-      flushList();
-      const parts = [quote[1]];
-      index += 1;
-      while (index < lines.length && /^>\s?/.test(lines[index])) {
-        parts.push(lines[index].replace(/^>\s?/, ""));
-        index += 1;
-      }
-      html.push(`<blockquote>${parts.map(inlineMarkdown).join("<br>")}</blockquote>`);
-      continue;
-    }
-
-    const unordered = line.match(/^\s*[-*]\s+(.+)$/);
-    if (unordered) {
-      if (list !== "ul") {
-        flushList();
-        html.push("<ul>");
-        list = "ul";
-      }
-      html.push(`<li>${inlineMarkdown(unordered[1])}</li>`);
-      index += 1;
-      continue;
-    }
-
-    const ordered = line.match(/^\s*\d+\.\s+(.+)$/);
-    if (ordered) {
-      if (list !== "ol") {
-        flushList();
-        html.push("<ol>");
-        list = "ol";
-      }
-      html.push(`<li>${inlineMarkdown(ordered[1])}</li>`);
-      index += 1;
-      continue;
-    }
-
-    flushList();
-    const paragraph = [line.trim()];
-    index += 1;
-    while (
-      index < lines.length &&
-      lines[index].trim() &&
-      !/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(lines[index]) &&
-      !/^(#{1,6})\s+/.test(lines[index]) &&
-      !/^\s*[-*]\s+/.test(lines[index]) &&
-      !/^\s*\d+\.\s+/.test(lines[index]) &&
-      !/^>\s?/.test(lines[index]) &&
-      !lines[index].startsWith("```")
-    ) {
-      paragraph.push(lines[index].trim());
-      index += 1;
-    }
-    html.push(`<p>${inlineMarkdown(paragraph.join(" "))}</p>`);
-  }
-
-  flushList();
-  return html.join("\n");
-}
-
 async function renderMermaidDiagrams() {
   const diagrams = Array.from(contentEl.querySelectorAll("pre.mermaid"));
   if (diagrams.length === 0) return;
@@ -534,16 +340,15 @@ async function copyText(text, button) {
   }
 }
 
-/** @param {string} documentPath @param {boolean} replaceUrl */
-async function loadDoc(documentPath, replaceUrl) {
+function loadDoc(documentPath, replaceUrl) {
   const archiveDocument = documentsByPath.get(documentPath) ?? documents[0];
   activePath = archiveDocument.path;
   updateLocation(archiveDocument.path, replaceUrl);
   renderMeta(archiveDocument);
-  contentEl.innerHTML = markdownToHtml(archiveDocument.content);
+  contentEl.innerHTML = archiveDocument.html ?? "";
   document.title = `${archiveDocument.title} · ${ARCHIVE.title}`;
   renderNav();
-  await renderMermaidDiagrams();
+  return renderMermaidDiagrams();
 }
 
 /** @param {ArchiveDocument} archiveDocument */

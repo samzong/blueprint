@@ -1,9 +1,9 @@
 # Rendered acceptance
 
-Apply this procedure before delivering `html`, including a rebuild or upgrade.
+Apply this procedure before delivering `page`, including a rebuild or upgrade.
 `blueprint check` proves structure.
 It does not execute scripts or prove visual quality.
-This procedure does not select a Theme or change the `html` scaffold.
+This procedure does not select a Theme or change the `page` scaffold.
 
 ## Prepare the browser
 
@@ -52,7 +52,7 @@ Wait for the Artifact's actual content before capturing asynchronous views, beca
 At each viewport size, read [rendered-acceptance-probe.js](../scripts/rendered-acceptance-probe.js) from this Skill directory and evaluate it in the page.
 If the page contains `<svg>` elements, also read and evaluate [svg-acceptance-probe.js](../scripts/svg-acceptance-probe.js).
 If the host tool evaluates only functions, wrap each script expression as `() => (<script>)`.
-The DOM probe returns page width, duplicate `id` values, unnamed controls, workbench metrics, and HTML text contrast commands.
+The DOM probe returns page width, duplicate `id` values, unnamed controls, typography metrics, and HTML text contrast commands.
 The SVG probe returns CTM scale bounds, label overflows, label overlaps, and SVG text and stroke contrast commands.
 This DOM screening does not replace the host tool's inspection of accessible names, including controls inside frames or shadow roots.
 
@@ -60,10 +60,7 @@ Save the returned measurements and a full-page screenshot at each size.
 Require `duplicateIds.length === 0`.
 For every entry in `svgChecks`, require `svgOverflows.length === 0` and `textOverlaps.length === 0`.
 If `minScale` is present on a static SVG, require `minScale >= 0.9` and `maxScale <= 1.15`.
-Ignore the `workbench.*` probe fields on general `html` Artifacts unless the user explicitly requested the optional [HTML workbench](html-workbench.md) look.
-When the user explicitly requested [HTML workbench](html-workbench.md), require `workbench.themeButtonCount === 3`, `workbench.distinctFontSizeCount <= 5`, `workbench.h1FontSize <= 18`, and `workbench.h2FontSize <= 16`.
-If that workbench Artifact also uses `.view-tabs`, require `workbench.tabCount >= 2 && workbench.tabCount <= 5` and `workbench.hasLayoutToggle === true`.
-Do not require `.stage-window`, `.quota-strip`, or `.master-detail` when the chosen layout omits them.
+Verify `typography.distinctFontSizeCount <= 5` and check `typography.bodyFontSize`, `typography.h1FontSize`, and `typography.h2FontSize` against the active `.blueprint/theme/STYLE.md` or [HTML baseline](html-baseline.md).
 
 ## Active STYLE.md geometric and visual fidelity checks
 
@@ -93,7 +90,7 @@ Inspect screenshots for closed shadow roots, spotlight shadows, pseudo-element o
 
 ## Interactive flows and simulated actions
 
-Apply this section when an `html` Artifact models a clickable concept, form submission, or stateful workflow.
+Apply this section when a `page` Artifact models a clickable concept, form submission, or stateful workflow.
 Do not add artificial failure states to read-only reports or static dashboards.
 
 - Support pointer and keyboard input for the primary flow.

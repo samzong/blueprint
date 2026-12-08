@@ -12,6 +12,7 @@ import (
 
 	"github.com/samzong/blueprint/internal/catalog"
 	"github.com/samzong/blueprint/internal/delivery"
+	"github.com/samzong/blueprint/internal/diagram"
 	"github.com/samzong/blueprint/internal/htmlkit"
 	"github.com/samzong/blueprint/internal/themes"
 	"github.com/samzong/blueprint/internal/tui"
@@ -20,30 +21,41 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func stageTarget(ctx context.Context, t *target, dst string) (catalog.SiteOutput, error) {
+func stageTarget(ctx context.Context, t *target, dst string, requireFresh bool) (catalog.SiteOutput, error) {
 	if t.Project != nil {
-		if t.Preset == nil {
-			return catalog.SiteOutput{}, retiredPresetError(string(t.Project.Manifest.Preset))
-		}
 		if err := workspace.AssertSafeSiteDirectory(t.Project.Root); err != nil {
 			return catalog.SiteOutput{}, err
 		}
-		manifest, err := workspace.ReadCompatibleManifest(t.Project.Root, t.Project.Manifest.Preset)
+		manifest, err := workspace.ReadManifest(t.Project.Root)
 		if err != nil {
 			return catalog.SiteOutput{}, err
 		}
 		if manifest == nil {
 			return catalog.SiteOutput{}, fmt.Errorf("Artifact manifest disappeared")
 		}
+		t.Project.Manifest = *manifest
 		if err := themes.VerifySnapshot(t.Project.Root, manifest.Theme); err != nil {
 			return catalog.SiteOutput{}, err
 		}
-		if raw, preserved, err := inspectPreservedEntry(t); err != nil {
+		return stageManagedProject(ctx, t, dst, requireFresh)
+	}
+	if t.Kind == kindSVG {
+		src, err := diagram.CheckFile(ctx, t.Entry)
+		if err != nil {
 			return catalog.SiteOutput{}, err
-		} else if preserved {
-			return stagePreservedProject(t, raw, dst)
 		}
-		return t.Preset.StageSite(catalog.BuildContext{Context: ctx, ProjectRoot: t.Project.Root}, dst)
+		if err := os.MkdirAll(dst, 0o755); err != nil {
+			return catalog.SiteOutput{}, err
+		}
+		outRoot, err := workspace.OpenSafeRoot(dst)
+		if err != nil {
+			return catalog.SiteOutput{}, err
+		}
+		defer outRoot.Close()
+		if err := workspace.AtomicWrite(outRoot, "index.html", diagram.RenderPreviewHTML(src), 0o644); err != nil {
+			return catalog.SiteOutput{}, err
+		}
+		return catalog.SiteOutput{RootDir: dst, EntryFile: filepath.Join(dst, "index.html"), SingleFile: true}, nil
 	}
 	if t.Kind == kindMarkdown {
 		dir := t.Path
@@ -78,7 +90,7 @@ func previewCommand(o Options) *cobra.Command {
 	var root string
 	var port int
 	var open, noOpen bool
-	cmd := &cobra.Command{Use: "preview [target]", Short: "Preview an Artifact with live reload", Args: cobra.MaximumNArgs(1)}
+	cmd := &cobra.Command{Use: "preview [target]", Short: "Preview an Artifact, HTML page, Markdown docs, or SVG diagram with live reload", Args: cobra.MaximumNArgs(1)}
 	projectFlag(cmd)
 	cmd.Flags().StringVar(&root, "root", "", "Additional safe static directory")
 	cmd.Flags().IntVar(&port, "port", 0, "Local port (0 selects an available port)")
@@ -106,15 +118,13 @@ func (o Options) preview(ctx context.Context, t *target, additional string, port
 		if err := workspace.AssertSafeSiteDirectory(additional); err != nil {
 			return err
 		}
-	}
-	if additional != "" {
 		var err error
 		additional, err = filepath.EvalSymlinks(additional)
 		if err != nil {
 			return err
 		}
 	}
-	directCompiled := t.Project == nil && t.Kind == kindMarkdown
+	directCompiled := t.Project == nil && (t.Kind == kindMarkdown || t.Kind == kindSVG)
 	if t.Project == nil && t.Directory && !directCompiled {
 		if _, err := os.Stat(filepath.Join(t.Path, "index.html")); os.IsNotExist(err) {
 			candidates, err := filepath.Glob(filepath.Join(t.Path, "*.html"))
@@ -155,7 +165,9 @@ func (o Options) preview(ctx context.Context, t *target, additional string, port
 	var server *delivery.PreviewServer
 	var mu sync.Mutex
 	ready := make(chan struct{})
-	if standalone && !rooted || directCompiled || t.Project != nil && t.Project.Manifest.Preset != catalog.PresetHTML {
+
+	stagedMode := (standalone && !rooted) || directCompiled || t.Project != nil
+	if stagedMode {
 		var err error
 		parent, err = os.MkdirTemp("", "blueprint-preview-")
 		if err != nil {
@@ -163,7 +175,28 @@ func (o Options) preview(ctx context.Context, t *target, additional string, port
 		}
 		defer os.RemoveAll(parent)
 		current := ""
-		build := func(ctx context.Context) (catalog.SiteOutput, error) {
+		ownedCompilable := false
+		if t.Project != nil && t.Handler != nil && t.Handler.Spec().Compilable {
+			_, exists, owned, _, inspectErr := inspectEntryOwnership(t.Entry, t.Project.Manifest.Kind)
+			if inspectErr == nil && exists && owned {
+				ownedCompilable = true
+			} else if inspectErr == nil && exists && !owned {
+				fmt.Fprintf(o.Err, "Note: serving existing %s as-is (preserved; not overwritten by src/).\n", tui.Line(filepath.Base(t.Entry)))
+			}
+		}
+		buildAndStage := func(ctx context.Context, rebuildOwned bool) (catalog.SiteOutput, error) {
+			if rebuildOwned && ownedCompilable && t.Project != nil {
+				_, exists, owned, _, inspectErr := inspectEntryOwnership(t.Entry, t.Project.Manifest.Kind)
+				if inspectErr == nil && exists && owned {
+					rebuildOutput := ""
+					if t.Project.Manifest.Entry != "" && t.Project.Manifest.Entry != "index.html" {
+						rebuildOutput = t.Entry
+					}
+					if buildErr := o.buildArtifact(ctx, t.Project.Root, t.Project.Manifest.Kind, rebuildOutput, "", false); buildErr != nil {
+						return catalog.SiteOutput{}, buildErr
+					}
+				}
+			}
 			dir, err := os.MkdirTemp(parent, "site-")
 			if err != nil {
 				return catalog.SiteOutput{}, err
@@ -181,7 +214,7 @@ func (o Options) preview(ctx context.Context, t *target, additional string, port
 				}
 				site = catalog.SiteOutput{RootDir: dir, EntryFile: filepath.Join(dir, "index.html")}
 			} else {
-				site, err = stageTarget(ctx, t, dir)
+				site, err = stageTarget(ctx, t, dir, false)
 			}
 			if err != nil {
 				os.RemoveAll(dir)
@@ -189,31 +222,29 @@ func (o Options) preview(ctx context.Context, t *target, additional string, port
 			}
 			return site, nil
 		}
-		site, err := build(ctx)
+		site, err := buildAndStage(ctx, false)
 		if err != nil {
 			return err
 		}
 		current = site.RootDir
 		opts.RootDir, opts.EntryPath = site.RootDir, site.EntryFile
-		if standalone {
+		if standalone || t.Kind == kindSVG {
 			opts.WatchPaths = []string{t.Entry}
 		} else if directCompiled {
 			opts.WatchPaths = []string{t.Path}
-		} else {
-			if _, preservedProject, preservedErr := inspectPreservedEntry(t); preservedErr == nil && preservedProject {
-				fmt.Fprintf(o.Err, "Note: serving existing %s as-is; pass --force to blueprint create to rebuild from src/.\n", tui.Line(filepath.Base(t.Entry)))
-			}
-			if t.Preset != nil && t.Preset.Spec().Delivery == catalog.KindStaticDir {
-				opts.WatchPaths = []string{t.Project.Root}
-			} else {
+		} else if t.Project != nil {
+			siteRoot, _, _, _ := workspace.ResolveEffectiveSite(t.Project.Root, &t.Project.Manifest)
+			if ownedCompilable {
 				for _, path := range []string{filepath.Join(t.Project.Root, "src"), t.Entry} {
 					if _, err := os.Lstat(path); err == nil {
 						opts.WatchPaths = append(opts.WatchPaths, path)
 					}
 				}
-				if len(opts.WatchPaths) == 0 {
-					opts.WatchPaths = []string{t.Project.Root}
-				}
+			} else {
+				opts.WatchPaths = []string{siteRoot}
+			}
+			if len(opts.WatchPaths) == 0 {
+				opts.WatchPaths = []string{t.Project.Root}
 			}
 		}
 		opts.Rebuild = func(ctx context.Context) (string, error) {
@@ -227,7 +258,7 @@ func (o Options) preview(ctx context.Context, t *target, additional string, port
 			}
 			mu.Lock()
 			defer mu.Unlock()
-			next, err := build(ctx)
+			next, err := buildAndStage(ctx, ownedCompilable)
 			if err != nil {
 				return "", err
 			}

@@ -33,7 +33,7 @@ func TestH1ExternalStaging(t *testing.T) {
 			t.Fatal(err)
 		}
 		stage := t.TempDir()
-		if _, err := stageTarget(context.Background(), target, stage); err != nil {
+		if _, err := stageTarget(context.Background(), target, stage, false); err != nil {
 			t.Error(err)
 			continue
 		}
@@ -53,13 +53,13 @@ func TestH1BroadManagedDirectories(t *testing.T) {
 	root := isolated(t)
 	home := filepath.Join(root, "home")
 	put(t, home, "index.html", completeHTML)
-	if _, err := workspace.RecordProject(home, catalog.PresetHTML, filepath.Join(home, "index.html"), "test", workspace.RecordOptions{}); err != nil {
+	if _, err := workspace.RecordProject(home, catalog.KindPage, filepath.Join(home, "index.html"), "test", workspace.RecordOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
-	if code, _, _ := runCLI(t, root, "create", "html", home); code == 0 {
-		t.Error("create accepted home")
+	if code, _, _ := runCLI(t, root, "init", home); code == 0 {
+		t.Error("init accepted home")
 	}
 	if code, _, _ := runCLI(t, root, "check", home); code == 0 {
 		t.Error("check accepted managed home")
@@ -69,40 +69,32 @@ func TestH1BroadManagedDirectories(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := stageTarget(context.Background(), target, t.TempDir()); err == nil {
+	if _, err := stageTarget(context.Background(), target, t.TempDir(), false); err == nil {
 		t.Error("stage accepted managed home")
 	}
 }
 
-func TestH1CreateTransactions(t *testing.T) {
+func TestH1InitBuildTransactions(t *testing.T) {
 	root := isolated(t)
 	put(t, root, "config/themes/calm/STYLE.md", "# Calm\nReadable type.\n")
 	succeed(t, root, "theme", "use", "calm")
 	t.Run("adoption", func(t *testing.T) {
 		dir := filepath.Join(root, "adopt")
 		put(t, dir, "index.html", completeHTML)
-		succeed(t, root, "create", "html", dir)
+		succeed(t, root, "init", dir)
 		found, err := workspace.FindProject(dir)
 		if err != nil || found.Manifest.Theme != nil {
 			t.Fatal("default Theme applied during adoption")
 		}
 	})
-	t.Run("new-directory", func(t *testing.T) {
-		dir := filepath.Join(root, "new-parent", "broken")
-		if code, _, _ := runCLI(t, root, "create", "slides", dir, "--theme", "calm"); code == 0 {
-			t.Fatal("missing source accepted")
-		}
-		if _, err := os.Lstat(filepath.Dir(dir)); !os.IsNotExist(err) {
-			t.Fatal("failed create left new directories")
-		}
-	})
 	t.Run("existing-metadata", func(t *testing.T) {
 		dir := fixture(t, root, "slides")
-		succeed(t, root, "create", "slides", dir, "--theme", "calm")
+		succeed(t, root, "init", "--slides", dir, "--theme", "calm")
+		succeed(t, root, "build", dir)
 		before := mustRead(t, filepath.Join(dir, ".blueprint.json"))
 		theme := mustRead(t, filepath.Join(dir, ".blueprint/theme/STYLE.md"))
 		put(t, dir, "src/slides.html", "<article>Invalid</article>")
-		if code, _, _ := runCLI(t, root, "create", "slides", dir, "--no-theme"); code == 0 {
+		if code, _, _ := runCLI(t, root, "build", dir, "--no-theme"); code == 0 {
 			t.Fatal("invalid source accepted")
 		}
 		if !bytes.Equal(before, mustRead(t, filepath.Join(dir, ".blueprint.json"))) {
@@ -113,36 +105,41 @@ func TestH1CreateTransactions(t *testing.T) {
 		}
 	})
 	t.Run("external-output", func(t *testing.T) {
-		dir := fixture(t, root, "pitch")
-		succeed(t, root, "create", "pitch", dir, "--output", "external.html", "--theme", "calm")
+		succeed(t, root, "theme", "use", "--clear")
+		dir := filepath.Join(root, "ext-slides")
+		put(t, dir, "src/slides.json", `{"title":"External","lang":"en"}`)
+		put(t, dir, "src/slides.html", `<section><h1>External</h1></section>`)
+		succeed(t, root, "init", "--slides", dir)
+		handEdited := `<!doctype html><html><head><title>Sacred</title></head><body>Do not overwrite</body></html>`
+		put(t, dir, "index.html", handEdited)
+		succeed(t, root, "build", dir, "--output", "external.html", "--theme", "calm")
 		if _, err := os.Stat(filepath.Join(root, "external.html")); err != nil {
 			t.Fatal(err)
 		}
-		for _, name := range []string{".blueprint.json", ".blueprint"} {
-			if _, err := os.Stat(filepath.Join(dir, name)); !os.IsNotExist(err) {
-				t.Errorf("external output left %s", name)
-			}
+		if _, err := os.Stat(filepath.Join(dir, ".blueprint")); !os.IsNotExist(err) {
+			t.Error("external output left .blueprint theme snapshot")
+		}
+		succeed(t, root, "build", dir, "--output", "index.html")
+		if got := string(mustRead(t, filepath.Join(dir, "index.html"))); got != handEdited {
+			t.Fatal("relative --output index.html from parent dir overwrote deck/index.html")
+		}
+		if _, err := os.Stat(filepath.Join(root, "index.html")); err != nil {
+			t.Fatalf("expected relative --output index.html written in CWD: %v", err)
 		}
 	})
 }
 
-func TestH1ExportFreshnessAndPalette(t *testing.T) {
+func TestH1ExportAndPalette(t *testing.T) {
 	root := isolated(t)
-	dir := fixture(t, root, "architecture")
-	succeed(t, root, "create", "architecture", dir)
-	svg := string(mustRead(t, filepath.Join(dir, "src/diagram.svg")))
-	put(t, dir, "src/diagram.svg", strings.Replace(svg, "<title>Test</title>", "<title>Changed</title>", 1))
-	if code, _, _ := runCLI(t, root, "export", dir, "--output", filepath.Join(root, "out.svg")); code == 0 {
-		t.Error("export accepted stale Artifact")
-	}
+	dir := fixture(t, root, "diagram")
+	succeed(t, root, "export", dir, "--output", filepath.Join(root, "out.svg"))
 	succeed(t, root, "palette", "check", " #000000 ", "--kind", "text", "--surface", "#ffffff")
-
 }
 
 func TestH1CredentialsFallbackAndURL(t *testing.T) {
 	root := isolated(t)
-	dir := fixture(t, root, "html")
-	succeed(t, root, "create", "html", dir)
+	dir := fixture(t, root, "page")
+	succeed(t, root, "init", dir)
 	deployment := workspace.Deployment{Account: "Account Name", WorkerName: "legacy-site", URL: "https://legacy-site.test", Provider: "cloudflare-workers"}
 	if err := workspace.RecordDeployment(dir, deployment); err != nil {
 		t.Fatal(err)
@@ -299,7 +296,7 @@ func TestH1DeployGuardsAndMigration(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(dir, ".git")); err != nil {
 		t.Fatal(err)
 	}
-	succeed(t, root, "create", "html", dir)
+	succeed(t, root, "init", dir)
 	put(t, dir, ".git/HEAD", "test")
 	if code, errOut := run("deploy", dir, "--name", "site"); code != 0 {
 		t.Error(errOut)
@@ -318,8 +315,8 @@ func TestH1TerminalWriters(t *testing.T) {
 	if out.String() != "red\n\tend" {
 		t.Error("plain writer retained controls")
 	}
-	dir := fixture(t, root, "html")
-	succeed(t, root, "create", "html", dir)
+	dir := fixture(t, root, "page")
+	succeed(t, root, "init", dir)
 	manifest, err := workspace.ReadManifest(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -334,62 +331,19 @@ func TestH1TerminalWriters(t *testing.T) {
 	}
 }
 
-func TestH1LegacyAccountMigration(t *testing.T) {
-	root := isolated(t)
-	t.Setenv("CLOUDFLARE_API_TOKEN", "test-api-token")
-	t.Setenv("CLOUDFLARE_ACCOUNT_ID", "")
-	service := &cfService{}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/client/v4/accounts" {
-			json.NewEncoder(w).Encode(map[string]any{"success": true, "result": []map[string]string{{"id": "acc-test", "name": "Test Account"}, {"id": "acc-other", "name": "Other Account"}}})
-			return
-		}
-		service.ServeHTTP(w, r)
-	}))
-	defer server.Close()
-	u, _ := url.Parse(server.URL)
-	client := &http.Client{Transport: cfTransport{server.Client().Transport, u}}
-	dir := fixture(t, root, "html")
-	succeed(t, root, "create", "html", dir)
-	for _, fail := range []bool{true, false} {
-		manifest, err := workspace.ReadManifest(dir)
-		if err != nil {
-			t.Fatal(err)
-		}
-		manifest.Deployment = &workspace.Deployment{Account: "Test Account", WorkerName: "legacy-worker", URL: "https://legacy-worker.test", Provider: "cloudflare-workers", Credentials: &workspace.DeployCredentials{Username: "sample", Password: "example"}}
-		raw, _ := json.Marshal(manifest)
-		put(t, dir, ".blueprint.json", string(raw))
-		service.mu.Lock()
-		service.fail = fail
-		service.mu.Unlock()
-		code := Execute(context.Background(), []string{"deploy", dir, "--account", "acc-other", "--name", "new-worker", "--public", "--no-track"}, Options{CWD: root, In: strings.NewReader(""), Out: io.Discard, Err: io.Discard, HTTPClient: client, APIBaseURL: server.URL + "/client/v4"})
-		if (code != 0) != fail {
-			t.Error("unexpected deployment result")
-		}
-		migrated, err := workspace.ReadManifest(dir)
-		if err != nil || migrated.Deployment.Protected == nil || !*migrated.Deployment.Protected || migrated.Deployment.Account != "acc-test" || migrated.Deployment.Credentials != nil {
-			t.Error("migration failed to persist protected legacy account")
-		}
-		if credentials, err := workspace.ReadCredentials("acc-test", "legacy-worker"); err != nil || credentials == nil {
-			t.Error("credentials absent from legacy account")
-		}
-		if credentials, err := workspace.ReadCredentials("acc-other", "legacy-worker"); err != nil || credentials != nil {
-			t.Error("credentials saved under requested account")
-		}
-	}
-}
-
 func TestH2OutputBoundaries(t *testing.T) {
 	root := isolated(t)
 	outside := t.TempDir()
-	for _, command := range []string{"create", "export"} {
+	for _, command := range []string{"build", "export"} {
 		t.Run(command, func(t *testing.T) {
-			id := "pitch"
+			id := "slides"
 			if command == "export" {
-				id = "architecture"
+				id = "diagram"
 			}
 			dir := fixture(t, root, id)
-			succeed(t, root, "create", id, dir)
+			if command == "build" {
+				succeed(t, root, "init", "--slides", dir)
+			}
 			put(t, outside, "target", "unchanged")
 			if err := os.Symlink(filepath.Join(outside, "target"), filepath.Join(dir, "leaf")); err != nil {
 				t.Fatal(err)
@@ -399,9 +353,6 @@ func TestH2OutputBoundaries(t *testing.T) {
 			}
 			for _, output := range []string{filepath.Join(dir, "leaf"), filepath.Join(dir, "build", "out.html"), dir + "/build/../out.html"} {
 				args := []string{command, dir, "--output", output}
-				if command == "create" {
-					args = append([]string{command, id}, args[1:]...)
-				}
 				if code, _, _ := runCLI(t, root, args...); code == 0 {
 					t.Error("output crossed a symbolic link:", output)
 				}
@@ -418,11 +369,13 @@ func TestH2ExternalOutputPreservesManagedTheme(t *testing.T) {
 	put(t, root, "config/themes/calm/STYLE.md", "# Calm\nReadable type.\n")
 	put(t, root, "config/themes/other/STYLE.md", "# Other\nDifferent type.\n")
 	dir := fixture(t, root, "slides")
-	succeed(t, root, "create", "slides", dir, "--theme", "calm")
+	succeed(t, root, "init", "--slides", dir, "--theme", "calm")
+	succeed(t, root, "build", dir)
 	before := mustRead(t, filepath.Join(dir, ".blueprint.json"))
 	theme := mustRead(t, filepath.Join(dir, ".blueprint/theme/STYLE.md"))
-	for _, flags := range [][]string{{"--no-theme"}, {"--theme", "other"}} {
-		args := append([]string{"create", "slides", dir, "--output", filepath.Join(root, "external.html")}, flags...)
+	for i, flags := range [][]string{{"--no-theme"}, {"--theme", "other"}} {
+		outFile := filepath.Join(root, "external-"+string(rune('a'+i))+".html")
+		args := append([]string{"build", dir, "--output", outFile}, flags...)
 		succeed(t, root, args...)
 		if !bytes.Equal(before, mustRead(t, filepath.Join(dir, ".blueprint.json"))) {
 			t.Error("external output changed the manifest")
@@ -453,7 +406,7 @@ func TestH2JSONTTY(t *testing.T) {
 		t.Skip("Python is unavailable for the PTY probe")
 	}
 	root := isolated(t)
-	succeed(t, root, "create", "html", filepath.Join(root, "artifact"))
+	succeed(t, root, "init", filepath.Join(root, "artifact"))
 	t.Setenv("BLUEPRINT_JSON_TTY_TEST", "1")
 	t.Setenv("BLUEPRINT_JSON_TTY_ROOT", root)
 	t.Setenv("TERM", "xterm-256color")

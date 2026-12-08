@@ -2,13 +2,14 @@ package cli
 
 import (
 	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	"github.com/samzong/blueprint/internal/catalog"
@@ -16,32 +17,6 @@ import (
 	"github.com/samzong/blueprint/internal/htmlkit"
 	"github.com/samzong/blueprint/internal/workspace"
 )
-
-func isPre04CreatedWith(raw string) bool {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
-		return false
-	}
-	if trimmed[0] == 'v' || trimmed[0] == 'V' {
-		trimmed = trimmed[1:]
-	}
-	if idx := strings.IndexAny(trimmed, "-+"); idx >= 0 {
-		trimmed = trimmed[:idx]
-	}
-	parts := strings.Split(trimmed, ".")
-	if len(parts) < 2 {
-		return false
-	}
-	major, err := strconv.Atoi(parts[0])
-	if err != nil || major != 0 {
-		return false
-	}
-	minor, err := strconv.Atoi(parts[1])
-	if err != nil {
-		return false
-	}
-	return minor >= 0 && minor < 4
-}
 
 func readProjectRegularFile(projectRoot, relSlash string, limit int64) ([]byte, error) {
 	root, err := workspace.OpenSafeRoot(projectRoot)
@@ -52,30 +27,148 @@ func readProjectRegularFile(projectRoot, relSlash string, limit int64) ([]byte, 
 	return workspace.ReadRegularFile(root, filepath.FromSlash(relSlash), limit)
 }
 
-func inspectPreservedEntry(t *target) ([]byte, bool, error) {
-	if t == nil || t.Project == nil || t.Preset == nil || t.Project.Manifest.Preset == catalog.PresetHTML {
-		return nil, false, nil
+func validateManagedEntryPath(projectRoot, entryRel string) (string, error) {
+	rel := filepath.FromSlash(entryRel)
+	if !filepath.IsLocal(rel) {
+		return "", fmt.Errorf("%s: entry must stay inside the project", entryRel)
 	}
-	raw, err := readProjectRegularFile(t.Project.Root, t.Project.Manifest.Entry, delivery.MaxStaticAssetBytes)
+	root, err := workspace.OpenSafeRoot(projectRoot)
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil, false, nil
+		return "", err
+	}
+	defer root.Close()
+	parts := strings.Split(filepath.ToSlash(rel), "/")
+	cur := ""
+	for i, part := range parts {
+		if part == "" || part == "." {
+			continue
 		}
-		return nil, false, err
+		if cur == "" {
+			cur = part
+		} else {
+			cur = filepath.Join(cur, part)
+		}
+		info, lerr := root.Lstat(cur)
+		if lerr != nil {
+			if errors.Is(lerr, os.ErrNotExist) && i == len(parts)-1 {
+				return filepath.Join(projectRoot, rel), nil
+			}
+			return "", fmt.Errorf("%s: invalid entry path: %w", entryRel, lerr)
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return "", fmt.Errorf("%s: entry must not traverse symbolic links", entryRel)
+		}
 	}
-	stamp := htmlkit.InspectBuildStamp(raw)
-	if stamp.Present && stamp.Intact && stamp.Preset == string(t.Project.Manifest.Preset) {
-		return raw, false, nil
-	}
-	return raw, true, nil
+	return filepath.Join(projectRoot, rel), nil
 }
 
-func stagePreservedProject(t *target, raw []byte, dst string) (catalog.SiteOutput, error) {
-	allowLocal := t.Preset.Spec().Delivery == catalog.KindStaticDir
-	if _, err := htmlkit.CheckExternalHTML(t.Entry, raw, allowLocal); err != nil {
+func sha256Hex(b []byte) string {
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+func inspectEntryOwnership(entryAbs string, kind catalog.Kind) (raw []byte, exists bool, owned bool, stamp htmlkit.StampInfo, err error) {
+	info, lerr := os.Lstat(entryAbs)
+	if lerr != nil {
+		if errors.Is(lerr, os.ErrNotExist) {
+			return nil, false, true, htmlkit.StampInfo{}, nil
+		}
+		return nil, false, false, htmlkit.StampInfo{}, lerr
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+		return nil, true, false, htmlkit.StampInfo{}, fmt.Errorf("%s: entry must be a regular file without symbolic links", filepath.Base(entryAbs))
+	}
+	root, err := workspace.OpenSafeRoot(filepath.Dir(entryAbs))
+	if err != nil {
+		return nil, true, false, htmlkit.StampInfo{}, err
+	}
+	defer root.Close()
+	data, err := workspace.ReadRegularFile(root, filepath.Base(entryAbs), delivery.MaxStaticAssetBytes)
+	if err != nil {
+		return nil, true, false, htmlkit.StampInfo{}, err
+	}
+	infoStamp := htmlkit.InspectBuildStamp(data)
+	isOwned := infoStamp.Present && infoStamp.Intact && catalog.MatchesStampKind(infoStamp.Preset, kind)
+	return data, true, isOwned, infoStamp, nil
+}
+
+func guardOwnedBuildOutput(outputPath string, kind catalog.Kind) error {
+	raw, exists, owned, _, err := inspectEntryOwnership(outputPath, kind)
+	if err != nil {
+		return err
+	}
+	if exists && !owned {
+		return fmt.Errorf("refusing to overwrite existing %s (not an unmodified %s build output); remove it or write to another --output path", filepath.Base(outputPath), kind)
+	}
+	if kind != catalog.KindDocs {
+		return nil
+	}
+	outDir := filepath.Dir(outputPath)
+	expectedOutputs := map[string]string(nil)
+	if exists {
+		expectedOutputs = htmlkit.InspectOutputsMeta(raw)
+	}
+	for _, companion := range []string{"llms.txt", "llms-full.txt"} {
+		companionPath := filepath.Join(outDir, companion)
+		info, lerr := os.Lstat(companionPath)
+		if errors.Is(lerr, os.ErrNotExist) {
+			continue
+		}
+		if lerr != nil {
+			return lerr
+		}
+		if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+			return fmt.Errorf("refusing to overwrite non-regular %s", companion)
+		}
+		if !exists {
+			return fmt.Errorf("refusing to overwrite existing %s without an owned %s index.html", companion, kind)
+		}
+		if expectedOutputs == nil {
+			continue
+		}
+		expectedHash, recorded := expectedOutputs[companion]
+		if !recorded {
+			return fmt.Errorf("refusing to overwrite existing %s (not recorded in %s outputs)", companion, filepath.Base(outputPath))
+		}
+		data, rerr := readProjectRegularFile(outDir, companion, delivery.MaxStaticAssetBytes)
+		if rerr != nil {
+			return rerr
+		}
+		if sha256Hex(data) != expectedHash {
+			return fmt.Errorf("refusing to overwrite modified %s; remove it before running blueprint build", companion)
+		}
+	}
+	return nil
+}
+
+func stageManagedProject(ctx context.Context, t *target, dst string, requireFresh bool) (catalog.SiteOutput, error) {
+	if t == nil || t.Project == nil {
+		return catalog.SiteOutput{}, fmt.Errorf("managed project required")
+	}
+	siteRoot, entryRel, entryAbs, err := workspace.ResolveEffectiveSite(t.Project.Root, &t.Project.Manifest)
+	if err != nil {
 		return catalog.SiteOutput{}, err
 	}
-	if !allowLocal {
+	if _, err := validateManagedEntryPath(siteRoot, entryRel); err != nil {
+		return catalog.SiteOutput{}, err
+	}
+	raw, exists, owned, stamp, err := inspectEntryOwnership(entryAbs, t.Project.Manifest.Kind)
+	if err != nil {
+		return catalog.SiteOutput{}, err
+	}
+	if !exists {
+		if t.Handler != nil && t.Handler.Spec().Compilable {
+			return catalog.SiteOutput{}, fmt.Errorf("not built: %s does not exist; run \"blueprint build\" first", entryRel)
+		}
+		return catalog.SiteOutput{}, fmt.Errorf("%s: entry file not found", entryAbs)
+	}
+	if requireFresh && owned && t.Handler != nil && t.Handler.Spec().Compilable {
+		currentHash, hashErr := t.Handler.SourceHash(t.Project.Root)
+		if hashErr == nil && currentHash != "" && stamp.SourceHash != currentHash {
+			return catalog.SiteOutput{}, fmt.Errorf("stale build: src/ changed since %s was built; run \"blueprint build\" before deploying", entryRel)
+		}
+	}
+	if _, selfContainedErr := htmlkit.CheckExternalHTML(entryAbs, raw, false); selfContainedErr == nil {
 		if err := os.MkdirAll(dst, 0o755); err != nil {
 			return catalog.SiteOutput{}, err
 		}
@@ -87,17 +180,45 @@ func stagePreservedProject(t *target, raw []byte, dst string) (catalog.SiteOutpu
 		if err := workspace.AtomicWrite(outRoot, "index.html", raw, 0o644); err != nil {
 			return catalog.SiteOutput{}, err
 		}
-		return catalog.SiteOutput{RootDir: dst, EntryFile: filepath.Join(dst, "index.html"), SingleFile: true}, nil
+		singleFile := true
+		if t.Project.Manifest.Kind == catalog.KindDocs {
+			ignore := loadAssetsIgnore(siteRoot)
+			for _, companion := range []string{"llms.txt", "llms-full.txt"} {
+				if ignore != nil && ignore.Match(companion, false) {
+					continue
+				}
+				data, rerr := readProjectRegularFile(siteRoot, companion, delivery.MaxStaticAssetBytes)
+				if errors.Is(rerr, os.ErrNotExist) {
+					continue
+				}
+				if rerr != nil {
+					return catalog.SiteOutput{}, rerr
+				}
+				if err := workspace.AtomicWrite(outRoot, companion, data, 0o644); err != nil {
+					return catalog.SiteOutput{}, err
+				}
+				singleFile = false
+			}
+		}
+		return catalog.SiteOutput{RootDir: dst, EntryFile: filepath.Join(dst, "index.html"), SingleFile: singleFile}, nil
 	}
-	if err := stagePreservedDirectory(t.Project.Root, dst); err != nil {
+
+	localRefs, err := htmlkit.CheckExternalHTML(entryAbs, raw, true)
+	if err != nil {
 		return catalog.SiteOutput{}, err
 	}
-	entryRel := filepath.FromSlash(t.Project.Manifest.Entry)
-	stagedEntry := filepath.Join(dst, entryRel)
-	if _, err := os.Lstat(stagedEntry); err != nil {
-		return catalog.SiteOutput{}, fmt.Errorf("%s: preserved entry missing after staging: %w", t.Entry, err)
+	skipTop := map[string]bool{}
+	if siteRoot == t.Project.Root && !referencesSrcDir(localRefs) {
+		skipTop["src"] = true
 	}
-	if entryRel != "index.html" && filepath.Dir(entryRel) == "." {
+	if _, err := delivery.StageDirectoryWithOptions(siteRoot, dst, delivery.StageDirectoryOptions{SkipTopLevel: skipTop}); err != nil {
+		return catalog.SiteOutput{}, err
+	}
+	stagedEntry := filepath.Join(dst, filepath.FromSlash(entryRel))
+	if _, err := os.Lstat(stagedEntry); err != nil {
+		return catalog.SiteOutput{}, fmt.Errorf("%s: entry missing after staging: %w", entryAbs, err)
+	}
+	if entryRel != "index.html" && path.Dir(entryRel) == "." {
 		if _, err := os.Lstat(filepath.Join(dst, "index.html")); errors.Is(err, os.ErrNotExist) {
 			outRoot, err := workspace.OpenSafeRoot(dst)
 			if err != nil {
@@ -112,127 +233,44 @@ func stagePreservedProject(t *target, raw []byte, dst string) (catalog.SiteOutpu
 	return catalog.SiteOutput{RootDir: dst, EntryFile: stagedEntry, SingleFile: false}, nil
 }
 
-func stagePreservedDirectory(srcDir, dstDir string) error {
-	if err := os.MkdirAll(dstDir, 0o755); err != nil {
-		return err
-	}
-	targetInfo, err := os.Stat(dstDir)
+func loadAssetsIgnore(siteRoot string) *delivery.AssetsIgnore {
+	data, err := readProjectRegularFile(siteRoot, ".assetsignore", 256*1024)
 	if err != nil {
-		return err
+		return nil
 	}
-	source, err := workspace.OpenSafeRoot(srcDir)
-	if err != nil {
-		return err
-	}
-	defer source.Close()
-	return fs.WalkDir(source.FS(), ".", func(rel string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if rel == "." {
-			return nil
-		}
-		name := d.Name()
-		if strings.HasPrefix(name, ".") || name == "node_modules" || rel == "src" {
-			if d.IsDir() {
-				return fs.SkipDir
-			}
-			return nil
-		}
-		if d.Type()&fs.ModeSymlink != 0 {
-			return fmt.Errorf("%s: symbolic links are not publishable site assets", rel)
-		}
-		localRel := filepath.FromSlash(rel)
-		dstPath := filepath.Join(dstDir, localRel)
-		if d.IsDir() {
-			dirInfo, err := d.Info()
-			if err != nil {
-				return err
-			}
-			if os.SameFile(dirInfo, targetInfo) {
-				return fs.SkipDir
-			}
-			return os.MkdirAll(dstPath, 0o755)
-		}
-		if !d.Type().IsRegular() {
-			return fmt.Errorf("%s: unsupported file type in site assets", rel)
-		}
-		data, err := workspace.ReadRegularFile(source, localRel, delivery.MaxStaticAssetBytes)
-		if err != nil {
-			return err
-		}
-		if err := os.MkdirAll(filepath.Dir(dstPath), 0o755); err != nil {
-			return err
-		}
-		return os.WriteFile(dstPath, data, 0o644)
-	})
+	return delivery.ParseAssetsIgnore(data)
 }
 
-func checkLegacyPreservedProject(t *target, raw []byte) error {
-	if err := htmlkit.CheckDocumentBasics(t.Entry, raw); err != nil {
+func referencesSrcDir(refs []string) bool {
+	for _, ref := range refs {
+		cleaned := strings.TrimPrefix(path.Clean(strings.TrimPrefix(ref, "./")), "/")
+		if cleaned == "src" || strings.HasPrefix(cleaned, "src/") {
+			return true
+		}
+	}
+	return false
+}
+
+func checkPreservedProject(t *target, siteRoot, entryAbs string, raw []byte) error {
+	if err := htmlkit.CheckDocumentBasics(entryAbs, raw); err != nil {
 		return err
 	}
-	allowLocal := t.Preset.Spec().Delivery == catalog.KindStaticDir
-	if _, err := htmlkit.CheckExternalHTML(t.Entry, raw, allowLocal); err != nil {
+	if _, err := htmlkit.CheckExternalHTML(entryAbs, raw, true); err != nil {
 		return err
 	}
-	if t.Project.Manifest.Preset == catalog.PresetArchive {
-		entryDir := path.Dir(t.Project.Manifest.Entry)
+	if t.Project.Manifest.Kind == catalog.KindDocs {
 		for _, companion := range []string{"llms.txt", "llms-full.txt"} {
-			rel := companion
-			if entryDir != "." && entryDir != "" {
-				rel = path.Join(entryDir, companion)
+			data, err := readProjectRegularFile(siteRoot, companion, delivery.MaxStaticAssetBytes)
+			if errors.Is(err, os.ErrNotExist) {
+				continue
 			}
-			data, err := readProjectRegularFile(t.Project.Root, rel, delivery.MaxStaticAssetBytes)
 			if err != nil {
-				return fmt.Errorf("%s: missing or unreadable %s: %w", t.Entry, companion, err)
+				return fmt.Errorf("%s: unreadable %s: %w", entryAbs, companion, err)
 			}
 			if len(bytes.TrimSpace(data)) == 0 {
-				return fmt.Errorf("%s: %s must not be empty", t.Entry, companion)
+				return fmt.Errorf("%s: %s must not be empty", entryAbs, companion)
 			}
 		}
 	}
 	return nil
-}
-
-func guardProjectCompiledEntry(projectRoot, relSlash string, preset catalog.PresetID) error {
-	raw, err := readProjectRegularFile(projectRoot, relSlash, delivery.MaxStaticAssetBytes)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil
-		}
-		return err
-	}
-	stamp := htmlkit.InspectBuildStamp(raw)
-	if stamp.Present && stamp.Intact && stamp.Preset == string(preset) {
-		return nil
-	}
-	return fmt.Errorf("refusing to overwrite existing %s (not an unmodified %s compiler output); preview or deploy it directly, write to an external --output <file>, or pass --force to overwrite", path.Base(filepath.ToSlash(relSlash)), preset)
-}
-
-func guardExistingCompiledOutput(targetEntry string, preset catalog.PresetID) error {
-	info, err := os.Lstat(targetEntry)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil
-		}
-		return err
-	}
-	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
-		return fmt.Errorf("%s: output must be a regular file without symbolic links", filepath.Base(targetEntry))
-	}
-	root, err := workspace.OpenSafeRoot(filepath.Dir(targetEntry))
-	if err != nil {
-		return err
-	}
-	defer root.Close()
-	raw, err := workspace.ReadRegularFile(root, filepath.Base(targetEntry), delivery.MaxStaticAssetBytes)
-	if err != nil {
-		return err
-	}
-	stamp := htmlkit.InspectBuildStamp(raw)
-	if stamp.Present && stamp.Intact && stamp.Preset == string(preset) {
-		return nil
-	}
-	return fmt.Errorf("refusing to overwrite existing %s (not an unmodified %s compiler output); preview or deploy it directly, write to an external --output <file>, or pass --force to overwrite", filepath.Base(targetEntry), preset)
 }

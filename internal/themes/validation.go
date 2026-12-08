@@ -30,11 +30,12 @@ type Brand struct {
 }
 
 type ThemeMetadata struct {
-	Preset      catalog.PresetID       `json:"preset,omitempty"`
-	Mode        ThemeMode              `json:"mode,omitempty"`
-	Description string                 `json:"description,omitempty"`
-	Brand       *Brand                 `json:"brand,omitempty"`
-	Palettes    map[string]ModePalette `json:"palettes,omitempty"`
+	Kind         catalog.Kind           `json:"kind,omitempty"`
+	LegacyPreset string                 `json:"preset,omitempty"`
+	Mode         ThemeMode              `json:"mode,omitempty"`
+	Description  string                 `json:"description,omitempty"`
+	Brand        *Brand                 `json:"brand,omitempty"`
+	Palettes     map[string]ModePalette `json:"palettes,omitempty"`
 }
 
 type ThemeFile struct {
@@ -57,7 +58,7 @@ type ValidatedTheme struct {
 type ThemeCheckEntry struct {
 	ID             string               `json:"id"`
 	Valid          bool                 `json:"valid"`
-	Preset         *catalog.PresetID    `json:"preset"`
+	Kind           *catalog.Kind        `json:"kind,omitempty"`
 	Mode           ThemeMode            `json:"mode,omitempty"`
 	Description    string               `json:"description,omitempty"`
 	SHA256         *string              `json:"sha256"`
@@ -75,7 +76,7 @@ type EvaluatedTheme struct {
 var themeIDPattern = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$`)
 
 func IsValidThemeID(id string) bool {
-	return themeIDPattern.MatchString(id) && !workspace.IsLegacyBuiltInTheme(id) && id != "html-workbench" && id != "default" && id != "none"
+	return themeIDPattern.MatchString(id) && id != "default" && id != "none"
 }
 
 func AssertValidThemeID(id string) error {
@@ -175,8 +176,17 @@ func parseMetadata(data []byte) (ThemeMetadata, error) {
 			return metadata, fmt.Errorf("theme.json: %s must not be null", key)
 		}
 	}
-	if _, exists := fields["preset"]; exists && !workspace.IsVisualPreset(metadata.Preset) {
-		return metadata, fmt.Errorf("theme.json: preset must be a visual Preset")
+	if _, exists := fields["kind"]; exists && !catalog.IsValidKind(string(metadata.Kind)) {
+		return metadata, fmt.Errorf("theme.json: kind must be page, slides, or docs")
+	}
+	if _, exists := fields["preset"]; exists {
+		normalized, ok := catalog.NormalizeLegacyPreset(metadata.LegacyPreset)
+		if !ok {
+			return metadata, fmt.Errorf("theme.json: unsupported preset")
+		}
+		if metadata.Kind == "" {
+			metadata.Kind = normalized
+		}
 	}
 	if _, exists := fields["mode"]; exists && metadata.Mode != "light" && metadata.Mode != "dark" && metadata.Mode != "both" {
 		return metadata, fmt.Errorf("theme.json: mode must be light, dark, or both")
@@ -298,8 +308,9 @@ func EvaluateThemeDirectory(directory, id string) EvaluatedTheme {
 	if theme != nil {
 		check.Mode, check.Description = theme.Metadata.Mode, theme.Metadata.Description
 		check.HasBrandAssets, check.HasThemeJSON, check.Contrast = theme.HasBrandAssets, theme.HasThemeJSON, theme.Contrast
-		if theme.Metadata.Preset != "" {
-			check.Preset = &theme.Metadata.Preset
+		if theme.Metadata.Kind != "" {
+			k := theme.Metadata.Kind
+			check.Kind = &k
 		}
 	}
 	if err != nil {
