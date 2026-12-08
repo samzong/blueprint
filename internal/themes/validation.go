@@ -30,6 +30,8 @@ type Brand struct {
 }
 
 type ThemeMetadata struct {
+	ID           string                 `json:"id,omitempty"`
+	Version      string                 `json:"version,omitempty"`
 	Kind         catalog.Kind           `json:"kind,omitempty"`
 	LegacyPreset string                 `json:"preset,omitempty"`
 	Mode         ThemeMode              `json:"mode,omitempty"`
@@ -56,6 +58,7 @@ type ValidatedTheme struct {
 }
 
 type ThemeCheckEntry struct {
+	Version        string               `json:"version,omitempty"`
 	ID             string               `json:"id"`
 	Valid          bool                 `json:"valid"`
 	Kind           *catalog.Kind        `json:"kind,omitempty"`
@@ -123,6 +126,16 @@ func readThemeFiles(root *os.Root, relative string) ([]ThemeFile, error) {
 			return nil, fmt.Errorf("%s: symbolic links are not allowed", name)
 		}
 		if entry.IsDir() {
+			if strings.EqualFold(entry.Name(), "scripts") || strings.HasPrefix(entry.Name(), ".") {
+				return nil, fmt.Errorf("%s: unsupported theme directory", name)
+			}
+			if name != "assets" && !strings.HasPrefix(filepath.ToSlash(name), "assets/") {
+				data, err := workspace.ReadRegularFile(root, "theme.json", maxMetadataBytes)
+				var metadata ThemeMetadata
+				if err != nil || json.Unmarshal(data, &metadata) != nil || metadata.Brand == nil || !strings.HasPrefix(metadata.Brand.Logo, filepath.ToSlash(name)+"/") {
+					return nil, fmt.Errorf("%s: unsupported theme directory", name)
+				}
+			}
 			children, err := readThemeFiles(root, name)
 			if err != nil {
 				return nil, err
@@ -191,8 +204,11 @@ func parseMetadata(data []byte) (ThemeMetadata, error) {
 	if _, exists := fields["mode"]; exists && metadata.Mode != "light" && metadata.Mode != "dark" && metadata.Mode != "both" {
 		return metadata, fmt.Errorf("theme.json: mode must be light, dark, or both")
 	}
-	if _, exists := fields["description"]; exists && strings.TrimSpace(metadata.Description) == "" {
-		return metadata, fmt.Errorf("theme.json: description must not be empty")
+	if _, exists := fields["id"]; exists && !IsValidThemeID(metadata.ID) {
+		return metadata, fmt.Errorf("theme.json: invalid theme id")
+	}
+	if _, exists := fields["version"]; exists && !workspace.IsValidSemVer(metadata.Version) {
+		return metadata, fmt.Errorf("theme.json: version must follow SemVer 2.0.0")
 	}
 	if raw, exists := fields["brand"]; exists {
 		var brand map[string]json.RawMessage
@@ -262,26 +278,36 @@ func validateFiles(files []ThemeFile, id, directory string) (*ValidatedTheme, er
 	if !exists || len(style) > maxMetadataBytes || !utf8.Valid(style) || strings.TrimSpace(string(style)) == "" {
 		return nil, fmt.Errorf("THEME.md must contain non-empty UTF-8 text, at most 256 KiB")
 	}
-	theme := &ValidatedTheme{ID: id, Directory: directory, Files: files, SHA256: themeDigest(files), BrandAssets: []string{}}
-	if data, exists := contents["theme.json"]; exists {
-		metadata, err := parseMetadata(data)
-		if err != nil {
-			return nil, err
+	metadata, err := ParseMetadata(contents["theme.json"], style)
+	if err != nil {
+		return nil, err
+	}
+	if metadata.ID != "" && metadata.ID != id {
+		return nil, fmt.Errorf("theme metadata id %q does not match target %q", metadata.ID, id)
+	}
+	theme := &ValidatedTheme{ID: id, Directory: directory, Files: files, SHA256: themeDigest(files), Metadata: metadata, BrandAssets: []string{}}
+	_, theme.HasThemeJSON = contents["theme.json"]
+	if metadata.Brand != nil && metadata.Brand.Logo != "" {
+		logo := metadata.Brand.Logo
+		if len(contents[logo]) == 0 {
+			return nil, fmt.Errorf("theme.json: brand.logo is missing or empty")
 		}
-		theme.Metadata, theme.HasThemeJSON = metadata, true
-		if metadata.Brand != nil && metadata.Brand.Logo != "" {
-			logo := metadata.Brand.Logo
-			if len(contents[logo]) == 0 {
-				return nil, fmt.Errorf("theme.json: brand.logo is missing or empty")
+		theme.BrandAssets = append(theme.BrandAssets, logo)
+		theme.HasBrandAssets = true
+	}
+	if err := validateAssets(contents, metadata.Brand); err != nil {
+		return nil, err
+	}
+	if len(metadata.Palettes) > 0 {
+		var styles []string
+		for _, file := range files {
+			if strings.HasPrefix(file.RelativePath, "assets/") && strings.EqualFold(path.Ext(file.RelativePath), ".css") {
+				styles = append(styles, string(file.Content))
 			}
-			theme.BrandAssets = append(theme.BrandAssets, logo)
-			theme.HasBrandAssets = true
 		}
-		if len(metadata.Palettes) > 0 {
-			theme.Contrast = checkPaletteContrasts(metadata.Palettes, string(style))
-			if !theme.Contrast.Pass {
-				return theme, fmt.Errorf("%s", strings.Join(theme.Contrast.Failures, "; "))
-			}
+		theme.Contrast = checkPaletteContrasts(metadata.Palettes, string(style), styles...)
+		if !theme.Contrast.Pass {
+			return theme, fmt.Errorf("%s", strings.Join(theme.Contrast.Failures, "; "))
 		}
 	}
 	return theme, nil
@@ -306,7 +332,7 @@ func EvaluateThemeDirectory(directory, id string) EvaluatedTheme {
 	}
 	theme, err := validateFiles(files, id, directory)
 	if theme != nil {
-		check.Mode, check.Description = theme.Metadata.Mode, theme.Metadata.Description
+		check.Mode, check.Description, check.Version = theme.Metadata.Mode, theme.Metadata.Description, theme.Metadata.Version
 		check.HasBrandAssets, check.HasThemeJSON, check.Contrast = theme.HasBrandAssets, theme.HasThemeJSON, theme.Contrast
 		if theme.Metadata.Kind != "" {
 			k := theme.Metadata.Kind

@@ -17,9 +17,9 @@ flowchart TB
 
     subgraph CLI["blueprint / bp Single Static Binary (Go, CGO_ENABLED=0)"]
         direction TB
-        Entry["CLI & Dual-Mode UX<br/>cmd/blueprint · bp [target] · init [new] · build · preview · check · export · deploy [--dry-run] · list · theme<br/>cobra + fang/v2 · bubbletea/v2 minimal TUI · sacred index.html ownership · disk-only preview & deploy"]:::cli
+        Entry["CLI & Dual-Mode UX<br/>cmd/blueprint · bp [target] · init [new] · build · preview · check · export · deploy [--dry-run] · list · theme init/check/list/use/sync<br/>cobra + fang/v2 · bubbletea/v2 minimal TUI · sacred index.html ownership · disk-only preview & deploy"]:::cli
         Catalog["Kind Registry (internal/catalog)<br/>Handler interface: Init · Build · Check · SourceHash<br/>Closed Kinds: page · slides (Reveal.js) · docs (goldmark + Mermaid)"]:::cli
-        Workspace["Workspace & Themes (internal/workspace · themes · palette)<br/>os.Root boundary · schemaVersion 1 (.blueprint.json kind + legacy preset read)<br/>Vite dist/ resolution · mount-safe pruned index · OKLab/CVD · universal THEME.md"]:::cli
+        Workspace["Workspace & Themes (internal/workspace · themes · palette)<br/>os.Root boundary · schemaVersion 1 (.blueprint.json kind + legacy preset read)<br/>Vite dist/ resolution · mount-safe pruned index · OKLab/CVD · THEME.md frontmatter + theme.json id/version<br/>Theme Kit browser asset allowlist · portable CSS · no host scripts"]:::cli
         HtmlSvg["Validation & Diagrams (internal/htmlkit · diagram · svgkit)<br/>tdewolff/parse/v2 CSS/URL · x/net/html · blueprint:stamp & blueprint:outputs<br/>.svg init adoption + standalone check/preview/export · wazero AOT resvg.wasm + CJK font check"]:::cli
         Delivery["Delivery Engine (internal/delivery)<br/>127.0.0.1 HTTP + fsnotify + SSE live reload (zero-manifest HTML/MD/SVG)<br/>.assetsignore staging · HTTP/2 Cloudflare Direct Upload · Delete · OAuth 2.0 PKCE"]:::cli
         Embed["Embedded Assets (embed.go)<br/>skill/blueprint · assets/templates/html · reveal.js · archive-runtime.js"]:::catalog
@@ -38,6 +38,12 @@ flowchart TB
     Artifact["Managed Artifact or Standalone File<br/>page (HTML or .svg entry) / slides / docs (.blueprint.json · optional .blueprint/theme/ · .assetsignore)<br/>or standalone .html / .md / .svg"]:::artifact
     Preview["Local Preview & Browser<br/>127.0.0.1 HTTP + SSE live reload"]:::external
     Cloudflare["Cloudflare Workers Static Assets<br/>HTTP/2 direct upload (<=25 MiB) · optional Basic Auth gate"]:::external
+
+    ThemeKit["User Theme Kit<br/>THEME.md + optional theme.json id/version<br/>assets/** browser files"]:::catalog
+    ThemeLayers["Page Theme layers<br/>.blueprint/theme/ snapshot + version<br/>assets/theme/ managed SHA-256 exports<br/>assets/custom.css project override"]:::artifact
+    ThemeKit -->|"init scaffolds locally · check validates"| Workspace
+    Workspace -->|"init copies · sync checks conflicts then replaces"| ThemeLayers
+    ThemeLayers -->|"disk files · zero build"| Delivery
 
     User --> Agent
     User -->|"invokes"| Entry

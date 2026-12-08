@@ -8,8 +8,10 @@ import (
 	"io/fs"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
+	"strings"
 
 	"github.com/samzong/blueprint/internal/catalog"
 )
@@ -32,8 +34,10 @@ type Deployment struct {
 }
 
 type ThemeRef struct {
-	ID     string `json:"id"`
-	SHA256 string `json:"sha256"`
+	Version string            `json:"version,omitempty"`
+	Assets  map[string]string `json:"assets,omitempty"`
+	ID      string            `json:"id"`
+	SHA256  string            `json:"sha256"`
 }
 
 type Manifest struct {
@@ -71,6 +75,19 @@ func ValidateThemeRef(ref *ThemeRef) error {
 	}
 	if ref.ID == "default" || ref.ID == "none" {
 		return fmt.Errorf("reserved theme id in snapshot metadata")
+	}
+	if ref.Version != "" && !IsValidSemVer(ref.Version) {
+		return fmt.Errorf("invalid theme version")
+	}
+	for name, digest := range ref.Assets {
+		if !strings.HasPrefix(name, "assets/theme/") || !filepath.IsLocal(filepath.FromSlash(name)) || path.Clean(name) != name || strings.ContainsAny(name, "\\:\x00") || !digestPattern.MatchString(digest) {
+			return fmt.Errorf("invalid managed theme asset: %s", name)
+		}
+		for _, segment := range strings.Split(name, "/") {
+			if strings.HasPrefix(segment, ".") {
+				return fmt.Errorf("invalid managed theme asset: %s", name)
+			}
+		}
 	}
 	return nil
 }

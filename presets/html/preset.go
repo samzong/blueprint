@@ -55,7 +55,7 @@ func (h Handler) Init(ctx catalog.BuildContext) (catalog.InitResult, error) {
 		}
 		adopted = true
 	} else {
-		if err := Scaffold(ctx.ProjectRoot, "html"); err != nil {
+		if err := scaffold(ctx.ProjectRoot, "html", ctx.ThemeID); err != nil {
 			return catalog.InitResult{}, err
 		}
 		scaffolded = true

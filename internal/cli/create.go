@@ -194,6 +194,26 @@ func (o Options) initArtifact(ctx context.Context, kind catalog.Kind, dir, theme
 		plan.AnnouncedThemeID = ""
 		plan.RemoveSnapshot = false
 	}
+	if kind == catalog.KindPage && (plan.ValidatedTheme != nil || plan.RemoveSnapshot) {
+		var previousTheme *workspace.ThemeRef
+		if existing != nil {
+			previousTheme = existing.Theme
+		}
+		if err := themes.CheckManagedAssets(dir, previousTheme); err != nil {
+			return err
+		}
+		if plan.RemoveSnapshot {
+			root, err := workspace.OpenSafeRoot(dir)
+			if err != nil {
+				return err
+			}
+			err = root.RemoveAll("assets/theme")
+			root.Close()
+			if err != nil {
+				return err
+			}
+		}
+	}
 	if plan.RemoveSnapshot {
 		if err := themes.RemoveSnapshot(dir); err != nil {
 			return err
@@ -213,6 +233,31 @@ func (o Options) initArtifact(ctx context.Context, kind catalog.Kind, dir, theme
 	})
 	if err != nil {
 		return err
+	}
+	if kind == catalog.KindPage && plan.ValidatedTheme != nil {
+		plan.ThemeRecord.Assets, err = themes.ExportAssets(dir, plan.ValidatedTheme)
+		if err != nil {
+			return err
+		}
+		root, err := workspace.OpenSafeRoot(dir)
+		if err != nil {
+			return err
+		}
+		assets, err := workspace.OpenDirectory(root, "assets")
+		root.Close()
+		if err != nil {
+			return err
+		}
+		custom, err := assets.OpenFile("custom.css", os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
+		assets.Close()
+		if err == nil {
+			err = custom.Close()
+		} else if errors.Is(err, fs.ErrExist) {
+			err = nil
+		}
+		if err != nil {
+			return err
+		}
 	}
 	if _, err := workspace.RecordProject(dir, kind, initRes.EntryPath, version.Version, workspace.RecordOptions{
 		Theme:      plan.ThemeRecord,

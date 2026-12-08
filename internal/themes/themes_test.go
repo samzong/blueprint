@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -47,7 +48,7 @@ func themeStore(t *testing.T) string {
 func TestUniversalThemeSnapshots(t *testing.T) {
 	source := themeFixture(t, "")
 	put(t, source, "assets/logo.svg", "<svg></svg>")
-	put(t, source, "references/type.md", "Use a readable type scale.")
+	put(t, source, "assets/type.css", "body {font-size: 1rem;}")
 	theme, err := ValidateTheme(source, "calm")
 	if err != nil {
 		t.Fatal(err)
@@ -70,10 +71,10 @@ func TestUniversalThemeSnapshots(t *testing.T) {
 				t.Fatal(err)
 			}
 			plan, err := ResolveThemePlan(root, kind, "", false)
-			if err != nil || plan.PreservedTheme == nil || *plan.PreservedTheme != *ref {
+			if err != nil || plan.PreservedTheme == nil || !reflect.DeepEqual(plan.PreservedTheme, ref) {
 				t.Fatalf("preservation failed: %v", err)
 			}
-			put(t, root, ".blueprint/theme/references/type.md", "Tampered")
+			put(t, root, ".blueprint/theme/assets/type.css", "Tampered")
 			if err := VerifySnapshot(root, ref); err == nil {
 				t.Fatal("snapshot tampering was accepted")
 			}
@@ -115,8 +116,8 @@ func TestUniversalThemeSnapshots(t *testing.T) {
 
 func TestThemeDigestIncludesAllFiles(t *testing.T) {
 	root := themeFixture(t, `{ "description": "Calm theme" }`)
-	put(t, root, "z.txt", "z")
-	put(t, root, "assets/a.txt", "a")
+	put(t, root, "assets/z.svg", "z")
+	put(t, root, "assets/a.svg", "a")
 	first, err := ValidateTheme(root, "calm")
 	if err != nil {
 		t.Fatal(err)
@@ -128,7 +129,7 @@ func TestThemeDigestIncludesAllFiles(t *testing.T) {
 	if themeDigest(reversed) != first.SHA256 {
 		t.Fatal("digest depends on enumeration order")
 	}
-	put(t, root, "z.txt", "changed")
+	put(t, root, "assets/z.svg", "changed")
 	second, err := ValidateTheme(root, "calm")
 	if err != nil || first.SHA256 == second.SHA256 {
 		t.Fatal("extra file changes must change the digest")
