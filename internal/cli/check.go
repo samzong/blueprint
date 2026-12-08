@@ -84,6 +84,11 @@ func checkTargetWithStatus(ctx context.Context, t *target) (string, error) {
 		return "fresh", nil
 	}
 	if t.Kind == kindSVG {
+		if t.Directory {
+			if err := workspace.AssertSafeSiteDirectory(t.Path); err != nil {
+				return "", err
+			}
+		}
 		if _, err := diagram.CheckFile(ctx, t.Entry); err != nil {
 			return "", err
 		}

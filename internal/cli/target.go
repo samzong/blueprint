@@ -95,9 +95,6 @@ func (o Options) selectTarget(ctx context.Context, action targetAction, args []s
 			if err != nil {
 				return nil, err
 			}
-			if !info.IsDir() && strings.EqualFold(filepath.Ext(path), ".svg") {
-				return &target{Path: path, Entry: path, Kind: kindSVG}, nil
-			}
 			found, findErr := workspace.FindProject(path)
 			if findErr == nil {
 				entry := filepath.Join(found.Root, filepath.FromSlash(found.Manifest.Entry))
@@ -207,6 +204,8 @@ func unmanagedTarget(path string, isDir bool) (*target, error) {
 	}
 	if svgName, err := diagram.FindDirectorySVG(path); err == nil {
 		return &target{Path: path, Entry: filepath.Join(path, svgName), Directory: true, Kind: kindSVG}, nil
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
 	}
 	return &target{Path: path, Entry: indexPath, Directory: true, Kind: kindHTML}, nil
 }

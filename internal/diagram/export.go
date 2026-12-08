@@ -104,7 +104,10 @@ func Export(ctx context.Context, targetPath string, format string, outputPath st
 				} else if errors.Is(rerr, fs.ErrNotExist) {
 					svgName, ferr := FindDirectorySVG(absTarget)
 					if ferr != nil {
-						return "", rerr
+						if errors.Is(ferr, fs.ErrNotExist) {
+							return "", rerr
+						}
+						return "", ferr
 					}
 					svgPath := filepath.Join(absTarget, svgName)
 					root, err := workspace.OpenSafeRoot(absTarget)
@@ -170,7 +173,7 @@ func Export(ctx context.Context, targetPath string, format string, outputPath st
 		if !collides {
 			cleanOut := filepath.Clean(outFile)
 			for _, p := range protected {
-				if filepath.Clean(p.path) == cleanOut {
+				if strings.EqualFold(filepath.Clean(p.path), cleanOut) {
 					collides = true
 					break
 				}

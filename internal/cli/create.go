@@ -144,10 +144,10 @@ func (o Options) initArtifact(ctx context.Context, kind catalog.Kind, dir, theme
 		return fmt.Errorf("%s: kind is %s, not %s", workspace.ManifestFilename, existing.Kind, kind)
 	}
 	if kind == catalog.KindPage {
+		if existing != nil && strings.EqualFold(filepath.Ext(existing.Entry), ".svg") {
+			return o.adoptSVGArtifact(ctx, dir, filepath.FromSlash(existing.Entry), theme, noTheme)
+		}
 		if _, idxErr := os.Lstat(filepath.Join(dir, "index.html")); errors.Is(idxErr, os.ErrNotExist) {
-			if existing != nil && strings.EqualFold(filepath.Ext(existing.Entry), ".svg") {
-				return o.adoptSVGArtifact(ctx, dir, filepath.FromSlash(existing.Entry), theme, noTheme)
-			}
 			if svgName, findErr := diagram.FindDirectorySVG(dir); findErr == nil {
 				return o.adoptSVGArtifact(ctx, dir, svgName, theme, noTheme)
 			} else if !errors.Is(findErr, fs.ErrNotExist) {

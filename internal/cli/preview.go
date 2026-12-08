@@ -40,6 +40,11 @@ func stageTarget(ctx context.Context, t *target, dst string, requireFresh bool) 
 		return stageManagedProject(ctx, t, dst, requireFresh)
 	}
 	if t.Kind == kindSVG {
+		if t.Directory {
+			if err := workspace.AssertSafeSiteDirectory(t.Path); err != nil {
+				return catalog.SiteOutput{}, err
+			}
+		}
 		src, err := diagram.CheckFile(ctx, t.Entry)
 		if err != nil {
 			return catalog.SiteOutput{}, err

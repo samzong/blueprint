@@ -113,3 +113,68 @@ func TestInitSVGFileArgumentAndProtectExistingHTMLProject(t *testing.T) {
 		t.Fatalf("existing HTML project entry changed: %+v err=%v", after, err)
 	}
 }
+
+func TestManagedSVGEntryFileTargetingAndBoundaries(t *testing.T) {
+	root := isolated(t)
+	dir := filepath.Join(root, "arch-entry")
+	svgEntry := filepath.Join(dir, "arch-entry.svg")
+	put(t, dir, "arch-entry.svg", sampleDiagramSVG)
+	succeed(t, root, "init", dir)
+
+	chkOut := succeed(t, root, "check", svgEntry, "--json")
+	var chk map[string]any
+	if err := json.Unmarshal([]byte(chkOut), &chk); err != nil {
+		t.Fatal(err)
+	}
+	if chk["pass"] != true || chk["kind"] != "page" {
+		t.Fatalf("expected managed page check for adopted svg entry file, got %+v", chk)
+	}
+	dryOut := succeed(t, root, "deploy", svgEntry, "--dry-run", "--json")
+	var dry dryRunReport
+	if err := json.Unmarshal([]byte(dryOut), &dry); err != nil {
+		t.Fatal(err)
+	}
+	if dry.Kind != "page" || len(dry.Files) != 1 || dry.Files[0].Path != "index.html" {
+		t.Fatalf("expected managed page deploy dry-run for svg entry file, got %+v", dry)
+	}
+
+	bothDir := filepath.Join(root, "both-files")
+	put(t, bothDir, "arch.svg", sampleDiagramSVG)
+	put(t, bothDir, "index.html", completeHTML)
+	succeed(t, root, "init", filepath.Join(bothDir, "arch.svg"))
+	succeed(t, root, "init", bothDir)
+	bothManifest, err := workspace.ReadManifest(bothDir)
+	if err != nil || bothManifest.Entry != "arch.svg" {
+		t.Fatalf("re-running init on adopted svg directory overwrote entry: %+v err=%v", bothManifest, err)
+	}
+
+	fakeHome := filepath.Join(root, "fakehome")
+	t.Setenv("HOME", fakeHome)
+	t.Setenv("USERPROFILE", fakeHome)
+	desktop := filepath.Join(fakeHome, "Desktop")
+	put(t, desktop, "loose.svg", sampleDiagramSVG)
+	if code, _, errOut := runCLI(t, root, "check", desktop); code == 0 || !strings.Contains(errOut, "broad system or personal directory") {
+		t.Fatalf("expected broad directory refusal on desktop svg check, got code=%d err=%q", code, errOut)
+	}
+	if code, _, errOut := runCLI(t, root, "deploy", desktop, "--dry-run"); code == 0 || !strings.Contains(errOut, "broad system or personal directory") {
+		t.Fatalf("expected broad directory refusal on desktop svg deploy dry-run, got code=%d err=%q", code, errOut)
+	}
+
+	multiDir := filepath.Join(root, "multi-svg")
+	put(t, multiDir, "alpha.svg", sampleDiagramSVG)
+	put(t, multiDir, "beta.svg", sampleDiagramSVG)
+	if code, _, errOut := runCLI(t, root, "check", multiDir); code == 0 || !strings.Contains(errOut, "multiple SVG diagrams") {
+		t.Fatalf("expected multi-svg ambiguity error on check, got code=%d err=%q", code, errOut)
+	}
+	if code, _, errOut := runCLI(t, root, "export", multiDir, "--format", "svg"); code == 0 || !strings.Contains(errOut, "multiple SVG diagrams") {
+		t.Fatalf("expected multi-svg ambiguity error on export, got code=%d err=%q", code, errOut)
+	}
+
+	upperDir := filepath.Join(root, "upper-svg")
+	put(t, upperDir, "Arch.SVG", sampleDiagramSVG)
+	succeed(t, root, "init", upperDir)
+	succeed(t, root, "export", upperDir, "--format", "svg")
+	if _, err := os.Stat(filepath.Join(upperDir, "Arch.export.svg")); err != nil {
+		t.Fatalf("expected Arch.export.svg for uppercase SVG export, err=%v", err)
+	}
+}
