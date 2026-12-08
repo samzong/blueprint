@@ -48,6 +48,12 @@ func checkTargetWithStatus(ctx context.Context, t *target) (string, error) {
 			}
 			return "", fmt.Errorf("%s: entry file not found", entryAbs)
 		}
+		if strings.EqualFold(filepath.Ext(entryAbs), ".svg") {
+			if _, err := diagram.CheckFile(ctx, entryAbs); err != nil {
+				return "", err
+			}
+			return "ok", nil
+		}
 		if t.Project.Manifest.Kind == catalog.KindPage {
 			if err := checkPreservedProject(t, siteRoot, entryAbs, raw); err != nil {
 				return "", err
@@ -78,6 +84,11 @@ func checkTargetWithStatus(ctx context.Context, t *target) (string, error) {
 		return "fresh", nil
 	}
 	if t.Kind == kindSVG {
+		if t.Directory {
+			if err := workspace.AssertSafeSiteDirectory(t.Path); err != nil {
+				return "", err
+			}
+		}
 		if _, err := diagram.CheckFile(ctx, t.Entry); err != nil {
 			return "", err
 		}
@@ -192,6 +203,11 @@ func exportCommand(o Options) *cobra.Command {
 		t, err := o.selectTarget(cmd.Context(), actionExport, args, project)
 		if err != nil {
 			return err
+		}
+		if t.Directory {
+			if err := workspace.AssertSafeSiteDirectory(t.Path); err != nil {
+				return err
+			}
 		}
 		targetPath := t.Path
 		if t.Project != nil {

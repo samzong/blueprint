@@ -11,6 +11,7 @@ import (
 
 	"charm.land/huh/v2"
 	"github.com/samzong/blueprint/internal/catalog"
+	"github.com/samzong/blueprint/internal/diagram"
 	"github.com/samzong/blueprint/internal/themes"
 	"github.com/samzong/blueprint/internal/tui"
 	"github.com/samzong/blueprint/internal/version"
@@ -96,6 +97,18 @@ func (o Options) initArtifact(ctx context.Context, kind catalog.Kind, dir, theme
 	if theme != "" && noTheme {
 		return fmt.Errorf("use --theme or --no-theme, not both")
 	}
+	if rawInfo, statErr := os.Lstat(dir); statErr == nil && !rawInfo.IsDir() {
+		if rawInfo.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("target must not be a symbolic link")
+		}
+		if !strings.EqualFold(filepath.Ext(dir), ".svg") {
+			return fmt.Errorf("init expects a project directory or Blueprint .svg file")
+		}
+		if kind != catalog.KindPage {
+			return fmt.Errorf("--slides and --docs require a project directory, not an .svg file")
+		}
+		return o.adoptSVGArtifact(ctx, filepath.Dir(dir), filepath.Base(dir), theme, noTheme)
+	}
 	missing, err := firstMissingDirectory(dir)
 	if err != nil {
 		return err
@@ -129,6 +142,18 @@ func (o Options) initArtifact(ctx context.Context, kind catalog.Kind, dir, theme
 	}
 	if existing != nil && existing.Kind != kind {
 		return fmt.Errorf("%s: kind is %s, not %s", workspace.ManifestFilename, existing.Kind, kind)
+	}
+	if kind == catalog.KindPage {
+		if existing != nil && strings.EqualFold(filepath.Ext(existing.Entry), ".svg") {
+			return o.adoptSVGArtifact(ctx, dir, filepath.FromSlash(existing.Entry), theme, noTheme)
+		}
+		if _, idxErr := os.Lstat(filepath.Join(dir, "index.html")); errors.Is(idxErr, os.ErrNotExist) {
+			if svgName, findErr := diagram.FindDirectorySVG(dir); findErr == nil {
+				return o.adoptSVGArtifact(ctx, dir, svgName, theme, noTheme)
+			} else if !errors.Is(findErr, fs.ErrNotExist) {
+				return findErr
+			}
+		}
 	}
 	if h.Spec().Compilable {
 		entryPath := filepath.Join(dir, "index.html")
@@ -213,6 +238,66 @@ func (o Options) initArtifact(ctx context.Context, kind catalog.Kind, dir, theme
 	} else {
 		fmt.Fprintf(o.Out, "Preview with: blueprint preview %q\n", tui.Line(initRes.EntryPath))
 	}
+	return nil
+}
+
+func (o Options) adoptSVGArtifact(ctx context.Context, dir, svgRel, theme string, noTheme bool) error {
+	if theme != "" {
+		return fmt.Errorf("SVG diagram Artifacts do not use user Theme snapshots; omit --theme")
+	}
+	boundary, err := workspace.OpenSafeRoot(dir)
+	if err != nil {
+		return err
+	}
+	boundary.Close()
+	dir, err = filepath.EvalSymlinks(dir)
+	if err != nil {
+		return err
+	}
+	if err := workspace.AssertSafeSiteDirectory(dir); err != nil {
+		return err
+	}
+	if _, gitErr := os.Lstat(filepath.Join(dir, ".git")); gitErr == nil {
+		return fmt.Errorf("refusing to adopt a Git repository root")
+	} else if !errors.Is(gitErr, os.ErrNotExist) {
+		return gitErr
+	}
+	existing, err := workspace.ReadManifest(dir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if existing != nil && existing.Deployment != nil && existing.Deployment.Credentials != nil {
+		return fmt.Errorf("legacy deployment credentials must be migrated before updating the project (run \"blueprint deploy\")")
+	}
+	if existing != nil && existing.Kind != catalog.KindPage {
+		return fmt.Errorf("%s: kind is %s, not %s", workspace.ManifestFilename, existing.Kind, catalog.KindPage)
+	}
+	svgSlash := filepath.ToSlash(svgRel)
+	if existing != nil && existing.Entry != "" && svgSlash != existing.Entry {
+		if _, existErr := os.Lstat(filepath.Join(dir, filepath.FromSlash(existing.Entry))); existErr == nil {
+			return fmt.Errorf("refusing to replace existing project entry %q with %q", existing.Entry, svgSlash)
+		}
+	}
+	entryAbs, err := validateManagedEntryPath(dir, svgSlash)
+	if err != nil {
+		return err
+	}
+	if _, err := diagram.CheckFile(ctx, entryAbs); err != nil {
+		return err
+	}
+	if noTheme {
+		if err := themes.RemoveSnapshot(dir); err != nil {
+			return err
+		}
+	}
+	if _, err := workspace.RecordProject(dir, catalog.KindPage, entryAbs, version.Version, workspace.RecordOptions{
+		ClearTheme: noTheme,
+	}); err != nil {
+		return err
+	}
+	workspace.IndexProjectPath(dir)
+	fmt.Fprintf(o.Out, "Adopted existing %s %s\n", catalog.KindPage, tui.Line(entryAbs))
+	fmt.Fprintf(o.Out, "Preview with: blueprint preview %q\n", tui.Line(entryAbs))
 	return nil
 }
 

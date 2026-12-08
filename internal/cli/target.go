@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/samzong/blueprint/internal/catalog"
+	"github.com/samzong/blueprint/internal/diagram"
 	"github.com/samzong/blueprint/internal/tui"
 	"github.com/samzong/blueprint/internal/workspace"
 	"github.com/samzong/blueprint/presets/archive"
@@ -93,9 +94,6 @@ func (o Options) selectTarget(ctx context.Context, action targetAction, args []s
 			path, err = filepath.EvalSymlinks(path)
 			if err != nil {
 				return nil, err
-			}
-			if !info.IsDir() && strings.EqualFold(filepath.Ext(path), ".svg") {
-				return &target{Path: path, Entry: path, Kind: kindSVG}, nil
 			}
 			found, findErr := workspace.FindProject(path)
 			if findErr == nil {
@@ -204,6 +202,14 @@ func unmanagedTarget(path string, isDir bool) (*target, error) {
 	if archive.HasMarkdownFiles(path) {
 		return &target{Path: path, Entry: path, Directory: true, Kind: kindMarkdown}, nil
 	}
+	if err := workspace.AssertSafeSiteDirectory(path); err != nil {
+		return nil, err
+	}
+	if svgName, err := diagram.FindDirectorySVG(path); err == nil {
+		return &target{Path: path, Entry: filepath.Join(path, svgName), Directory: true, Kind: kindSVG}, nil
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
 	return &target{Path: path, Entry: indexPath, Directory: true, Kind: kindHTML}, nil
 }
 
@@ -216,5 +222,9 @@ func managedTarget(p *workspace.FoundProject) (*target, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &target{Path: p.Root, Entry: entryAbs, Project: p, Handler: handler, Directory: true}, nil
+	tKind := kindHTML
+	if strings.EqualFold(filepath.Ext(entryAbs), ".svg") {
+		tKind = kindSVG
+	}
+	return &target{Path: p.Root, Entry: entryAbs, Project: p, Handler: handler, Directory: true, Kind: tKind}, nil
 }

@@ -46,38 +46,95 @@ func Export(ctx context.Context, targetPath string, format string, outputPath st
 	defaultStem := "diagram"
 
 	if info.IsDir() {
+		if err := workspace.AssertSafeSiteDirectory(absTarget); err != nil {
+			return "", err
+		}
 		defaultDir = absTarget
-		diagramFile := filepath.Join(absTarget, "src", "diagram.svg")
-		if _, lerr := os.Lstat(diagramFile); lerr == nil {
+		loadedDirSVG := false
+		if manifest, merr := workspace.ReadManifest(absTarget); merr == nil && manifest != nil && strings.EqualFold(filepath.Ext(manifest.Entry), ".svg") {
+			entryRel := filepath.FromSlash(manifest.Entry)
+			entryFile := filepath.Join(absTarget, entryRel)
 			root, err := workspace.OpenSafeRoot(absTarget)
 			if err != nil {
 				return "", err
 			}
-			raw, rerr := workspace.ReadRegularFile(root, "src/diagram.svg", 0)
+			raw, rerr := workspace.ReadRegularFile(root, entryRel, 0)
 			root.Close()
 			if rerr != nil {
 				return "", rerr
 			}
-			src, err = ParseSource(raw, diagramFile)
+			src, err = ParseSource(raw, entryFile)
 			if err != nil {
 				return "", err
 			}
-			protected = append(protected, protectedInput{path: diagramFile, label: "diagram source"})
-		} else {
-			entryFile := filepath.Join(absTarget, "index.html")
-			htmlBytes, rerr := readRegularHostFile(entryFile)
-			if rerr != nil {
-				return "", rerr
+			stem := strings.TrimSuffix(filepath.Base(entryFile), filepath.Ext(entryFile))
+			if stem != "" {
+				defaultStem = stem
 			}
-			svgBytes, eerr := extractDiagramSVG(htmlBytes, entryFile)
-			if eerr != nil {
-				return "", eerr
+			protected = append(protected, protectedInput{path: entryFile, label: "diagram source"})
+			loadedDirSVG = true
+		}
+		if !loadedDirSVG {
+			diagramFile := filepath.Join(absTarget, "src", "diagram.svg")
+			if _, lerr := os.Lstat(diagramFile); lerr == nil {
+				root, err := workspace.OpenSafeRoot(absTarget)
+				if err != nil {
+					return "", err
+				}
+				raw, rerr := workspace.ReadRegularFile(root, "src/diagram.svg", 0)
+				root.Close()
+				if rerr != nil {
+					return "", rerr
+				}
+				src, err = ParseSource(raw, diagramFile)
+				if err != nil {
+					return "", err
+				}
+				protected = append(protected, protectedInput{path: diagramFile, label: "diagram source"})
+			} else {
+				entryFile := filepath.Join(absTarget, "index.html")
+				htmlBytes, rerr := readRegularHostFile(entryFile)
+				if rerr == nil {
+					svgBytes, eerr := extractDiagramSVG(htmlBytes, entryFile)
+					if eerr != nil {
+						return "", eerr
+					}
+					src, err = ParseSource(svgBytes, entryFile)
+					if err != nil {
+						return "", err
+					}
+					protected = append(protected, protectedInput{path: entryFile, label: "HTML entry"})
+				} else if errors.Is(rerr, fs.ErrNotExist) {
+					svgName, ferr := FindDirectorySVG(absTarget)
+					if ferr != nil {
+						if errors.Is(ferr, fs.ErrNotExist) {
+							return "", rerr
+						}
+						return "", ferr
+					}
+					svgPath := filepath.Join(absTarget, svgName)
+					root, err := workspace.OpenSafeRoot(absTarget)
+					if err != nil {
+						return "", err
+					}
+					raw, srr := workspace.ReadRegularFile(root, svgName, 0)
+					root.Close()
+					if srr != nil {
+						return "", srr
+					}
+					src, err = ParseSource(raw, svgPath)
+					if err != nil {
+						return "", err
+					}
+					stem := strings.TrimSuffix(filepath.Base(svgPath), filepath.Ext(svgPath))
+					if stem != "" {
+						defaultStem = stem
+					}
+					protected = append(protected, protectedInput{path: svgPath, label: "diagram source"})
+				} else {
+					return "", rerr
+				}
 			}
-			src, err = ParseSource(svgBytes, entryFile)
-			if err != nil {
-				return "", err
-			}
-			protected = append(protected, protectedInput{path: entryFile, label: "HTML entry"})
 		}
 	} else {
 		raw, rerr := readRegularHostFile(absTarget)
@@ -114,8 +171,20 @@ func Export(ctx context.Context, targetPath string, format string, outputPath st
 	}
 
 	outFile := filepath.Join(defaultDir, defaultStem+"."+fmtLower)
-	if fmtLower == "svg" && !info.IsDir() && strings.EqualFold(filepath.Ext(absTarget), ".svg") && strings.TrimSpace(outputPath) == "" {
-		outFile = filepath.Join(defaultDir, defaultStem+".export.svg")
+	if fmtLower == "svg" && strings.TrimSpace(outputPath) == "" {
+		collides := !info.IsDir() && strings.EqualFold(filepath.Ext(absTarget), ".svg")
+		if !collides {
+			cleanOut := filepath.Clean(outFile)
+			for _, p := range protected {
+				if strings.EqualFold(filepath.Clean(p.path), cleanOut) {
+					collides = true
+					break
+				}
+			}
+		}
+		if collides {
+			outFile = filepath.Join(defaultDir, defaultStem+".export.svg")
+		}
 	}
 	if strings.TrimSpace(outputPath) != "" {
 		outFile, err = filepath.Abs(outputPath)

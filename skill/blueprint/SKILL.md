@@ -50,7 +50,7 @@ Ask at most one blocking question and only for missing information that changes 
 | Standalone HTML dashboard, status page, report, explainer, investor pitch, briefing, scroll story, clickable concept, or plain-JavaScript decision tool | `page` (`blueprint init`) |
 | 16:9 stage presentation, conference talk, speaker deck, PPT, multi-locale Reveal.js deck | `slides` (`blueprint init --slides`) |
 | Searchable Markdown library, research corpus, knowledge base, technical docs site with `llms.txt` | `docs` (`blueprint init --docs`) |
-| Standalone architecture diagram, system boundary, runtime topology, data flow | `<file.svg>` (`blueprint check` / `preview` / `export`) |
+| Standalone architecture diagram, system boundary, runtime topology, data flow | `<output>/<name>.svg` (`blueprint init <output>` + `check` / `preview` / `export`) |
 
 Route standalone HTML pages (including scroll-snap pitches, briefings, dashboards, interactive tools, and multi-file dossiers) to `page`.
 Use `<output>/.blueprint/theme/STYLE.md` when recorded and valid, or [HTML baseline](references/html-baseline.md) when no visual direction is requested.
@@ -68,7 +68,7 @@ Add brand chrome only from verified local assets, add extra locales only when so
 
 Preserve kind, ID, and deployment records on managed projects.
 On-disk `index.html` is sacred:
-- `blueprint init` never overwrites existing files; on a directory with `index.html`, `blueprint init <dir>` adopts it untouched.
+- `blueprint init` never overwrites existing files; on a directory with `index.html` or a Blueprint `<name>.svg` diagram, `blueprint init <dir>` adopts it untouched and writes `.blueprint.json` so `blueprint list` discovers it.
 - `blueprint build` compiles `slides` or `docs` from `src/` and refuses to overwrite any existing `index.html` without an intact `blueprint:stamp` for that Kind, or any existing `llms.txt` / `llms-full.txt` whose hash is missing from or differs from `blueprint:outputs`.
 - `blueprint preview` and `blueprint deploy` serve and publish existing on-disk HTML directly without recompiling `src/` over it.
 
@@ -106,12 +106,15 @@ When an Artifact contains charts, read [chart method](references/chart-method.md
      blueprint check <output>
      ```
 
-   - For `<file.svg>`: trace the live system, draw `<file.svg>` directly with `data-blueprint-diagram="true"`, then run:
+   - For an architecture diagram Artifact in `<output>` (such as `.local/<slug>`): trace the live system, draw `<output>/<name>.svg` directly with `data-blueprint-diagram="true"`, then run:
 
      ```bash
-     blueprint check <file.svg>
-     blueprint export <file.svg> --format png
+     blueprint init <output>
+     blueprint check <output>
+     blueprint export <output> --format png
      ```
+
+     Skip `blueprint init` only when authoring a loose `.svg` inside a shared directory (such as `docs/`) that should not carry `.blueprint.json`; in that case run `blueprint check <file.svg>` and `blueprint export <file.svg> --format png`.
 
 3. For `page`, complete [rendered acceptance](references/rendered-acceptance.md) after `check` and local preview: inspect wide and narrow host-browser screenshots, test controls, keyboard paths, and console events, and fix defects. Report exact unverified scope when blocked.
 4. For `<file.svg>`, inspect the PNG exported with `blueprint export <file.svg> --format png` before delivery.
