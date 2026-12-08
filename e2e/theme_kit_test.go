@@ -65,12 +65,21 @@ func TestThemeKitLifecycle(t *testing.T) {
 	}
 	for _, kind := range []string{"slides", "docs"} {
 		c.run(t, true, "init", kind, "--"+kind, "--theme", "calm")
+		put(t, c.root, kind+"/assets/theme/authored.svg", "<svg/>")
 		c.run(t, true, "theme", "sync", kind)
+		if read(t, c.root, kind+"/assets/theme/authored.svg") != "<svg/>" {
+			t.Fatal("snapshot-only sync changed project-owned assets")
+		}
 		c.run(t, true, "build", kind)
 	}
 	c.run(t, true, "init", "bare", "--no-theme")
 	c.run(t, true, "check", "bare")
 	c.run(t, false, "theme", "sync", "bare")
+	put(t, c.root, "bare/assets/theme/site.css", "body{color:navy}")
+	c.run(t, true, "init", "bare", "--no-theme")
+	if read(t, c.root, "bare/assets/theme/site.css") != "body{color:navy}" {
+		t.Fatal("unthemed init changed project-owned assets")
+	}
 	if strings.Contains(read(t, c.root, "bare/index.html"), "assets/custom.css") {
 		t.Fatal("unthemed scaffold includes Theme files")
 	}

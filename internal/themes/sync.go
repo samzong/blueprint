@@ -228,8 +228,10 @@ func Sync(project string) (result *workspace.ThemeRef, resultErr error) {
 	if strings.EqualFold(filepath.Ext(manifest.Entry), ".svg") {
 		return nil, fmt.Errorf("SVG diagram Artifacts do not use Theme snapshots")
 	}
-	if err := CheckManagedAssets(project, manifest.Theme); err != nil {
-		return nil, err
+	if manifest.Kind == catalog.KindPage {
+		if err := CheckManagedAssets(project, manifest.Theme); err != nil {
+			return nil, err
+		}
 	}
 	if err := VerifySnapshot(project, manifest.Theme); err != nil {
 		return nil, err

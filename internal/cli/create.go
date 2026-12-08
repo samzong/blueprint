@@ -194,7 +194,8 @@ func (o Options) initArtifact(ctx context.Context, kind catalog.Kind, dir, theme
 		plan.AnnouncedThemeID = ""
 		plan.RemoveSnapshot = false
 	}
-	if kind == catalog.KindPage && (plan.ValidatedTheme != nil || plan.RemoveSnapshot) {
+	hasManagedAssets := existing != nil && existing.Theme != nil && len(existing.Theme.Assets) > 0
+	if kind == catalog.KindPage && (plan.ValidatedTheme != nil || (plan.RemoveSnapshot && hasManagedAssets)) {
 		var previousTheme *workspace.ThemeRef
 		if existing != nil {
 			previousTheme = existing.Theme
