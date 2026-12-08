@@ -12,12 +12,12 @@ import (
 )
 
 const (
-	stampMetaPrefix      = `<meta name="blueprint:stamp" content="`
-	stampMetaSuffix      = `">`
-	stampCommentPrefix   = `<!--blueprint:stamp:`
-	stampCommentSuffix   = `-->`
-	outputsMetaPrefix    = `<meta name="blueprint:outputs" content="`
-	outputsMetaSuffix    = `">`
+	stampMetaPrefix    = `<meta name="blueprint:stamp" content="`
+	stampMetaSuffix    = `">`
+	stampCommentPrefix = `<!--blueprint:stamp:`
+	stampCommentSuffix = `-->`
+	outputsMetaPrefix  = `<meta name="blueprint:outputs" content="`
+	outputsMetaSuffix  = `">`
 )
 
 func ComputeSourceHash(projectRoot string, files []string) (string, error) {

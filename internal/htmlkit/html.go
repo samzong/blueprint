@@ -18,16 +18,16 @@ type HTMLInspection struct {
 }
 
 var urlAttributeSet = map[string]struct{}{
-	"src":                   {},
-	"href":                  {},
-	"poster":                {},
-	"data":                  {},
-	"action":                {},
-	"formaction":            {},
-	"xlink:href":            {},
-	"cite":                  {},
-	"data-background-image": {},
-	"data-background-video": {},
+	"src":                    {},
+	"href":                   {},
+	"poster":                 {},
+	"data":                   {},
+	"action":                 {},
+	"formaction":             {},
+	"xlink:href":             {},
+	"cite":                   {},
+	"data-background-image":  {},
+	"data-background-video":  {},
 	"data-background-iframe": {},
 }
 
