@@ -18,10 +18,10 @@ flowchart TB
 
     subgraph CLI["blueprint / bp Single Static Binary (Go, CGO_ENABLED=0)"]
         direction TB
-        Entry["CLI & Dual-Mode UX<br/>cmd/blueprint · bp [target] · new · preview · deploy · list · theme<br/>cobra + fang/v2 · bubbletea/v2 minimal TUI · zero-ANSI fast path"]:::cli
+        Entry["CLI & Dual-Mode UX<br/>cmd/blueprint · bp [target] · new [--force] · preview · deploy · list · theme<br/>cobra + fang/v2 · bubbletea/v2 minimal TUI · build-stamp overwrite guard · preserved HTML direct staging"]:::cli
         Catalog["Preset Registry (internal/catalog)<br/>Preset interface: Create · Check · StageSite<br/>Presets: html · deck (slides · pitch · briefing) · archive (--bp-* / opt-in win98) · architecture"]:::cli
         Workspace["Workspace & Themes (internal/workspace · themes · palette)<br/>os.Root boundary · .blueprint.json · 0600 credentials & OAuth token<br/>mtime-validated project index · OKLab/CVD · universal STYLE.md & --bp-* palettes"]:::cli
-        HtmlSvg["Validation & Graphics (internal/htmlkit · svgkit)<br/>tdewolff/parse/v2 zero-alloc CSS/URL · x/net/html single-pass<br/>goldmark Markdown index · wazero AOT-cached resvg.wasm + CJK font check"]:::cli
+        HtmlSvg["Validation & Graphics (internal/htmlkit · svgkit)<br/>tdewolff/parse/v2 zero-alloc CSS/URL · x/net/html single-pass · InspectBuildStamp<br/>goldmark Markdown index · wazero AOT-cached resvg.wasm + CJK font check"]:::cli
         Delivery["Delivery Engine (internal/delivery)<br/>127.0.0.1 HTTP + fsnotify + SSE live reload (zero-manifest HTML/MD)<br/>native HTTP/2 Cloudflare Direct Upload · Delete · OAuth 2.0 PKCE"]:::cli
         Embed["Embedded Assets (embed.go)<br/>skill/blueprint (html-baseline) · reveal.js · deck.js · neutral :where() CSS"]:::catalog
 

@@ -163,6 +163,8 @@ Use `--root <path>` for another directory, `--deployed` for deployment records, 
 
 `blueprint preview <file.html> --open` isolates an unmanaged single file in a temporary directory so sibling files stay hidden unless you pass a safe `--root <dir>`.
 `--root` rejects broad directories such as `$HOME`, `/`, and `~/Downloads`.
+For managed Artifacts, `blueprint preview` and `blueprint deploy` serve and publish existing pre-0.4, custom, or hand-edited `index.html` files as-is without recompiling `src/` over them.
+`blueprint create` requires `--force` before overwriting any non-compiler `index.html`.
 
 ## Deploy
 

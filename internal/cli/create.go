@@ -32,11 +32,12 @@ func (o Options) choosePreset(ctx context.Context) (string, error) {
 
 func createCommand(o Options) *cobra.Command {
 	var output, theme string
-	var noTheme bool
+	var noTheme, force bool
 	cmd := &cobra.Command{Use: "new [preset] [directory]", Aliases: []string{"create"}, Short: "Create or rebuild an Artifact", Args: cobra.MaximumNArgs(2)}
 	cmd.Flags().StringVar(&output, "output", "", "Output path for a compiled Preset")
 	cmd.Flags().StringVar(&theme, "theme", "", "Apply a user Theme or legacy token preset")
 	cmd.Flags().BoolVar(&noTheme, "no-theme", false, "Remove the user Theme snapshot")
+	cmd.Flags().BoolVar(&force, "force", false, "Overwrite an existing non-compiler HTML output")
 	cmd.MarkFlagsMutuallyExclusive("theme", "no-theme")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		id := ""
@@ -56,12 +57,12 @@ func createCommand(o Options) *cobra.Command {
 		if len(args) > 1 {
 			dir = o.path(args[1])
 		}
-		return o.create(cmd.Context(), id, dir, output, theme, noTheme)
+		return o.create(cmd.Context(), id, dir, output, theme, noTheme, force)
 	}
 	return cmd
 }
 
-func (o Options) create(ctx context.Context, id, dir, output, theme string, noTheme bool) (resultErr error) {
+func (o Options) create(ctx context.Context, id, dir, output, theme string, noTheme, force bool) (resultErr error) {
 	p, ok := catalog.Lookup(catalog.PresetID(id))
 	if !ok {
 		if id == "app" || catalog.IsRetiredPreset(id) {
@@ -110,6 +111,25 @@ func (o Options) create(ctx context.Context, id, dir, output, theme string, noTh
 		output, err = o.validateOutputFile(dir, output)
 		if err != nil {
 			return err
+		}
+	}
+	if p.Spec().ID != catalog.PresetHTML && !force {
+		targetEntry := filepath.Join(dir, "index.html")
+		if output != "" {
+			targetEntry = output
+		}
+		if err := guardExistingCompiledOutput(targetEntry, p.Spec().ID); err != nil {
+			return err
+		}
+		if existing != nil && output != "" {
+			if rel, relErr := filepath.Rel(dir, output); relErr == nil && filepath.IsLocal(rel) {
+				recordedEntry := filepath.Join(dir, filepath.FromSlash(existing.Entry))
+				if recordedEntry != targetEntry {
+					if err := guardExistingCompiledOutput(recordedEntry, p.Spec().ID); err != nil {
+						return err
+					}
+				}
+			}
 		}
 	}
 	if existing == nil && p.Spec().ID == catalog.PresetHTML && theme == "" {

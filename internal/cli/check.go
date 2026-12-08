@@ -2,11 +2,14 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/samzong/blueprint/internal/catalog"
+	"github.com/samzong/blueprint/internal/delivery"
 	"github.com/samzong/blueprint/internal/htmlkit"
 	"github.com/samzong/blueprint/internal/themes"
 	"github.com/samzong/blueprint/internal/tui"
@@ -25,6 +28,16 @@ func checkTarget(ctx context.Context, t *target) error {
 		}
 		if err := themes.VerifySnapshot(t.Project.Root, t.Project.Manifest.Theme); err != nil {
 			return err
+		}
+		if t.Project.Manifest.Preset != catalog.PresetHTML && isPre04CreatedWith(t.Project.Manifest.CreatedWith) {
+			raw, err := readProjectRegularFile(t.Project.Root, t.Project.Manifest.Entry, delivery.MaxStaticAssetBytes)
+			if err == nil {
+				if stamp := htmlkit.InspectBuildStamp(raw); !stamp.Present {
+					return checkLegacyPreservedProject(t, raw)
+				}
+			} else if !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
 		}
 		return t.Preset.Check(catalog.CheckContext{Context: ctx, ProjectRoot: t.Project.Root, EntryPath: t.Entry})
 	}
