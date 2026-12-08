@@ -74,12 +74,40 @@
   };
   const hasGeneratedContent = content => content && content !== "none" && content !== "normal" &&
     content !== '""' && content !== "''";
+  const active = (style, property, normal = "none") => Boolean(style[property] && style[property] !== normal);
+  const visibleOutline = style => parseFloat(style.outlineWidth) > 0 &&
+    style.outlineStyle !== "none" && alpha(style.outlineColor) > 0;
   const hasPaint = style => alpha(style.backgroundColor) > 0 || style.backgroundImage !== "none" ||
-    style.boxShadow !== "none" || (style.borderImageSource && style.borderImageSource !== "none") ||
-    (parseFloat(style.outlineWidth) > 0 && style.outlineStyle !== "none" && alpha(style.outlineColor) > 0) ||
+    active(style, "boxShadow") || active(style, "borderImageSource") || visibleOutline(style) ||
     ["Top", "Right", "Bottom", "Left"].some(side =>
-      parseFloat(style["border" + side + "Width"]) > 0 &&
-      alpha(style["border" + side + "Color"]) > 0);
+      parseFloat(style["border" + side + "Width"]) > 0 && alpha(style["border" + side + "Color"]) > 0);
+  const hasCompositing = style => ["filter", "backdropFilter", "maskImage"].some(property => active(style, property)) ||
+    active(style, "mixBlendMode", "normal");
+  const pseudoVisuals = new WeakMap();
+  const pseudoVisual = (element, pseudo) => {
+    if (!pseudoVisuals.has(element)) pseudoVisuals.set(element, new Map());
+    const cache = pseudoVisuals.get(element);
+    if (!cache.has(pseudo)) {
+      const style = getComputedStyle(element, pseudo);
+      const content = style.content;
+      const rendered = content && content !== "none" && content !== "normal" && style.display !== "none" &&
+        style.visibility === "visible" && Number(style.opacity) !== 0;
+      const generatedText = Boolean(rendered && hasGeneratedContent(content));
+      const hasVisualOutput = Boolean(rendered && (generatedText || hasPaint(style) || hasCompositing(style)));
+      const outsideFlow = style.position !== "static" || style.float !== "none" ||
+        ["transform", "translate", "scale", "rotate", "offsetPath"].some(property => active(style, property)) ||
+        styleOf(element).display.includes("grid") ||
+        ["Top", "Right", "Bottom", "Left"].some(side => parseFloat(style["margin" + side]) < 0);
+      const outsidePaint = hasCompositing(style) ||
+        ["boxShadow", "clipPath", "borderImageSource", "webkitBoxReflect"].some(property => active(style, property)) ||
+        visibleOutline(style);
+      cache.set(pseudo, {
+        content, generatedText, hasVisualOutput,
+        mayCoverText: hasVisualOutput && (generatedText || outsideFlow || outsidePaint),
+      });
+    }
+    return cache.get(pseudo);
+  };
   const hidden = new WeakMap();
   const stationaryHidden = element => {
     if (!element) return false;
@@ -106,17 +134,11 @@
   };
   const unpaintedContainer = element => {
     const style = styleOf(element);
-    return !hasPaint(style) && style.filter === "none" &&
-      (!style.backdropFilter || style.backdropFilter === "none") &&
+    return !hasPaint(style) && !hasCompositing(style) &&
+      !active(style, "clipPath") &&
       !element.matches("img, svg, canvas, video, iframe, input, textarea, select") &&
       !Array.from(element.childNodes).some(node => node.nodeType === Node.TEXT_NODE && node.textContent.trim()) &&
-      ["::before", "::after"].every(pseudo => {
-        const pseudoStyle = getComputedStyle(element, pseudo);
-        const content = pseudoStyle.content;
-        return !content || content === "none" || content === "normal" || pseudoStyle.display === "none" ||
-          (!hasGeneratedContent(content) && !hasPaint(pseudoStyle) && pseudoStyle.filter === "none" &&
-           (!pseudoStyle.backdropFilter || pseudoStyle.backdropFilter === "none"));
-      });
+      ["::before", "::after"].every(pseudo => !pseudoVisual(element, pseudo).hasVisualOutput);
   };
   const textAbove = (element, other, rect, bounds) => {
     const left = Math.max(rect.left, bounds.left, 0), right = Math.min(rect.right, bounds.right, innerWidth);
@@ -189,20 +211,9 @@
         if (alpha(pseudoStyle.backgroundColor) > 0 || pseudoStyle.backgroundImage !== "none") reasons.add("pseudo-element background");
       }
       for (const pseudo of ["::before", "::after"]) {
-        const pseudoStyle = getComputedStyle(current, pseudo);
-        if (hasGeneratedContent(pseudoStyle.content)) reasons.add("pseudo-element");
-        else if (pseudoStyle.content === '""' || pseudoStyle.content === "''") {
-          const inNormalFlow = pseudoStyle.position === "static" && pseudoStyle.transform === "none" &&
-            pseudoStyle.float === "none" && !style.display.includes("grid") &&
-            ["Top", "Right", "Bottom", "Left"].every(side => parseFloat(pseudoStyle["margin" + side]) >= 0);
-          if ((!inNormalFlow && hasPaint(pseudoStyle)) || pseudoStyle.boxShadow !== "none" ||
-              (parseFloat(pseudoStyle.outlineWidth) > 0 && pseudoStyle.outlineStyle !== "none" &&
-               alpha(pseudoStyle.outlineColor) > 0) ||
-              (pseudoStyle.borderImageSource && pseudoStyle.borderImageSource !== "none") ||
-              (pseudoStyle.backdropFilter && pseudoStyle.backdropFilter !== "none")) {
-            reasons.add("pseudo-element background");
-          }
-        }
+        const visual = pseudoVisual(current, pseudo);
+        if (visual.generatedText) reasons.add("pseudo-element");
+        else if (visual.mayCoverText) reasons.add("pseudo-element background");
       }
     }
     const nav = fixedNavigation(element);
@@ -282,9 +293,9 @@
       }
     }
     for (const pseudo of ["::before", "::after"]) {
-      const content = getComputedStyle(element, pseudo).content;
-      if (hasGeneratedContent(content)) {
-        recordUnresolved(element, content.slice(0, 80), ["generated pseudo-element text"]);
+      const visual = pseudoVisual(element, pseudo);
+      if (visual.generatedText) {
+        recordUnresolved(element, visual.content.slice(0, 80), ["generated pseudo-element text"]);
       }
     }
     if (element.matches("input, textarea, select, canvas, iframe") || element.shadowRoot) {
