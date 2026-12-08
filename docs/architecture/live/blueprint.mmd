@@ -13,7 +13,7 @@ flowchart TB
     User["User"]:::actor
     Agent["Host coding agent"]:::actor
 
-    Skill["Embedded Agent Skill (embed.FS)<br/>Kind selection · html-baseline · THEME.md extraction<br/>chart method · rendered acceptance · kitup/go-cobra lifecycle"]:::skill
+    Skill["Embedded Agent Skill (embed.FS)<br/>Theme list + description selection · Kind routing<br/>report baseline / pitch-page · THEME.md extraction<br/>chart method · rendered acceptance · kitup/go-cobra lifecycle"]:::skill
 
     subgraph CLI["blueprint / bp Single Static Binary (Go, CGO_ENABLED=0)"]
         direction TB
@@ -34,13 +34,13 @@ flowchart TB
         Delivery --> Workspace
     end
 
-    ThemeStore["Trusted user theme store<br/>$BLUEPRINT_CONFIG_DIR or ~/.config/blueprint<br/>themes/{id}/THEME.md · optional theme.json"]:::external
+    ThemeStore["Trusted user theme store<br/>$BLUEPRINT_CONFIG_DIR or ~/.config/blueprint<br/>themes/{id}/THEME.md · theme.json id/version/description · assets/**"]:::external
     Artifact["Managed Artifact or Standalone File<br/>page (HTML or .svg entry) / slides / docs (.blueprint.json · optional .blueprint/theme/ · .assetsignore)<br/>or standalone .html / .md / .svg"]:::artifact
     Preview["Local Preview & Browser<br/>127.0.0.1 HTTP + SSE live reload"]:::external
     Cloudflare["Cloudflare Workers Static Assets<br/>HTTP/2 direct upload (<=25 MiB) · optional Basic Auth gate"]:::external
 
     ThemeKit["User Theme Kit<br/>THEME.md + optional theme.json id/version<br/>assets/** browser files"]:::catalog
-    ThemeLayers["Page Theme layers<br/>.blueprint/theme/ snapshot + version<br/>assets/theme/ managed SHA-256 exports<br/>assets/custom.css project override"]:::artifact
+    ThemeLayers["Page Theme layers<br/>.blueprint/theme/ snapshot + version<br/>assets/theme/ managed SHA-256 exports<br/>@layer theme managed rules · assets/custom.css unlayered override"]:::artifact
     ThemeKit -->|"init scaffolds locally · check validates · install collects source"| Workspace
     ThemePackage[".bptheme deterministic Zip<br/>THEME.md · theme.json · assets/**<br/>64 files · 10 MiB · strict paths and file modes"]:::catalog
     Workspace -->|"pack validates · sorts · fixes timestamps"| ThemePackage
@@ -51,7 +51,7 @@ flowchart TB
     User --> Agent
     User -->|"invokes"| Entry
     Agent --> Skill
-    Skill -->|"invokes"| Entry
+    Skill -->|"list Themes first · choose compatible fit · invoke lifecycle"| Entry
     Skill -->|"writes sources & open aesthetics"| Artifact
     Workspace <-->|"reads trusted THEME.md"| ThemeStore
     Catalog <-->|"scaffolds · compiles · validates"| Artifact

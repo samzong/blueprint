@@ -10,12 +10,15 @@ Evaluate references before changing Blueprint. Separate delivery contracts from 
 ## Establish the contract
 
 1. Read the repository `CONTEXT.md`.
-2. Inspect `internal/catalog/`, `internal/themes/`, `presets/`, the relevant `skill/blueprint/references/kind-*.md`, `svg-diagram.md`, `user-themes.md`, `html-baseline.md`, and `design-system.md`.
-3. Inspect compiler, scaffold, validator, runtime, and public examples only where they can change the classification.
-4. Treat exact supported Kind (`page`, `slides`, `docs`) and Theme IDs as literal.
-5. Keep assessment read-only with respect to tracked files. Store captures and working notes under `.local/catalog-intake/<slug>/` when local evidence is needed, unless the user forbids all writes.
+2. Run `blueprint theme list --json` and compare installed descriptions, versions, Kind compatibility, validity, and the default.
+3. Inspect `internal/catalog/`, `internal/themes/`, `presets/`, the relevant `skill/blueprint/references/kind-*.md`, `svg-diagram.md`, `user-themes.md`, `html-baseline.md`, `pitch-page.md`, and `design-system.md`.
+4. Inspect compiler, scaffold, validator, runtime, and public examples only where they can change the classification.
+5. Treat exact supported Kind (`page`, `slides`, `docs`) and Theme IDs as literal.
+6. Keep assessment read-only with respect to tracked files. Store captures and working notes under `.local/catalog-intake/<slug>/` when local evidence is needed, unless the user forbids all writes.
 
 Do not classify from aesthetic preference alone. A visually distinctive reference is not evidence for a new Kind.
+A scroll-snap pitch or executive briefing with chapter rails remains `page`. Compare it with `pitch-page.md`, not the report baseline.
+A different density or navigation composition alone does not authorize a new Theme.
 
 ## Capture the reference
 
@@ -130,9 +133,15 @@ Change the shallowest correct owner:
 
 - Reference example or one-off composition: public example or Artifact source.
 - Topic-specific geometry: Artifact CSS.
-- Reusable visual language across Kinds: its user Theme contract (`THEME.md` and optional `theme.json` under `$BLUEPRINT_CONFIG_DIR/themes/<id>/`, documented in `skill/blueprint/references/user-themes.md`) or, for shared runtime tokens, `internal/themes/` and `presets/`. Keep compiler-provided CSS to screened `--bp-*` tokens, chrome styling, and zero-specificity (`:where(...)`) starter shells with no content `!important`, and put reusable layout patterns into `THEME.md` as adaptable composition recipes rather than closed class allowlists.
+- Reusable visual language across Kinds: its user Theme contract (`THEME.md`, versioned `theme.json`, and portable `assets/**` under `$BLUEPRINT_CONFIG_DIR/themes/<id>/`, documented in `skill/blueprint/references/user-themes.md`) or, for shared runtime tokens, `internal/themes/` and `presets/`. Keep compiler-provided CSS to screened `--bp-*` tokens, chrome styling, and zero-specificity (`:where(...)`) starter shells with no content `!important`, and put reusable layout patterns into `THEME.md` as adaptable composition recipes rather than closed class allowlists.
 - Kind source, runtime, validation, build, or deployment behavior: Kind contract plus the owning implementation and proportionate tests.
 - Cross-Kind foundation: shared design system and each affected implementation owner.
+
+For an accepted Theme Kit, scaffold locally with `blueprint theme init <id|dir>` and run `blueprint theme check <dir> --json`.
+Keep reusable CSS in `@layer theme` and content-specific overrides in the Artifact's unlayered `assets/custom.css`.
+Package with `blueprint theme pack [src-dir] [-o <file>.bptheme]` and install with `blueprint theme install <file.bptheme|src-dir> [--force]`.
+Use `blueprint theme sync [target]` for saved updates. Restore managed-file conflicts before retrying, and build compiled Kinds afterward.
+Do not edit managed `assets/theme/**`. Sync preserves HTML and custom CSS but does not change their asset links.
 
 Preserve the reference as evidence, not as copied production source. Keep content, brand assets, and campaign-specific details out of reusable contracts.
 
