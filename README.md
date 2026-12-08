@@ -38,15 +38,6 @@ go install github.com/samzong/blueprint/cmd/blueprint@latest
 
 From GitHub Releases: download the `tar.gz` or `zip` archive for `darwin`, `linux`, or `windows` (`amd64` or `arm64`), verify it against `checksums.txt`, and place `blueprint` on your `PATH` (optionally symlinking `bp` to `blueprint`).
 
-With Node.js 20 or later (minimal zero-dependency npm launcher):
-
-```bash
-npx @samzong/blueprint --version
-```
-
-You can also install the launcher globally with `npm install -g @samzong/blueprint`.
-During `postinstall`, the launcher downloads the matching release archive, checks its SHA-256 digest against `checksums.txt`, or falls back to `blueprint` on `PATH` and `BLUEPRINT_BINARY_PATH`.
-
 Install the embedded Agent Skill for your coding agent:
 
 ```bash
@@ -194,14 +185,13 @@ Pass `--protect --rotate-credentials` to issue a new password, or `--public` to 
 
 ## Development
 
-Requires Go 1.27 or later (and Node.js 20 or later for npm launcher tests):
+Requires Go 1.27 or later:
 
 ```bash
 go vet ./...
 go test -race ./...
 CGO_ENABLED=0 go test ./...
 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o ./blueprint ./cmd/blueprint
-node --test ./npm/test/launcher.test.mjs
 ```
 
 ## Acknowledgements

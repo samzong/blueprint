@@ -12,7 +12,7 @@ on:
         type: string
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
@@ -24,20 +24,20 @@ jobs:
     permissions:
       contents: read
     outputs:
-      stage: ${{ steps.meta.outputs.stage }}
-      is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
+      previous_tag: ${{ steps.meta.outputs.previous_tag }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ env.RELEASE_REF }}
           fetch-depth: 0
 
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          package-manager-cache: false
+      - name: Fetch main branch and tags
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin +refs/heads/main:refs/remotes/origin/main --tags --force
 
-      - name: Verify SemVer release tag and manifests
+      - name: Verify SemVer release tag
         id: meta
         shell: bash
         run: |
@@ -46,41 +46,71 @@ jobs:
             echo "::error::Invalid SemVer release tag: $RELEASE_TAG"
             exit 1
           fi
-          if [[ "$(git rev-parse HEAD)" != "$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")" ]]; then
+          if [[ "$(git cat-file -t "refs/tags/$RELEASE_TAG")" != "tag" ]]; then
+            echo "::error::Release tag must be an annotated tag: $RELEASE_TAG"
+            exit 1
+          fi
+          tag_commit="$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")"
+          if [[ "$(git rev-parse HEAD)" != "$tag_commit" ]]; then
             echo "::error::Checked out commit does not match tag $RELEASE_TAG"
             exit 1
           fi
-          expected_version="${RELEASE_TAG#v}"
-          go_version="$(sed -n 's/^var Version = "\(.*\)"$/\1/p' internal/version/version.go)"
-          if [[ "$go_version" != "$expected_version" ]]; then
-            echo "::error::internal/version/version.go ($go_version) does not match $RELEASE_TAG"
+          if ! git merge-base --is-ancestor "$tag_commit" origin/main; then
+            echo "::error::Tagged commit $tag_commit is not on origin/main"
             exit 1
           fi
-          npm_version="$(node -p 'require("./npm/package.json").version')"
-          if [[ "$npm_version" != "$expected_version" ]]; then
-            echo "::error::npm/package.json ($npm_version) does not match $RELEASE_TAG"
-            exit 1
-          fi
-          awk -v version="$expected_version" '
-            /^## \[/ {
-              if (printing) exit
-              printing = index($0, "## [" version "] (") == 1
-            }
-            printing { print }
-          ' CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
-          if ! grep -q '^\* ' "$RUNNER_TEMP/release-notes.md"; then
-            echo "::error::CHANGELOG.md has no change entries for $expected_version"
-            exit 1
-          fi
-          stage="latest"
-          is_prerelease="false"
-          if [[ "$RELEASE_TAG" == *-* ]]; then
-            stage="${RELEASE_TAG#*-}"
-            stage="${stage%%.*}"
-            is_prerelease="true"
-          fi
-          echo "stage=$stage" >> "$GITHUB_OUTPUT"
-          echo "is_prerelease=$is_prerelease" >> "$GITHUB_OUTPUT"
+          python3 - "$RELEASE_TAG" "$tag_commit" <<'PY'
+          import os
+          import re
+          import subprocess
+          import sys
+
+          release_tag, tag_commit = sys.argv[1], sys.argv[2]
+          semver_re = re.compile(
+              r"^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-(alpha|beta|rc)\.([1-9][0-9]*))?$"
+          )
+          note_re = re.compile(r"^([a-z]+(\([^)]+\))?!:|(feat|fix|perf|refactor|docs)(\([^)]+\))?:)")
+
+          def semver_key(tag: str):
+              m = semver_re.fullmatch(tag)
+              if not m:
+                  return None
+              major, minor, patch, stage, num = m.groups()
+              rank = {"alpha": 0, "beta": 1, "rc": 2, None: 3}[stage]
+              return (int(major), int(minor), int(patch), rank, int(num or 0))
+
+          target_key = semver_key(release_tag)
+          if target_key is None:
+              sys.exit(f"::error::Invalid SemVer tag: {release_tag}")
+
+          all_tags = [t.strip() for t in subprocess.check_output(["git", "tag", "--list"], text=True).splitlines() if t.strip()]
+          other_semver = [(semver_key(t), t) for t in all_tags if t != release_tag and semver_key(t) is not None]
+          higher_or_equal = [t for k, t in other_semver if k >= target_key]
+          if higher_or_equal:
+              sys.exit(f"::error::Release tag {release_tag} does not exceed existing tag(s): {', '.join(higher_or_equal)}")
+
+          merged_tags = [
+              t.strip()
+              for t in subprocess.check_output(["git", "tag", "--merged", tag_commit], text=True).splitlines()
+              if t.strip()
+          ]
+          stable_ancestors = [
+              (semver_key(t), t)
+              for t in merged_tags
+              if t != release_tag and semver_key(t) is not None and semver_key(t)[3] == 3 and semver_key(t) < target_key
+          ]
+          previous_tag = max(stable_ancestors)[1] if stable_ancestors else ""
+
+          rev_range = f"{previous_tag}..{tag_commit}" if previous_tag else tag_commit
+          subjects = subprocess.check_output(
+              ["git", "log", rev_range, "--no-merges", "--format=%s"], text=True
+          ).splitlines()
+          if not any(note_re.match(s.strip()) for s in subjects):
+              sys.exit(f"::error::No release-note Conventional Commits found in range {rev_range}")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
+              handle.write(f"previous_tag={previous_tag}\n")
+          PY
 
       - uses: actions/setup-go@v6
         with:
@@ -93,73 +123,43 @@ jobs:
       - run: go vet ./...
       - run: go test -race ./...
       - run: CGO_ENABLED=0 go test ./...
-      - run: node --test ./npm/test/launcher.test.mjs
 
   release:
     needs: verify
-    if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ env.RELEASE_REF }}
           fetch-depth: 0
 
+      - name: Fetch tags
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin --tags --force
+
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
           cache: true
 
-      - name: Extract release notes
+      - name: Configure previous tag
         shell: bash
+        env:
+          PREVIOUS_TAG: ${{ needs.verify.outputs.previous_tag }}
         run: |
           set -euo pipefail
-          awk -v version="${RELEASE_TAG#v}" '
-            /^## \[/ {
-              if (printing) exit
-              printing = index($0, "## [" version "] (") == 1
-            }
-            printing { print }
-          ' CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
-          grep -q '^\* ' "$RUNNER_TEMP/release-notes.md"
+          if [[ -n "${PREVIOUS_TAG:-}" ]]; then
+            echo "GORELEASER_PREVIOUS_TAG=$PREVIOUS_TAG" >> "$GITHUB_ENV"
+          fi
 
       - uses: goreleaser/goreleaser-action@v6
         with:
           distribution: goreleaser
           version: "~> v2"
-          args: release --clean --release-notes=${{ runner.temp }}/release-notes.md
+          args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-  publish-npm:
-    needs: [verify, release]
-    if: ${{ always() && needs.verify.result == 'success' && (github.event_name == 'workflow_dispatch' || needs.release.result == 'success') }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      id-token: write
-    env:
-      NPM_TAG: ${{ needs.verify.outputs.stage }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ env.RELEASE_REF }}
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          registry-url: https://registry.npmjs.org
-          package-manager-cache: false
-
-      - run: node --test ./npm/test/launcher.test.mjs
-
-      - name: Publish minimal npm launcher
-        working-directory: npm
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ "v$(node -p 'require("./package.json").version')" != "$RELEASE_TAG" ]]; then
-            echo "::error::npm/package.json version does not match $RELEASE_TAG"
-            exit 1
-          fi
-          npm publish --access public --tag "$NPM_TAG"

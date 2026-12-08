@@ -40,12 +40,30 @@ release:
 
 changelog:
   sort: asc
+  abbrev: -1
   filters:
     exclude:
-      - "^docs:"
-      - "^test:"
-      - "^ci:"
-      - "^chore:"
+      - "^Merge "
+      - "^(chore|ci|build|test)(\\(.+\\))?:"
+  groups:
+    - title: "BREAKING CHANGES"
+      regexp: "^[a-z]+(\\(.+\\))?!:.+$"
+      order: 0
+    - title: "Features"
+      regexp: "^feat(\\(.+\\))?:.+$"
+      order: 1
+    - title: "Fixes"
+      regexp: "^fix(\\(.+\\))?:.+$"
+      order: 2
+    - title: "Performance"
+      regexp: "^perf(\\(.+\\))?:.+$"
+      order: 3
+    - title: "Refactors"
+      regexp: "^refactor(\\(.+\\))?:.+$"
+      order: 4
+    - title: "Documentation"
+      regexp: "^docs(\\(.+\\))?:.+$"
+      order: 5
 
 snapshot:
   version_template: "{{ incpatch .Version }}-next"

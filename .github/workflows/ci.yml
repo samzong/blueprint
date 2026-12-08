@@ -20,10 +20,6 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          package-manager-cache: false
       - name: Install CJK font for SVG export tests
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk
       - run: go vet ./...
@@ -31,7 +27,6 @@ jobs:
       - run: CGO_ENABLED=0 go test ./...
       - run: CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o ./blueprint ./cmd/blueprint
       - run: ./blueprint --version
-      - run: node --test ./npm/test/launcher.test.mjs
       - name: Check non-localization CJK literals
         shell: bash
         env:
@@ -48,15 +43,52 @@ jobs:
             diff_range="HEAD~1..HEAD"
           fi
           diff_file="${RUNNER_TEMP:-/tmp}/cjk-check.diff"
+          checker_file="${RUNNER_TEMP:-/tmp}/cjk_check.go"
           git diff --unified=0 "$diff_range" -- ':!*i18n*' ':!*locales*' ':!*zh_cn*' ':!*zh-CN*' ':!*.md' > "$diff_file"
-          node -e '
-            const fs = require("node:fs");
-            const hits = fs.readFileSync(process.argv[1], "utf8").split(/\r?\n/).filter((l) => /^\+(?!\+\+)/.test(l) && /\p{Script=Han}/u.test(l));
-            if (hits.length > 0) {
-              console.error(hits.join("\n"));
-              process.exit(1);
+          cat > "$checker_file" <<'EOF'
+          package main
+
+          import (
+            "bufio"
+            "fmt"
+            "os"
+            "strings"
+            "unicode"
+          )
+
+          func main() {
+            f, err := os.Open(os.Args[1])
+            if err != nil {
+              fmt.Fprintln(os.Stderr, err)
+              os.Exit(2)
             }
-          ' "$diff_file"
+            defer f.Close()
+            scanner := bufio.NewScanner(f)
+            scanner.Buffer(make([]byte, 64*1024), 16*1024*1024)
+            found := false
+            for scanner.Scan() {
+              line := scanner.Text()
+              if !strings.HasPrefix(line, "+") || strings.HasPrefix(line, "+++") {
+                continue
+              }
+              for _, r := range line {
+                if unicode.Is(unicode.Han, r) {
+                  fmt.Fprintln(os.Stderr, line)
+                  found = true
+                  break
+                }
+              }
+            }
+            if err := scanner.Err(); err != nil {
+              fmt.Fprintln(os.Stderr, err)
+              os.Exit(2)
+            }
+            if found {
+              os.Exit(1)
+            }
+          }
+          EOF
+          go run "$checker_file" "$diff_file"
 
   cross-platform:
     strategy:
@@ -70,10 +102,5 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          package-manager-cache: false
       - run: go vet ./...
       - run: go test ./...
-      - run: node --test ./npm/test/launcher.test.mjs
