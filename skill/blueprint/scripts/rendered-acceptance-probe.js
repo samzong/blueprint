@@ -102,7 +102,7 @@
     }
     return true;
   };
-  const emptyNavigationShell = element => {
+  const unpaintedContainer = element => {
     const style = styleOf(element);
     return !hasPaint(style) && style.filter === "none" &&
       (!style.backdropFilter || style.backdropFilter === "none") &&
@@ -203,14 +203,12 @@
     const overlaps = layouts.some(({ element: other, rects: boxes }) => {
       if (other === element || other.contains(element)) return false;
       const otherNav = fixedNavigation(other);
-      if (otherNav && otherNav !== nav && emptyNavigationShell(other)) return false;
+      if (otherNav && otherNav !== nav && unpaintedContainer(other)) return false;
       return boxes.some(bounds => rects.some(rect => {
         if (bounds.width <= 0 || bounds.height <= 0 || bounds.left >= rect.right ||
             bounds.right <= rect.left || bounds.top >= rect.bottom || bounds.bottom <= rect.top) return false;
         if (nav && !otherNav && inFlow(other) && textAbove(element, other, rect, bounds)) {
-          const style = styleOf(other);
-          if (!opaqueNavigationBackground && (hasPaint(style) ||
-              (style.backdropFilter && style.backdropFilter !== "none"))) reasons.add("non-ancestor background");
+          if (!opaqueNavigationBackground && !unpaintedContainer(other)) reasons.add("non-ancestor background");
           return false;
         }
         return true;
