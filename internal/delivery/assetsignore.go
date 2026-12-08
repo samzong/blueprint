@@ -1,9 +1,49 @@
 package delivery
 
 import (
+	"errors"
+	"fmt"
+	"io"
+	"os"
 	"path"
 	"strings"
 )
+
+const MaxAssetsIgnoreBytes = 256 * 1024
+
+func LoadAssetsIgnoreFile(dir string) (*AssetsIgnore, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	info, err := root.Lstat(".assetsignore")
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+		return nil, fmt.Errorf(".assetsignore: symlinks and non-regular files are not allowed")
+	}
+	if info.Size() > MaxAssetsIgnoreBytes {
+		return nil, fmt.Errorf(".assetsignore: exceeds %d bytes", MaxAssetsIgnoreBytes)
+	}
+	f, err := root.Open(".assetsignore")
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	raw, err := io.ReadAll(io.LimitReader(f, MaxAssetsIgnoreBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(raw)) > MaxAssetsIgnoreBytes {
+		return nil, fmt.Errorf(".assetsignore: exceeds %d bytes", MaxAssetsIgnoreBytes)
+	}
+	return ParseAssetsIgnore(raw), nil
+}
 
 type ignoreRule struct {
 	pattern  string

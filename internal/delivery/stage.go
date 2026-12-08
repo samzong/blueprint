@@ -253,12 +253,9 @@ func StageDirectoryWithOptions(srcDir, dstDir string, opts StageDirectoryOptions
 		return nil, err
 	}
 
-	var ignore *AssetsIgnore
-	ignorePath := filepath.Join(srcDir, ".assetsignore")
-	if info, lerr := os.Lstat(ignorePath); lerr == nil && info.Mode().IsRegular() && info.Mode()&os.ModeSymlink == 0 {
-		if raw, rerr := os.ReadFile(ignorePath); rerr == nil {
-			ignore = ParseAssetsIgnore(raw)
-		}
+	ignore, err := LoadAssetsIgnoreFile(srcDir)
+	if err != nil {
+		return nil, err
 	}
 
 	type dirPair struct {

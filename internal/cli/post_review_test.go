@@ -1,0 +1,191 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+
+	"github.com/samzong/blueprint/internal/catalog"
+	"github.com/samzong/blueprint/internal/htmlkit"
+	"github.com/samzong/blueprint/internal/workspace"
+)
+
+func TestLegacyThemeTokenFallbackAndUserOverride(t *testing.T) {
+	root := isolated(t)
+	slidesDir := filepath.Join(root, "legacy-slides")
+	put(t, slidesDir, "src/slides.json", `{"title":"Deck","lang":"en","theme":"dify-x"}`)
+	put(t, slidesDir, "src/slides.html", `<section><h1>Legacy Theme</h1></section>`)
+	succeed(t, root, "init", "--slides", slidesDir)
+	succeed(t, root, "build", slidesDir)
+	built := string(mustRead(t, filepath.Join(slidesDir, "index.html")))
+	if !strings.Contains(built, "--bp-accent: #0033ff") {
+		t.Fatalf("expected legacy dify-x accent token in built slides HTML")
+	}
+	succeed(t, root, "check", slidesDir)
+
+	docsDir := filepath.Join(root, "legacy-docs")
+	put(t, docsDir, "src/docs.json", `{"title":"Docs","lang":"en","theme":"paper-mint"}`)
+	put(t, docsDir, "src/docs/README.md", "# Docs\n\nBody.\n")
+	succeed(t, root, "init", "--docs", docsDir)
+	succeed(t, root, "build", docsDir)
+	docsBuilt := string(mustRead(t, filepath.Join(docsDir, "index.html")))
+	if !strings.Contains(docsBuilt, "--bp-accent: #238b59") {
+		t.Fatalf("expected legacy paper-mint accent token in built docs HTML")
+	}
+
+	put(t, root, "config/themes/dify-x/STYLE.md", "# Custom Dify-X\nUser theme override.\n")
+	put(t, root, "config/themes/dify-x/theme.json", `{"description":"Custom Dify-X","palettes":{"light":{"surfaces":{"bg":"#ffffff"},"text":{"fg":"#111111"},"marks":{"accent":"#aa1122"}}}}`)
+	overrideDir := filepath.Join(root, "override-slides")
+	put(t, overrideDir, "src/slides.json", `{"title":"Override","lang":"en","theme":"dify-x"}`)
+	put(t, overrideDir, "src/slides.html", `<section><h1>Override</h1></section>`)
+	succeed(t, root, "init", "--slides", overrideDir)
+	succeed(t, root, "build", overrideDir)
+	overrideBuilt := string(mustRead(t, filepath.Join(overrideDir, "index.html")))
+	if !strings.Contains(overrideBuilt, "#aa1122") {
+		t.Fatalf("expected user theme dify-x to override legacy fallback")
+	}
+
+	unknownDir := filepath.Join(root, "unknown-slides")
+	put(t, unknownDir, "src/slides.json", `{"title":"Bad","lang":"en","theme":"nonexistent-theme"}`)
+	put(t, unknownDir, "src/slides.html", `<section><h1>Bad</h1></section>`)
+	succeed(t, root, "init", "--slides", unknownDir)
+	if code, _, errOut := runCLI(t, root, "build", unknownDir); code == 0 || !strings.Contains(errOut, "unknown user theme") {
+		t.Fatalf("expected unknown theme error, got code=%d err=%q", code, errOut)
+	}
+}
+
+func TestLegacyInlineCredentialsPreservedAndMigratedOnDeploy(t *testing.T) {
+	root := isolated(t)
+	t.Setenv("CLOUDFLARE_API_TOKEN", "test-api-token")
+	dir := filepath.Join(root, "protected-site")
+	put(t, dir, "index.html", completeHTML)
+	legacyManifest := map[string]any{
+		"schemaVersion": 1,
+		"projectId":     "11111111-1111-4111-a111-111111111111",
+		"name":          "protected-site",
+		"entry":         "index.html",
+		"createdWith":   "0.2.0",
+		"preset":        "html",
+		"deployment": map[string]any{
+			"account":    "Test Account",
+			"provider":   "cloudflare-workers",
+			"url":        "https://legacy-worker.test-sub.workers.dev",
+			"workerName": "legacy-worker",
+			"credentials": map[string]string{
+				"username": "legacy-user",
+				"password": "legacy-password",
+			},
+		},
+	}
+	rawManifest, err := json.MarshalIndent(legacyManifest, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	put(t, dir, ".blueprint.json", string(rawManifest)+"\n")
+
+	if _, err := workspace.RecordProject(dir, catalog.KindPage, filepath.Join(dir, "index.html"), "0.4.0"); err == nil {
+		t.Fatal("RecordProject must refuse before legacy inline credentials are migrated")
+	}
+
+	credOut := succeed(t, root, "deploy", "credentials", dir)
+	if !strings.Contains(credOut, "Username: legacy-user") || !strings.Contains(credOut, "Password: legacy-password") {
+		t.Fatalf("expected legacy inline credentials fallback, got %q", credOut)
+	}
+
+	service := &cfService{}
+	server := httptest.NewServer(service)
+	defer server.Close()
+	targetURL, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := &http.Client{Transport: cfTransport{base: server.Client().Transport, target: targetURL}}
+	var out, errOut bytes.Buffer
+	code := Execute(context.Background(), []string{"deploy", dir}, Options{
+		CWD:        root,
+		In:         strings.NewReader(""),
+		Out:        &out,
+		Err:        &errOut,
+		APIBaseURL: server.URL + "/client/v4",
+		HTTPClient: client,
+	})
+	if code != 0 {
+		t.Fatalf("deploy failed (%d): %s", code, errOut.String())
+	}
+	if service.username != "legacy-user" || service.password != "legacy-password" {
+		t.Fatalf("expected Basic Auth preserved on redeploy, got user=%q pass=%q", service.username, service.password)
+	}
+	stored, err := workspace.ReadCredentials("acc-test", "legacy-worker")
+	if err != nil || stored == nil || stored.Username != "legacy-user" || stored.Password != "legacy-password" {
+		t.Fatalf("expected migrated credentials in local store, got %+v err=%v", stored, err)
+	}
+	migrated, err := workspace.ReadManifest(dir)
+	if err != nil || migrated.Deployment == nil || migrated.Deployment.Protected == nil || !*migrated.Deployment.Protected || migrated.Deployment.Credentials != nil {
+		t.Fatalf("expected manifest protected=true and credentials cleared, got %+v err=%v", migrated, err)
+	}
+}
+
+func TestLegacyDocsStampWithoutOutputsMetaProtectsSidecars(t *testing.T) {
+	root := isolated(t)
+	dir := filepath.Join(root, "legacy-docs")
+	put(t, dir, "src/docs.json", `{"title":"Legacy Docs","lang":"en"}`)
+	put(t, dir, "src/docs/README.md", "# Legacy Docs\n\nBody.\n")
+	succeed(t, root, "init", "--docs", dir)
+	succeed(t, root, "build", dir)
+
+	h, ok := catalog.Lookup(catalog.KindDocs)
+	if !ok {
+		t.Fatal("docs kind missing")
+	}
+	srcHash, err := h.SourceHash(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := mustRead(t, filepath.Join(dir, "index.html"))
+	const outputsPrefix = `<meta name="blueprint:outputs" content="`
+	stripped := raw
+	if start := bytes.Index(stripped, []byte(outputsPrefix)); start >= 0 {
+		if relEnd := bytes.Index(stripped[start+len(outputsPrefix):], []byte(`">`)); relEnd >= 0 {
+			end := start + len(outputsPrefix) + relEnd + 2
+			stripped = append(append([]byte{}, stripped[:start]...), stripped[end:]...)
+		}
+	}
+	legacyStamped := htmlkit.InjectBuildStamp(stripped, "archive", srcHash)
+	put(t, dir, "index.html", string(legacyStamped))
+	put(t, dir, "llms.txt", "# Hand edited legacy llms\n")
+
+	succeed(t, root, "check", dir)
+	if code, _, errOut := runCLI(t, root, "build", dir); code == 0 || !strings.Contains(errOut, "llms.txt") {
+		t.Fatalf("expected build to refuse overwriting unrecorded llms.txt, got code=%d err=%q", code, errOut)
+	}
+	if got := string(mustRead(t, filepath.Join(dir, "llms.txt"))); got != "# Hand edited legacy llms\n" {
+		t.Fatalf("llms.txt was modified: %q", got)
+	}
+}
+
+func TestSymlinkAssetsIgnoreFailsClosed(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlink creation requires elevated privileges on windows")
+	}
+	root := isolated(t)
+	dir := filepath.Join(root, "sym-ignore")
+	put(t, dir, "index.html", `<!doctype html><html><head><title>S</title><script src="assets/a.js"></script></head><body>S</body></html>`)
+	put(t, dir, "assets/a.js", "console.log(1);")
+	put(t, dir, "SECRET.md", "private")
+	put(t, dir, "rules.txt", "SECRET.md\n")
+	succeed(t, root, "init", dir)
+	if err := os.Symlink("rules.txt", filepath.Join(dir, ".assetsignore")); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errOut := runCLI(t, root, "deploy", dir, "--dry-run", "--json"); code == 0 || !strings.Contains(errOut, ".assetsignore") {
+		t.Fatalf("expected symlink .assetsignore to fail closed on deploy --dry-run, got code=%d err=%q", code, errOut)
+	}
+}

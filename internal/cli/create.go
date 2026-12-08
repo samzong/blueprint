@@ -124,6 +124,9 @@ func (o Options) initArtifact(ctx context.Context, kind catalog.Kind, dir, theme
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
+	if existing != nil && existing.Deployment != nil && existing.Deployment.Credentials != nil {
+		return fmt.Errorf("legacy deployment credentials must be migrated before updating the project")
+	}
 	if existing != nil && existing.Kind != kind {
 		return fmt.Errorf("%s: kind is %s, not %s", workspace.ManifestFilename, existing.Kind, kind)
 	}
@@ -227,6 +230,9 @@ func (o Options) buildArtifact(ctx context.Context, dir string, kind catalog.Kin
 	existing, err := workspace.ReadManifest(dir)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
+	}
+	if existing != nil && existing.Deployment != nil && existing.Deployment.Credentials != nil {
+		return fmt.Errorf("legacy deployment credentials must be migrated before updating the project")
 	}
 	var createdOutputDir string
 	targetOutput := filepath.Join(dir, "index.html")

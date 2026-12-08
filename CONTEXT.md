@@ -13,7 +13,7 @@ One managed output project created or adopted through Blueprint. Its `.blueprint
 Blueprint treats on-disk `index.html` as sacred:
 - `blueprint preview` and `blueprint deploy` serve and publish existing on-disk HTML directly and never shadow it with temporary recompilation.
 - `blueprint deploy` never compiles on the fly; it publishes the built output on disk (including `dist/index.html` for legacy Vite-bundled projects whose root `index.html` is a `/src/main.*` module stub) and honors Cloudflare-native `.assetsignore`.
-- `blueprint build` refuses to overwrite any `index.html` that does not carry an intact `blueprint:stamp` for that Kind, and refuses to overwrite modified `llms.txt` / `llms-full.txt` sidecars whose hashes differ from `blueprint:outputs`.
+- `blueprint build` refuses to overwrite any `index.html` that does not carry an intact `blueprint:stamp` for that Kind, and refuses to overwrite existing `llms.txt` / `llms-full.txt` sidecars when `blueprint:outputs` is absent or hashes differ.
 
 ### Kind
 
@@ -26,7 +26,7 @@ Standalone `.svg` diagrams are file-level targets (`blueprint check <file.svg>`,
 
 ### Theme
 
-A reusable visual-system contract stored by the user under `$BLUEPRINT_CONFIG_DIR/themes/<id>/` (default `~/.config/blueprint/themes/<id>/`), with `STYLE.md` as the only required file and optional `theme.json` or local brand assets. User Themes apply through CLI `--theme <id>` or a compatible default Theme (`blueprint theme use <id>`), work across all three Kinds (`page`, `slides`, `docs`), snapshot into `<projectRoot>/.blueprint/theme/`, and map `theme.json` `palettes` into zero-specificity (`:where(:root)`) `--bp-*` custom properties.
+A reusable visual-system contract stored by the user under `$BLUEPRINT_CONFIG_DIR/themes/<id>/` (default `~/.config/blueprint/themes/<id>/`), with `STYLE.md` as the only required file and optional `theme.json` or local brand assets. User Themes apply through CLI `--theme <id>` or a compatible default Theme (`blueprint theme use <id>`), work across all three Kinds (`page`, `slides`, `docs`), snapshot into `<projectRoot>/.blueprint/theme/`, and map `theme.json` `palettes` into zero-specificity (`:where(:root)`) `--bp-*` custom properties. Legacy token IDs (`dify-x`, `paper-mint`, `briefing`, `win98-web`) remain accepted as read-only `--bp-*` fallbacks when no user Theme with that ID exists.
 
 ### Visual direction
 

@@ -175,28 +175,13 @@ func (o Options) preview(ctx context.Context, t *target, additional string, port
 		}
 		defer os.RemoveAll(parent)
 		current := ""
-		ownedCompilable := false
 		if t.Project != nil && t.Handler != nil && t.Handler.Spec().Compilable {
 			_, exists, owned, _, inspectErr := inspectEntryOwnership(t.Entry, t.Project.Manifest.Kind)
-			if inspectErr == nil && exists && owned {
-				ownedCompilable = true
-			} else if inspectErr == nil && exists && !owned {
+			if inspectErr == nil && exists && !owned {
 				fmt.Fprintf(o.Err, "Note: serving existing %s as-is (preserved; not overwritten by src/).\n", tui.Line(filepath.Base(t.Entry)))
 			}
 		}
-		buildAndStage := func(ctx context.Context, rebuildOwned bool) (catalog.SiteOutput, error) {
-			if rebuildOwned && ownedCompilable && t.Project != nil {
-				_, exists, owned, _, inspectErr := inspectEntryOwnership(t.Entry, t.Project.Manifest.Kind)
-				if inspectErr == nil && exists && owned {
-					rebuildOutput := ""
-					if t.Project.Manifest.Entry != "" && t.Project.Manifest.Entry != "index.html" {
-						rebuildOutput = t.Entry
-					}
-					if buildErr := o.buildArtifact(ctx, t.Project.Root, t.Project.Manifest.Kind, rebuildOutput, "", false); buildErr != nil {
-						return catalog.SiteOutput{}, buildErr
-					}
-				}
-			}
+		stagePreviewSite := func(ctx context.Context) (catalog.SiteOutput, error) {
 			dir, err := os.MkdirTemp(parent, "site-")
 			if err != nil {
 				return catalog.SiteOutput{}, err
@@ -222,7 +207,7 @@ func (o Options) preview(ctx context.Context, t *target, additional string, port
 			}
 			return site, nil
 		}
-		site, err := buildAndStage(ctx, false)
+		site, err := stagePreviewSite(ctx)
 		if err != nil {
 			return err
 		}
@@ -234,13 +219,7 @@ func (o Options) preview(ctx context.Context, t *target, additional string, port
 			opts.WatchPaths = []string{t.Path}
 		} else if t.Project != nil {
 			siteRoot, _, _, _ := workspace.ResolveEffectiveSite(t.Project.Root, &t.Project.Manifest)
-			if ownedCompilable {
-				for _, path := range []string{filepath.Join(t.Project.Root, "src"), t.Entry} {
-					if _, err := os.Lstat(path); err == nil {
-						opts.WatchPaths = append(opts.WatchPaths, path)
-					}
-				}
-			} else {
+			if siteRoot != "" {
 				opts.WatchPaths = []string{siteRoot}
 			}
 			if len(opts.WatchPaths) == 0 {
@@ -258,7 +237,7 @@ func (o Options) preview(ctx context.Context, t *target, additional string, port
 			}
 			mu.Lock()
 			defer mu.Unlock()
-			next, err := buildAndStage(ctx, ownedCompilable)
+			next, err := stagePreviewSite(ctx)
 			if err != nil {
 				return "", err
 			}

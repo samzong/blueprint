@@ -175,9 +175,22 @@ func TestSlidesThemeErrorsAndConflicts(t *testing.T) {
 
 	h := slides.Handler{}
 
-	unknownRoot := fixture(t, `{"title":"Deck","theme":"dify-x"}`, `<section><h1>Unknown theme</h1></section>`)
+	unknownRoot := fixture(t, `{"title":"Deck","theme":"nonexistent-theme"}`, `<section><h1>Unknown theme</h1></section>`)
 	if _, err := h.Build(catalog.BuildContext{ProjectRoot: unknownRoot}); err == nil || !strings.Contains(err.Error(), "unknown user theme") {
-		t.Fatalf("expected unknown theme error for dify-x, got %v", err)
+		t.Fatalf("expected unknown theme error for nonexistent-theme, got %v", err)
+	}
+
+	legacyRoot := fixture(t, `{"title":"Deck","theme":"dify-x"}`, `<section><h1>Legacy theme</h1></section>`)
+	legacyEntry, err := h.Build(catalog.BuildContext{ProjectRoot: legacyRoot})
+	if err != nil {
+		t.Fatalf("legacy token theme dify-x failed: %v", err)
+	}
+	legacyContent, err := os.ReadFile(legacyEntry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(legacyContent, []byte(`data-blueprint-theme="dify-x"`)) || !bytes.Contains(legacyContent, []byte("#0033ff")) {
+		t.Fatal("missing legacy dify-x token CSS")
 	}
 
 	root := fixture(t, `{"title":"Deck","theme":"dynamic"}`, `<section><h1>Trusted user theme</h1></section>`)

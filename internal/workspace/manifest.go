@@ -23,11 +23,12 @@ type DeployCredentials struct {
 }
 
 type Deployment struct {
-	Account    string `json:"account"`
-	Protected  *bool  `json:"protected,omitempty"`
-	Provider   string `json:"provider"`
-	URL        string `json:"url"`
-	WorkerName string `json:"workerName"`
+	Account     string             `json:"account"`
+	Credentials *DeployCredentials `json:"credentials,omitempty"`
+	Protected   *bool              `json:"protected,omitempty"`
+	Provider    string             `json:"provider"`
+	URL         string             `json:"url"`
+	WorkerName  string             `json:"workerName"`
 }
 
 type ThemeRef struct {
@@ -107,6 +108,9 @@ func normalizeManifest(m *Manifest) error {
 		u, err := url.Parse(d.URL)
 		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || d.Provider != "cloudflare-workers" || d.Account == "" || d.WorkerName == "" {
 			return fmt.Errorf("invalid deployment: expected Cloudflare Workers and an HTTPS URL")
+		}
+		if d.Credentials != nil && (d.Credentials.Username == "" || d.Credentials.Password == "") {
+			return fmt.Errorf("invalid deployment credentials")
 		}
 	}
 	return nil
@@ -192,6 +196,7 @@ func WriteManifest(projectRoot string, manifest *Manifest) error {
 	persisted.LegacyPreset = ""
 	if manifest.Deployment != nil {
 		deployment := *manifest.Deployment
+		deployment.Credentials = nil
 		persisted.Deployment = &deployment
 	}
 	data, err := json.MarshalIndent(&persisted, "", "  ")
@@ -260,6 +265,9 @@ func RecordProject(projectRoot string, kind catalog.Kind, entry, createdWith str
 	}
 	if manifest != nil && manifest.Kind != kind {
 		return nil, fmt.Errorf("%s: kind is %s, not %s", ManifestFilename, manifest.Kind, kind)
+	}
+	if manifest != nil && manifest.Deployment != nil && manifest.Deployment.Credentials != nil {
+		return nil, fmt.Errorf("legacy deployment credentials must be migrated before updating the project")
 	}
 	if manifest == nil {
 		id := RandomID()

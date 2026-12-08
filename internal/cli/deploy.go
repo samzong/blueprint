@@ -282,7 +282,30 @@ func (o Options) deployTarget(ctx context.Context, cmd *cobra.Command, t *target
 	if err != nil {
 		return nil, false, err
 	}
-	protected := cfg.Protect || cfg.Rotate || previous != nil && previous.Protected != nil && *previous.Protected
+	if previous != nil && previous.Credentials != nil {
+		legacyAccountID := resolved.ID
+		if previous.Account != "" && previous.Account != requestedAccount {
+			legacy, err := o.resolveAccount(ctx, previous.Account)
+			if err != nil {
+				return nil, false, err
+			}
+			legacyAccountID = legacy.ID
+		}
+		if _, err := workspace.SaveCredentials(legacyAccountID, previous.WorkerName, *previous.Credentials); err != nil {
+			return nil, false, err
+		}
+		migrated := *previous
+		isProtected := true
+		migrated.Protected, migrated.Account, migrated.Credentials = &isProtected, legacyAccountID, nil
+		if t.Project != nil {
+			if err := workspace.RecordDeployment(t.Project.Root, migrated); err != nil {
+				return nil, false, err
+			}
+		}
+		previous = &migrated
+		fmt.Fprintln(o.Err, "Migrated legacy credentials to the local credential store. Rotate credentials if the manifest was committed.")
+	}
+	protected := cfg.Protect || cfg.Rotate || previous != nil && (previous.Credentials != nil || previous.Protected != nil && *previous.Protected)
 	if cfg.Public {
 		protected = false
 	}
