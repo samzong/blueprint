@@ -134,7 +134,7 @@ blueprint deploy .local/demo --name my-report
 blueprint deploy ~/Downloads/report.html --no-track
 ```
 
-Directory uploads honor `.assetsignore`, skip dotfiles, symbolic links, and `node_modules`, and limit each file to 25 MiB.
+Directory uploads honor `.assetsignore`, skip dotfiles and `node_modules`, reject symbolic links, and limit each file to 25 MiB.
 
 ### Password protection and cleanup
 
