@@ -230,6 +230,58 @@ func (o Options) deployTarget(ctx context.Context, cmd *cobra.Command, t *target
 			fmt.Fprintln(o.Err, tui.RenderDeployStep(message))
 		}
 	}
+	previous := (*workspace.Deployment)(nil)
+	if t.Project != nil {
+		previous = t.Project.Manifest.Deployment
+	}
+	requestedAccount := cfg.Account
+	if requestedAccount == "" && previous != nil {
+		requestedAccount = previous.Account
+	}
+	var token string
+	var resolved delivery.Account
+	accountResolved := false
+	if !cfg.DryRun && !cfg.NoTrack && previous != nil && previous.Credentials != nil && worker == previous.WorkerName {
+		reportStatus("Checking Cloudflare account...")
+		var err error
+		token, resolved, err = o.resolveAccountWithToken(ctx, requestedAccount)
+		if err != nil {
+			return nil, false, err
+		}
+		accountResolved = true
+		legacyAccountID := resolved.ID
+		if previous.Account != "" && previous.Account != requestedAccount {
+			legacy, err := o.resolveAccount(ctx, previous.Account)
+			if err != nil {
+				return nil, false, err
+			}
+			legacyAccountID = legacy.ID
+		}
+		existingCred, err := workspace.ReadCredentials(legacyAccountID, previous.WorkerName)
+		if err != nil {
+			return nil, false, err
+		}
+		if existingCred == nil {
+			if _, err := workspace.SaveCredentials(legacyAccountID, previous.WorkerName, *previous.Credentials); err != nil {
+				return nil, false, err
+			}
+		}
+		migrated := *previous
+		isProtected := true
+		migrated.Protected, migrated.Account, migrated.Credentials = &isProtected, legacyAccountID, nil
+		if t.Project != nil {
+			if err := workspace.RecordDeployment(t.Project.Root, migrated); err != nil {
+				return nil, false, err
+			}
+			t.Project.Manifest.Deployment = &migrated
+		}
+		previous = &migrated
+		if existingCred == nil {
+			fmt.Fprintln(o.Err, "Migrated legacy credentials to the local credential store. Rotate credentials if the manifest was committed.")
+		} else {
+			fmt.Fprintln(o.Err, "Cleared legacy inline credentials from .blueprint.json (kept existing local credential store entry).")
+		}
+	}
 	reportStatus(fmt.Sprintf("Preparing %s...", worker))
 	stage, err := os.MkdirTemp("", "blueprint-deploy-")
 	if err != nil {
@@ -269,20 +321,14 @@ func (o Options) deployTarget(ctx context.Context, cmd *cobra.Command, t *target
 		}
 		return nil, false, nil
 	}
-	previous := (*workspace.Deployment)(nil)
-	if t.Project != nil {
-		previous = t.Project.Manifest.Deployment
+	if !accountResolved {
+		reportStatus("Checking Cloudflare account...")
+		token, resolved, err = o.resolveAccountWithToken(ctx, requestedAccount)
+		if err != nil {
+			return nil, false, err
+		}
 	}
-	requestedAccount := cfg.Account
-	if requestedAccount == "" && previous != nil {
-		requestedAccount = previous.Account
-	}
-	reportStatus("Checking Cloudflare account...")
-	token, resolved, err := o.resolveAccountWithToken(ctx, requestedAccount)
-	if err != nil {
-		return nil, false, err
-	}
-	protected := cfg.Protect || cfg.Rotate || previous != nil && previous.Protected != nil && *previous.Protected
+	protected := cfg.Protect || cfg.Rotate || previous != nil && (previous.Credentials != nil || previous.Protected != nil && *previous.Protected)
 	if cfg.Public {
 		protected = false
 	}
@@ -295,6 +341,9 @@ func (o Options) deployTarget(ctx context.Context, cmd *cobra.Command, t *target
 		}
 		if stored != nil {
 			credentials = &delivery.Credentials{Username: stored.Username, Password: stored.Password}
+			protected = true
+		} else if previous != nil && previous.Credentials != nil && previous.WorkerName == worker && (previous.Account == "" || previous.Account == resolved.ID || previous.Account == resolved.Name) {
+			credentials = &delivery.Credentials{Username: previous.Credentials.Username, Password: previous.Credentials.Password}
 			protected = true
 		}
 	}

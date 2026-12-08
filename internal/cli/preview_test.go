@@ -107,15 +107,24 @@ func TestPreviewRebuildAndShutdown(t *testing.T) {
 		}
 	}()
 	awaitLine(t, ctx, events, ": connected")
+	beforeDisk := string(mustRead(t, filepath.Join(dir, "index.html")))
 	put(t, dir, "src/slides.html", `<section><h1>Rebuilt content</h1></section>`)
 	awaitLine(t, ctx, events, "event: reload")
-	if !strings.Contains(get(), "Rebuilt content") {
-		t.Fatal("served stale content after reload")
+	if afterDisk := string(mustRead(t, filepath.Join(dir, "index.html"))); afterDisk != beforeDisk {
+		t.Fatal("preview mutated on-disk index.html after src edit")
 	}
-	put(t, dir, ".blueprint/theme/STYLE.md", "Tampered snapshot")
+	if strings.Contains(get(), "Rebuilt content") {
+		t.Fatal("preview compiled src/ instead of serving on-disk index.html")
+	}
+	succeed(t, root, "build", dir)
+	awaitLine(t, ctx, events, "event: reload")
+	if !strings.Contains(get(), "Rebuilt content") {
+		t.Fatal("served stale content after explicit build and reload")
+	}
+	put(t, dir, "index.html", `<!doctype html><html><head><title>Broken</title><script src="file:///etc/passwd"></script></head><body>Broken</body></html>`)
 	awaitLine(t, ctx, errOut.lines, "Preview:")
 	if !strings.Contains(get(), "Rebuilt content") {
-		t.Fatal("failed rebuild replaced last good site")
+		t.Fatal("failed restage replaced last good site")
 	}
 	stream.Body.Close()
 	cancel()

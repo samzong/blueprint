@@ -1,9 +1,31 @@
 package delivery
 
 import (
+	"errors"
+	"io/fs"
 	"path"
 	"strings"
+
+	"github.com/samzong/blueprint/internal/workspace"
 )
+
+const MaxAssetsIgnoreBytes = 256 * 1024
+
+func LoadAssetsIgnoreFile(dir string) (*AssetsIgnore, error) {
+	root, err := workspace.OpenSafeRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	raw, err := workspace.ReadRegularFile(root, ".assetsignore", MaxAssetsIgnoreBytes)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return ParseAssetsIgnore(raw), nil
+}
 
 type ignoreRule struct {
 	pattern  string

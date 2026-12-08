@@ -123,12 +123,9 @@ func guardOwnedBuildOutput(outputPath string, kind catalog.Kind) error {
 		if !exists {
 			return fmt.Errorf("refusing to overwrite existing %s without an owned %s index.html", companion, kind)
 		}
-		if expectedOutputs == nil {
-			continue
-		}
 		expectedHash, recorded := expectedOutputs[companion]
 		if !recorded {
-			return fmt.Errorf("refusing to overwrite existing %s (not recorded in %s outputs)", companion, filepath.Base(outputPath))
+			return fmt.Errorf("refusing to overwrite existing %s (not recorded in %s outputs); remove it before running blueprint build", companion, filepath.Base(outputPath))
 		}
 		data, rerr := readProjectRegularFile(outDir, companion, delivery.MaxStaticAssetBytes)
 		if rerr != nil {
@@ -182,7 +179,10 @@ func stageManagedProject(ctx context.Context, t *target, dst string, requireFres
 		}
 		singleFile := true
 		if t.Project.Manifest.Kind == catalog.KindDocs {
-			ignore := loadAssetsIgnore(siteRoot)
+			ignore, err := delivery.LoadAssetsIgnoreFile(siteRoot)
+			if err != nil {
+				return catalog.SiteOutput{}, err
+			}
 			for _, companion := range []string{"llms.txt", "llms-full.txt"} {
 				if ignore != nil && ignore.Match(companion, false) {
 					continue
@@ -231,14 +231,6 @@ func stageManagedProject(ctx context.Context, t *target, dst string, requireFres
 		}
 	}
 	return catalog.SiteOutput{RootDir: dst, EntryFile: stagedEntry, SingleFile: false}, nil
-}
-
-func loadAssetsIgnore(siteRoot string) *delivery.AssetsIgnore {
-	data, err := readProjectRegularFile(siteRoot, ".assetsignore", 256*1024)
-	if err != nil {
-		return nil
-	}
-	return delivery.ParseAssetsIgnore(data)
 }
 
 func referencesSrcDir(refs []string) bool {

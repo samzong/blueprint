@@ -59,13 +59,22 @@ func resolveBuildTheme(projectRoot string, ctx catalog.BuildContext, cfg archive
 		}
 		return plan, plan.ValidatedTheme.ID, themes.PaletteTokenCSS(plan.ValidatedTheme.Metadata.Palettes), nil
 	}
+	if plan.AnnouncedThemeID != "" && plan.TokenCSS != "" {
+		return plan, plan.AnnouncedThemeID, plan.TokenCSS, nil
+	}
 	if err := themes.VerifySnapshot(projectRoot, nil); err != nil {
 		return nil, "", "", err
 	}
 	if cfg.Theme != "" {
 		trusted, err := themes.LoadTrustedTheme(cfg.Theme)
 		if err != nil {
-			return nil, "", "", fmt.Errorf("docs config references unknown user theme %q; check \"blueprint theme list\" or remove \"theme\"", cfg.Theme)
+			if errors.Is(err, fs.ErrNotExist) {
+				if css, ok := themes.LegacyTokenCSS(cfg.Theme); ok {
+					return plan, cfg.Theme, css, nil
+				}
+				return nil, "", "", fmt.Errorf("docs config references unknown user theme %q; check \"blueprint theme list\" or remove \"theme\"", cfg.Theme)
+			}
+			return nil, "", "", err
 		}
 		return plan, trusted.ID, themes.PaletteTokenCSS(trusted.Metadata.Palettes), nil
 	}

@@ -124,6 +124,9 @@ func (o Options) initArtifact(ctx context.Context, kind catalog.Kind, dir, theme
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
+	if existing != nil && existing.Deployment != nil && existing.Deployment.Credentials != nil {
+		return fmt.Errorf("legacy deployment credentials must be migrated before updating the project (run \"blueprint deploy\")")
+	}
 	if existing != nil && existing.Kind != kind {
 		return fmt.Errorf("%s: kind is %s, not %s", workspace.ManifestFilename, existing.Kind, kind)
 	}
@@ -158,6 +161,13 @@ func (o Options) initArtifact(ctx context.Context, kind catalog.Kind, dir, theme
 	plan, err := themes.ResolveThemePlan(dir, kind, theme, noTheme)
 	if err != nil {
 		return err
+	}
+	if plan.ValidatedTheme == nil && plan.TokenCSS != "" {
+		if theme != "" {
+			return fmt.Errorf("legacy token theme %q has no STYLE.md snapshot for init; pass --theme %s to \"blueprint build\" or set \"theme\" in src config", theme, theme)
+		}
+		plan.AnnouncedThemeID = ""
+		plan.RemoveSnapshot = false
 	}
 	if plan.RemoveSnapshot {
 		if err := themes.RemoveSnapshot(dir); err != nil {
@@ -270,6 +280,14 @@ func (o Options) buildArtifact(ctx context.Context, dir string, kind catalog.Kin
 	if err != nil {
 		return err
 	}
+	hasLegacyCreds := existing != nil && existing.Deployment != nil && existing.Deployment.Credentials != nil
+	if hasLegacyCreds {
+		relTarget, relTargetErr := filepath.Rel(dir, targetOutput)
+		entryChanged := relTargetErr == nil && filepath.IsLocal(relTarget) && filepath.ToSlash(relTarget) != existing.Entry
+		if plan.RemoveSnapshot || plan.ValidatedTheme != nil || entryChanged {
+			return fmt.Errorf("legacy deployment credentials must be migrated before changing project theme or entry (run \"blueprint deploy\")")
+		}
+	}
 	if plan.RemoveSnapshot {
 		if err := themes.RemoveSnapshot(dir); err != nil {
 			return err
@@ -310,11 +328,13 @@ func (o Options) buildArtifact(ctx context.Context, dir string, kind catalog.Kin
 		return err
 	}
 	if filepath.IsLocal(rel) {
-		if _, err := workspace.RecordProject(dir, kind, entry, version.Version, workspace.RecordOptions{
-			Theme:      plan.ThemeRecord,
-			ClearTheme: plan.RemoveSnapshot,
-		}); err != nil {
-			return err
+		if !hasLegacyCreds {
+			if _, err := workspace.RecordProject(dir, kind, entry, version.Version, workspace.RecordOptions{
+				Theme:      plan.ThemeRecord,
+				ClearTheme: plan.RemoveSnapshot,
+			}); err != nil {
+				return err
+			}
 		}
 		workspace.IndexProjectPath(dir)
 	}

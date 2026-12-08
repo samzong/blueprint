@@ -69,7 +69,7 @@ Add brand chrome only from verified local assets, add extra locales only when so
 Preserve kind, ID, and deployment records on managed projects.
 On-disk `index.html` is sacred:
 - `blueprint init` never overwrites existing files; on a directory with `index.html`, `blueprint init <dir>` adopts it untouched.
-- `blueprint build` compiles `slides` or `docs` from `src/` and refuses to overwrite any existing `index.html` without an intact `blueprint:stamp` for that Kind, or any modified `llms.txt` / `llms-full.txt` whose hash differs from `blueprint:outputs`.
+- `blueprint build` compiles `slides` or `docs` from `src/` and refuses to overwrite any existing `index.html` without an intact `blueprint:stamp` for that Kind, or any existing `llms.txt` / `llms-full.txt` whose hash is missing from or differs from `blueprint:outputs`.
 - `blueprint preview` and `blueprint deploy` serve and publish existing on-disk HTML directly without recompiling `src/` over it.
 
 ### Rebuild dated material
