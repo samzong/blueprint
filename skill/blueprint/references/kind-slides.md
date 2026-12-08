@@ -93,7 +93,7 @@ Do not use Reveal's `data-background` shortcut; use `data-background-color`, `da
 
 ## Styling
 
-The compiler loads Reveal reset and layout styles inside `@layer blueprint-runtime` and a minimal `:where(...)` `--bp-*` baseline before `src/style.css`.
+The compiler loads Reveal reset, layout styles, and the `:where(...)` `--bp-*` baseline inside `@layer blueprint-runtime`, then compiles any active Theme Kit (`theme.json` palettes, `assets/theme.css` with relative Theme assets inlined as data URIs, and optional `assets/theme.js`) in `@layer theme` before unlayered `src/style.css`.
 Author unrestricted custom typography, grids, dark slides, and visual layouts in `src/style.css` without `!important`, or apply a user Theme with `--theme <id>`.
 
 ## Content rules

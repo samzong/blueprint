@@ -40,7 +40,7 @@ flowchart TB
     Cloudflare["Cloudflare Workers Static Assets<br/>HTTP/2 direct upload (<=25 MiB) · optional Basic Auth gate"]:::external
 
     ThemeKit["User Theme Kit<br/>THEME.md + optional theme.json id/version<br/>assets/** browser files"]:::catalog
-    ThemeLayers["Page Theme layers<br/>.blueprint/theme/ snapshot + version<br/>assets/theme/ managed SHA-256 exports<br/>@layer theme managed rules · assets/custom.css unlayered override"]:::artifact
+    ThemeLayers["Theme layers<br/>.blueprint/theme/ snapshot + version<br/>page: assets/theme/ managed SHA-256 exports · assets/custom.css unlayered override<br/>slides & docs: @layer blueprint-runtime, theme · inlined theme.css/assets/theme.js · src/style.css override"]:::artifact
     ThemeKit -->|"init scaffolds locally · check validates · install collects source"| Workspace
     ThemePackage[".bptheme deterministic Zip<br/>THEME.md · theme.json · assets/**<br/>64 files · 10 MiB · strict paths and file modes"]:::catalog
     Workspace -->|"pack validates · sorts · fixes timestamps"| ThemePackage

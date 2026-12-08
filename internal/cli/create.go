@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -408,11 +409,27 @@ func (o Options) buildArtifact(ctx context.Context, dir string, kind catalog.Kin
 			resultErr = errors.Join(resultErr, state.restore())
 		}
 	}()
-	plan, err := themes.ResolveThemePlanIn(o.CWD, dir, kind, theme, noTheme)
+	hasLegacyCreds := existing != nil && existing.Deployment != nil && existing.Deployment.Credentials != nil
+	planTheme := theme
+	legacyFallbackID := ""
+	if planTheme == "" && !noTheme && !hasLegacyCreds && (existing == nil || existing.Theme == nil) {
+		if cfgTheme := readCompilableConfigTheme(dir, kind); cfgTheme != "" {
+			if _, loadErr := themes.LoadScopedTheme(themes.ProjectScopeForTarget(o.CWD, dir), cfgTheme); loadErr == nil {
+				planTheme = cfgTheme
+			} else if errors.Is(loadErr, fs.ErrNotExist) {
+				if _, ok := themes.LegacyTokenCSS(cfgTheme); ok {
+					legacyFallbackID = cfgTheme
+				}
+			}
+		}
+	}
+	plan, err := themes.ResolveThemePlanIn(o.CWD, dir, kind, planTheme, noTheme)
 	if err != nil {
 		return err
 	}
-	hasLegacyCreds := existing != nil && existing.Deployment != nil && existing.Deployment.Credentials != nil
+	if plan.ValidatedTheme == nil && plan.TokenCSS != "" && plan.AnnouncedThemeID != "" {
+		legacyFallbackID = plan.AnnouncedThemeID
+	}
 	if hasLegacyCreds {
 		relTarget, relTargetErr := filepath.Rel(dir, targetOutput)
 		entryChanged := relTargetErr == nil && filepath.IsLocal(relTarget) && filepath.ToSlash(relTarget) != existing.Entry
@@ -479,12 +496,46 @@ func (o Options) buildArtifact(ctx context.Context, dir string, kind catalog.Kin
 			return err
 		}
 	}
+	if legacyFallbackID != "" {
+		fmt.Fprintf(o.Err, "Note: legacy theme %s provides base color tokens only; install a user Theme or add layout rules in src/style.css.\n", tui.Line(legacyFallbackID))
+	}
 	if plan.AnnouncedThemeID != "" {
 		fmt.Fprintln(o.Out, "Using theme:", tui.Line(plan.AnnouncedThemeID))
 	}
 	fmt.Fprintln(o.Out, "Built", tui.Line(entry))
 	fmt.Fprintf(o.Out, "Preview with: blueprint preview %q\n", tui.Line(entry))
 	return nil
+}
+
+func readCompilableConfigTheme(dir string, kind catalog.Kind) string {
+	root, err := workspace.OpenSafeRoot(dir)
+	if err != nil {
+		return ""
+	}
+	defer root.Close()
+	var paths []string
+	switch kind {
+	case catalog.KindSlides:
+		paths = []string{"src/slides.json"}
+	case catalog.KindDocs:
+		paths = []string{"src/docs.json", "src/archive.json"}
+	default:
+		return ""
+	}
+	for _, rel := range paths {
+		raw, err := workspace.ReadRegularFile(root, filepath.FromSlash(rel), 256*1024)
+		if err != nil {
+			continue
+		}
+		var cfg struct {
+			Theme string `json:"theme"`
+		}
+		if json.Unmarshal(raw, &cfg) != nil {
+			return ""
+		}
+		return strings.TrimSpace(cfg.Theme)
+	}
+	return ""
 }
 
 func (o Options) validateOutputFile(project, rawOutput string) (string, error) {
