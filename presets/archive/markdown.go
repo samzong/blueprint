@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"path"
+	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -15,6 +16,8 @@ import (
 	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/text"
 )
+
+var mermaidCodeBlockPattern = regexp.MustCompile(`(?s)<pre><code class="language-mermaid">(.*?)</code></pre>`)
 
 type Heading struct {
 	Level int    `json:"level"`
@@ -75,9 +78,13 @@ func compileMarkdownDocument(docPath string, rawContent string, knownDocs map[st
 				}
 			}
 		case *ast.Link:
-			if err := validateDocumentLink(docPath, string(n.Destination), knownDocs); err != nil {
+			dest := string(n.Destination)
+			if err := validateDocumentLink(docPath, dest, knownDocs); err != nil {
 				linkErr = err
 				return ast.WalkStop, nil
+			}
+			if rewritten := rewriteInternalDocLink(docPath, dest, knownDocs); rewritten != "" {
+				n.Destination = []byte(rewritten)
 			}
 		case *ast.Paragraph:
 			if len(snippetParts) < 6 {
@@ -99,6 +106,7 @@ func compileMarkdownDocument(docPath string, rawContent string, knownDocs map[st
 	if err := markdownEngine.Renderer().Render(&rendered, source, root); err != nil {
 		return ArchiveDocument{}, fmt.Errorf("%s: render markdown: %w", docPath, err)
 	}
+	renderedHTML := mermaidCodeBlockPattern.ReplaceAllString(rendered.String(), `<pre class="mermaid">$1</pre>`)
 
 	title := firstH1
 	if title == "" {
@@ -111,10 +119,48 @@ func compileMarkdownDocument(docPath string, rawContent string, knownDocs map[st
 		Path:     docPath,
 		Title:    title,
 		Content:  rawContent,
-		HTML:     rendered.String(),
+		HTML:     renderedHTML,
 		Headings: headings,
 		Snippet:  snippet,
 	}, nil
+}
+
+func rewriteInternalDocLink(docPath, dest string, knownDocs map[string]struct{}) string {
+	trimmed := strings.TrimSpace(dest)
+	if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, "//") {
+		return ""
+	}
+	if u, err := url.Parse(trimmed); err == nil && u.Scheme != "" {
+		return ""
+	}
+	target := trimmed
+	fragment := ""
+	if hashIdx := strings.IndexByte(trimmed, '#'); hashIdx >= 0 {
+		target = trimmed[:hashIdx]
+		fragment = trimmed[hashIdx+1:]
+	}
+	if target == "" {
+		return ""
+	}
+	dir := path.Dir(docPath)
+	if dir == "." {
+		dir = ""
+	}
+	resolved := path.Clean(path.Join(dir, target))
+	if _, ok := knownDocs[resolved]; !ok {
+		return ""
+	}
+	slug := strings.TrimSuffix(resolved, ".md")
+	slug = strings.TrimSuffix(slug, ".markdown")
+	parts := strings.Split(slug, "/")
+	for i, part := range parts {
+		parts[i] = url.PathEscape(part)
+	}
+	out := "#/" + strings.Join(parts, "/")
+	if fragment != "" {
+		out += "#" + url.PathEscape(fragment)
+	}
+	return out
 }
 
 func stripBOMAndFrontmatter(raw string) string {

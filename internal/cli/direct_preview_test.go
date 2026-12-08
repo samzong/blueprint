@@ -47,7 +47,7 @@ func TestDirectZeroManifestStagingMarkdown(t *testing.T) {
 		t.Fatalf("expected unmanaged kindMarkdown target, got %+v", mdTarget)
 	}
 	mdStage := t.TempDir()
-	mdSite, err := stageTarget(context.Background(), mdTarget, mdStage)
+	mdSite, err := stageTarget(context.Background(), mdTarget, mdStage, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,7 @@ func TestDirectZeroManifestStagingMarkdown(t *testing.T) {
 		t.Fatalf("expected single markdown target, err=%v target=%+v", err, fileMDTarget)
 	}
 	fileMDStage := t.TempDir()
-	if _, err := stageTarget(context.Background(), fileMDTarget, fileMDStage); err != nil {
+	if _, err := stageTarget(context.Background(), fileMDTarget, fileMDStage, true); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -138,14 +138,14 @@ func TestRetiredTSXAndJSXTargetsRejected(t *testing.T) {
 		{"deploy", jsxFile},
 	} {
 		code, _, stderr := runCLI(t, root, args...)
-		if code == 0 || !strings.Contains(stderr, "retired") || !strings.Contains(stderr, "HTML") {
-			t.Fatalf("expected retired HTML guidance for %v, got code=%d stderr=%q", args, code, stderr)
+		if code == 0 || !strings.Contains(stderr, "not supported") || !strings.Contains(stderr, "HTML") {
+			t.Fatalf("expected HTML guidance for %v, got code=%d stderr=%q", args, code, stderr)
 		}
 	}
 
 	bareTSXDir := filepath.Join(root, "bare-tsx")
 	put(t, bareTSXDir, "src/main.tsx", "export default function Main() { return <div/>; }\n")
-	if code, _, stderr := runCLI(t, root, "preview", bareTSXDir); code == 0 || !strings.Contains(stderr, "retired") {
+	if code, _, stderr := runCLI(t, root, "preview", bareTSXDir); code == 0 || !strings.Contains(stderr, "not supported") {
 		t.Fatalf("expected bare TSX dir rejection, got code=%d stderr=%q", code, stderr)
 	}
 

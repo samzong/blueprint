@@ -7,22 +7,12 @@ import (
 	"sync"
 )
 
-type PresetID string
+type Kind string
 
 const (
-	PresetHTML         PresetID = "html"
-	PresetArchitecture PresetID = "architecture"
-	PresetPitch        PresetID = "pitch"
-	PresetBriefing     PresetID = "briefing"
-	PresetSlides       PresetID = "slides"
-	PresetArchive      PresetID = "archive"
-)
-
-type DeliveryKind string
-
-const (
-	KindStaticSingle DeliveryKind = "static-single"
-	KindStaticDir    DeliveryKind = "static-dir"
+	KindPage   Kind = "page"
+	KindSlides Kind = "slides"
+	KindDocs   Kind = "docs"
 )
 
 type BuildContext struct {
@@ -41,70 +31,61 @@ type CheckContext struct {
 	HTML        []byte
 }
 
+type InitResult struct {
+	EntryPath string
+	Adopted   bool
+	Scaffold  bool
+}
+
 type SiteOutput struct {
 	RootDir    string
 	EntryFile  string
 	SingleFile bool
 }
 
-type PresetSpec struct {
-	ID                 PresetID
-	Delivery           DeliveryKind
-	SupportsUserTheme  bool
-	SupportsOutputFlag bool
-	CompiledSources    []string
-	Summary            string
+type KindSpec struct {
+	ID         Kind
+	Compilable bool
+	Summary    string
 }
 
-type Preset interface {
-	Spec() PresetSpec
-	Create(ctx BuildContext) (string, error)
+type Handler interface {
+	Spec() KindSpec
+	Init(ctx BuildContext) (InitResult, error)
+	Build(ctx BuildContext) (string, error)
 	Check(ctx CheckContext) error
-	StageSite(ctx BuildContext, dst string) (SiteOutput, error)
+	SourceHash(projectRoot string) (string, error)
 }
 
 var (
 	mu       sync.RWMutex
-	registry = map[PresetID]Preset{}
+	registry = map[Kind]Handler{}
 )
 
-var canonicalOrder = []PresetID{
-	PresetHTML,
-	PresetArchitecture,
-	PresetPitch,
-	PresetBriefing,
-	PresetSlides,
-	PresetArchive,
+var canonicalOrder = []Kind{
+	KindPage,
+	KindSlides,
+	KindDocs,
 }
 
-func Register(p Preset) {
-	id := p.Spec().ID
+func Register(h Handler) {
+	id := h.Spec().ID
 	mu.Lock()
 	defer mu.Unlock()
 	if _, exists := registry[id]; exists {
-		panic(fmt.Sprintf("catalog: duplicate preset registration %q", id))
+		panic(fmt.Sprintf("catalog: duplicate kind registration %q", id))
 	}
-	registry[id] = p
+	registry[id] = h
 }
 
-func ResolveAlias(id string) PresetID {
-	switch id {
-	case "deck":
-		return PresetSlides
-	default:
-		return PresetID(id)
-	}
-}
-
-func Lookup(id PresetID) (Preset, bool) {
-	resolved := ResolveAlias(string(id))
+func Lookup(id Kind) (Handler, bool) {
 	mu.RLock()
 	defer mu.RUnlock()
-	p, ok := registry[resolved]
-	return p, ok
+	h, ok := registry[id]
+	return h, ok
 }
 
-func IsValidPreset(id string) bool {
+func IsValidKind(id string) bool {
 	for _, candidate := range canonicalOrder {
 		if string(candidate) == id {
 			return true
@@ -113,26 +94,38 @@ func IsValidPreset(id string) bool {
 	return false
 }
 
-func IsRetiredPreset(id string) bool {
-	switch id {
-	case "prototype-lite", "prototype-full", "dossier", "progress":
-		return true
+func NormalizeLegacyPreset(preset string) (Kind, bool) {
+	switch preset {
+	case "slides":
+		return KindSlides, true
+	case "archive":
+		return KindDocs, true
+	case "html", "pitch", "briefing", "architecture", "dossier", "prototype-lite", "prototype-full", "progress":
+		return KindPage, true
+	default:
+		return "", false
 	}
-	return false
 }
 
-func AllIDs() []PresetID {
-	out := make([]PresetID, len(canonicalOrder))
+func MatchesStampKind(stampKind string, kind Kind) bool {
+	if stampKind == string(kind) {
+		return true
+	}
+	return kind == KindDocs && stampKind == "archive"
+}
+
+func AllIDs() []Kind {
+	out := make([]Kind, len(canonicalOrder))
 	copy(out, canonicalOrder)
 	return out
 }
 
-func All() []Preset {
+func All() []Handler {
 	mu.RLock()
 	defer mu.RUnlock()
-	out := make([]Preset, 0, len(registry))
-	for _, p := range registry {
-		out = append(out, p)
+	out := make([]Handler, 0, len(registry))
+	for _, h := range registry {
+		out = append(out, h)
 	}
 	sort.Slice(out, func(i, j int) bool {
 		return out[i].Spec().ID < out[j].Spec().ID

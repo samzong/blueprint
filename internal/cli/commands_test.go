@@ -13,8 +13,13 @@ import (
 	"testing"
 
 	"github.com/samzong/blueprint/internal/catalog"
+	"github.com/samzong/blueprint/internal/testenv"
 	"github.com/samzong/blueprint/internal/workspace"
 )
+
+func TestMain(m *testing.M) {
+	os.Exit(testenv.Run(m))
+}
 
 func put(t *testing.T, root, name, content string) {
 	t.Helper()
@@ -26,6 +31,7 @@ func put(t *testing.T, root, name, content string) {
 		t.Fatal(err)
 	}
 }
+
 func isolated(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
@@ -42,6 +48,7 @@ type rejectNetwork struct{}
 func (rejectNetwork) RoundTrip(*http.Request) (*http.Response, error) {
 	return nil, fmt.Errorf("network access is disabled in CLI tests")
 }
+
 func runCLI(t *testing.T, root string, args ...string) (int, string, string) {
 	t.Helper()
 	var out, err bytes.Buffer
@@ -51,6 +58,7 @@ func runCLI(t *testing.T, root string, args ...string) (int, string, string) {
 	}
 	return code, out.String(), err.String()
 }
+
 func succeed(t *testing.T, root string, args ...string) string {
 	t.Helper()
 	code, out, err := runCLI(t, root, args...)
@@ -59,6 +67,7 @@ func succeed(t *testing.T, root string, args ...string) string {
 	}
 	return out
 }
+
 func fixture(t *testing.T, root, id string) string {
 	t.Helper()
 	dir := filepath.Join(root, id)
@@ -69,50 +78,61 @@ func fixture(t *testing.T, root, id string) string {
 	case "slides":
 		put(t, dir, "src/slides.json", `{"title":"Test","lang":"en"}`)
 		put(t, dir, "src/slides.html", `<section><h1>Original</h1></section>`)
-	case "pitch":
-		put(t, dir, "src/pitch.json", `{"title":"Test"}`)
-		put(t, dir, "src/sections.html", `<section><h1>Test</h1></section>`)
-	case "briefing":
-		put(t, dir, "src/briefing.json", `{"title":"Test"}`)
-		put(t, dir, "src/slides.html", `<section><h1>Test</h1></section>`)
-	case "archive":
-		put(t, dir, "src/archive.json", `{"title":"Test"}`)
+	case "docs", "archive":
+		put(t, dir, "src/docs.json", `{"title":"Test"}`)
 		put(t, dir, "src/docs/README.md", "# Test\n\nContent.\n")
-	case "architecture":
+	case "diagram":
 		put(t, dir, "src/diagram.svg", `<svg xmlns="http://www.w3.org/2000/svg" data-blueprint-diagram="true" viewBox="0 0 640 360"><title>Test</title><desc>Diagram</desc><rect width="640" height="360" fill="#ffffff"/></svg>`)
 	}
 	return dir
 }
 
-func TestCreateCheckAndDiscovery(t *testing.T) {
+func initKindArgs(kind catalog.Kind, dir string) []string {
+	switch kind {
+	case catalog.KindSlides:
+		return []string{"init", "--slides", dir}
+	case catalog.KindDocs:
+		return []string{"init", "--docs", dir}
+	default:
+		return []string{"init", dir}
+	}
+}
+
+func TestInitBuildCheckAndDiscovery(t *testing.T) {
 	root := isolated(t)
-	for _, id := range catalog.AllIDs() {
-		t.Run(string(id), func(t *testing.T) {
-			dir := fixture(t, root, string(id))
-			output := succeed(t, root, "create", string(id), dir)
-			if !strings.Contains(output, "Created ") || !strings.Contains(output, "Preview with: blueprint preview") || strings.Contains(output, "pnpm") {
+	for _, kind := range catalog.AllIDs() {
+		t.Run(string(kind), func(t *testing.T) {
+			dir := fixture(t, root, string(kind))
+			output := succeed(t, root, initKindArgs(kind, dir)...)
+			if strings.Contains(output, "pnpm") {
 				t.Fatal(output)
+			}
+			if kind == catalog.KindSlides || kind == catalog.KindDocs {
+				succeed(t, root, "build", dir)
 			}
 			project, err := workspace.FindProject(dir)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if project.Manifest.Preset != id {
-				t.Fatal(project.Manifest.Preset)
+			if project.Manifest.Kind != kind {
+				t.Fatalf("manifest kind = %q, want %q", project.Manifest.Kind, kind)
 			}
-			succeed(t, dir, "check")
+			checkJSON := succeed(t, dir, "check", "--json")
+			if !strings.Contains(checkJSON, `"pass": true`) {
+				t.Fatalf("unexpected check JSON: %s", checkJSON)
+			}
 			succeed(t, root, "check", "--project", project.Manifest.ProjectID)
 		})
 	}
 	var projects []workspace.ProjectSummary
-	if err := json.Unmarshal([]byte(succeed(t, root, "list", "--json")), &projects); err != nil || len(projects) != 6 {
+	if err := json.Unmarshal([]byte(succeed(t, root, "list", "--json")), &projects); err != nil || len(projects) != 3 {
 		t.Fatalf("projects=%d err=%v", len(projects), err)
 	}
 	if got := succeed(t, root, "list", "--deployed", "--json"); strings.TrimSpace(got) != "[]" {
 		t.Fatal(got)
 	}
 	succeed(t, root, "list")
-	put(t, filepath.Join(root, "slides"), "src/slides.html", "<article>Invalid source</article>")
+	put(t, filepath.Join(root, "slides"), "src/slides.html", "<section><h1>Updated</h1></section>")
 	if code, _, _ := runCLI(t, root, "check", filepath.Join(root, "slides")); code == 0 {
 		t.Fatal("stale generated output accepted")
 	}
@@ -125,8 +145,8 @@ func TestTargetAndThemeBoundaries(t *testing.T) {
 	succeed(t, root, "theme", "use", "calm")
 	succeed(t, root, "theme", "list")
 	succeed(t, root, "theme", "list", "--json")
-	dir := fixture(t, root, "html")
-	succeed(t, root, "create", "html", dir)
+	dir := fixture(t, root, "page")
+	succeed(t, root, "init", dir)
 	project, err := workspace.FindProject(dir)
 	if err != nil || project.Manifest.Theme == nil {
 		t.Fatalf("snapshot missing: %v", err)
@@ -135,7 +155,7 @@ func TestTargetAndThemeBoundaries(t *testing.T) {
 	if code, _, _ := runCLI(t, dir, "check"); code == 0 {
 		t.Fatal("tampered snapshot accepted")
 	}
-	succeed(t, root, "create", "html", dir, "--no-theme")
+	succeed(t, root, "init", dir, "--no-theme")
 	if _, err := os.Lstat(filepath.Join(dir, ".blueprint/theme")); !os.IsNotExist(err) {
 		t.Fatal("snapshot retained")
 	}
@@ -160,11 +180,12 @@ func TestTargetAndThemeBoundaries(t *testing.T) {
 
 func TestExportAndPaletteContracts(t *testing.T) {
 	root := isolated(t)
-	dir := fixture(t, root, "architecture")
-	succeed(t, root, "create", "architecture", dir)
+	svgFile := filepath.Join(root, "diagram.svg")
+	put(t, root, "diagram.svg", `<svg xmlns="http://www.w3.org/2000/svg" data-blueprint-diagram="true" viewBox="0 0 640 360"><title>Test</title><desc>Diagram</desc><rect width="640" height="360" fill="#ffffff"/></svg>`)
+	succeed(t, root, "check", svgFile)
 	for _, format := range []string{"svg", "png"} {
 		path := filepath.Join(root, "out."+format)
-		succeed(t, root, "export", dir, "--format", format, "--output", path)
+		succeed(t, root, "export", svgFile, "--format", format, "--output", path)
 		data, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)

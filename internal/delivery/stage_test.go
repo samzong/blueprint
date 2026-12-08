@@ -8,8 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/samzong/blueprint/internal/catalog"
 )
 
 func TestDeriveAndValidateWorkerName(t *testing.T) {
@@ -137,7 +135,7 @@ func TestStageDirectoryHashAndRejections(t *testing.T) {
 	}
 }
 
-func TestStageSingleFileAndSiteOutput(t *testing.T) {
+func TestStageSingleFileAndAssetsIgnore(t *testing.T) {
 	dir := t.TempDir()
 	entry := filepath.Join(dir, "deck.html")
 	if err := os.WriteFile(entry, []byte("<html>deck</html>"), 0o644); err != nil {
@@ -148,16 +146,49 @@ func TestStageSingleFileAndSiteOutput(t *testing.T) {
 	}
 
 	dst := t.TempDir()
-	assets, err := StageSiteOutput(catalog.SiteOutput{
-		RootDir:    dir,
-		EntryFile:  entry,
-		SingleFile: true,
-	}, catalog.KindStaticDir, dst)
+	assets, err := StageSingleFile(entry, dst, true)
 	if err != nil {
-		t.Fatalf("StageSiteOutput failed: %v", err)
+		t.Fatalf("StageSingleFile failed: %v", err)
 	}
 	if len(assets) != 2 || assets[0].URLPath != "/index.html" || assets[1].URLPath != "/llms.txt" {
-		t.Fatalf("unexpected staged archive assets: %+v", assets)
+		t.Fatalf("unexpected staged single-file assets: %+v", assets)
+	}
+
+	site := t.TempDir()
+	writeFile := func(rel, body string) {
+		t.Helper()
+		full := filepath.Join(site, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeFile("index.html", "<!doctype html><script src=\"assets/app.js\"></script>")
+	writeFile("assets/app.js", "console.log(1);")
+	writeFile("assets/draft.tmp", "skip")
+	writeFile("notes/private.md", "secret")
+	writeFile("notes/public.md", "keep")
+	writeFile("private/hidden.txt", "skip")
+	writeFile("src/slides.json", "{}")
+	writeFile(".blueprint.json", "{}")
+	writeFile(".blueprint/theme/STYLE.md", "style")
+	writeFile(".assetsignore", "*.tmp\nprivate/\nnotes/*\n!notes/public.md\n")
+
+	staged, err := StageDirectoryWithOptions(site, t.TempDir(), StageDirectoryOptions{
+		SkipTopLevel: map[string]bool{"src": true},
+	})
+	if err != nil {
+		t.Fatalf("StageDirectoryWithOptions failed: %v", err)
+	}
+	var urls []string
+	for _, a := range staged {
+		urls = append(urls, a.URLPath)
+	}
+	want := []string{"/assets/app.js", "/index.html", "/notes/public.md"}
+	if strings.Join(urls, ",") != strings.Join(want, ",") {
+		t.Fatalf("staged URLs = %v, want %v", urls, want)
 	}
 }
 

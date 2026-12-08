@@ -13,16 +13,17 @@ import (
 
 func TestListWorkbenchPickerSurfaceParity(t *testing.T) {
 	root := isolated(t)
-	htmlDir := fixture(t, root, "html")
-	succeed(t, root, "create", "html", htmlDir)
+	put(t, root, "config/themes/brand/STYLE.md", "# Brand\nClean look.\n")
+	pageDir := fixture(t, root, "page")
+	succeed(t, root, "init", pageDir)
 
 	slidesDir := fixture(t, root, "slides")
-	put(t, slidesDir, "src/slides.json", `{"title":"Deck","lang":"en","theme":"dify-x"}`)
-	succeed(t, root, "create", "slides", slidesDir)
+	succeed(t, root, "init", "--slides", slidesDir, "--theme", "brand")
+	succeed(t, root, "build", slidesDir)
 
 	deployedDir := filepath.Join(root, "deployed-app")
 	put(t, deployedDir, "index.html", completeHTML)
-	succeed(t, root, "create", "html", deployedDir)
+	succeed(t, root, "init", deployedDir)
 	isProtected := true
 	if err := workspace.RecordDeployment(deployedDir, workspace.Deployment{
 		Account:    "acc-1",
@@ -46,7 +47,7 @@ func TestListWorkbenchPickerSurfaceParity(t *testing.T) {
 	}
 
 	listOut := succeed(t, root, "list")
-	for _, want := range []string{"ARTIFACT", "PRESET", "URL"} {
+	for _, want := range []string{"ARTIFACT", "KIND", "URL"} {
 		if !strings.Contains(listOut, want) {
 			t.Fatalf("list output missing column %q:\n%s", want, listOut)
 		}
@@ -71,17 +72,17 @@ func TestListWorkbenchPickerSurfaceParity(t *testing.T) {
 	}
 
 	for _, row := range rows {
-		if !strings.Contains(listOut, row.Label()) || !strings.Contains(listOut, row.Preset) {
+		if !strings.Contains(listOut, row.Label()) || !strings.Contains(listOut, row.Kind) {
 			t.Fatalf("list output diverged from row %+v:\n%s", row, listOut)
 		}
 		if row.ListURL() != "" && !strings.Contains(listOut, row.ListURL()) {
 			t.Fatalf("list output missing URL/error %q:\n%s", row.ListURL(), listOut)
 		}
-		if !strings.Contains(workbenchView, row.Label()) || !strings.Contains(workbenchView, row.Preset) {
-			t.Fatalf("workbench missing %q / %q:\n%s", row.Label(), row.Preset, workbenchView)
+		if !strings.Contains(workbenchView, row.Label()) || !strings.Contains(workbenchView, row.Kind) {
+			t.Fatalf("workbench missing %q / %q:\n%s", row.Label(), row.Kind, workbenchView)
 		}
-		if !strings.Contains(pickerView, row.Label()) || !strings.Contains(pickerView, row.Preset) {
-			t.Fatalf("picker missing %q / %q:\n%s", row.Label(), row.Preset, pickerView)
+		if !strings.Contains(pickerView, row.Label()) || !strings.Contains(pickerView, row.Kind) {
+			t.Fatalf("picker missing %q / %q:\n%s", row.Label(), row.Kind, pickerView)
 		}
 	}
 

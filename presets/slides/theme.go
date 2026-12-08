@@ -1,8 +1,10 @@
-package shell
+package slides
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 
@@ -11,21 +13,24 @@ import (
 	"github.com/samzong/blueprint/internal/workspace"
 )
 
-func Theme(ctx catalog.BuildContext, cfg Config, preset string) (string, string, string, error) {
+func resolveTheme(ctx catalog.BuildContext, cfg Config) (string, string, string, error) {
 	if ctx.NoTheme {
 		return "", "", "", nil
 	}
-	manifest, err := workspace.ReadCompatibleManifest(ctx.ProjectRoot, catalog.PresetID(preset))
-	if err != nil {
+	manifest, err := workspace.ReadManifest(ctx.ProjectRoot)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return "", "", "", err
 	}
+	if manifest != nil && manifest.Kind != catalog.KindSlides {
+		return "", "", "", fmt.Errorf("%s: kind is %s, not slides", workspace.ManifestFilename, manifest.Kind)
+	}
 	if ctx.ThemeID != "" && cfg.Theme != "" && ctx.ThemeID != cfg.Theme {
-		return "", "", "", fmt.Errorf("--theme %q conflicts with src/%s.json theme %q", ctx.ThemeID, preset, cfg.Theme)
+		return "", "", "", fmt.Errorf("--theme %q conflicts with src/slides.json theme %q", ctx.ThemeID, cfg.Theme)
 	}
 	snapshot := filepath.Join(ctx.ProjectRoot, ".blueprint", "theme")
 	if manifest != nil && manifest.Theme != nil && (ctx.ThemeID == "" || ctx.ThemeID == manifest.Theme.ID) {
 		if cfg.Theme != "" && cfg.Theme != manifest.Theme.ID {
-			return "", "", "", fmt.Errorf("src/%s.json theme %q conflicts with recorded Theme snapshot %q; pass --theme or --no-theme", preset, cfg.Theme, manifest.Theme.ID)
+			return "", "", "", fmt.Errorf("src/slides.json theme %q conflicts with recorded Theme snapshot %q; pass --theme or --no-theme", cfg.Theme, manifest.Theme.ID)
 		}
 		if err := themes.VerifySnapshot(ctx.ProjectRoot, manifest.Theme); err != nil {
 			return "", "", "", err
@@ -38,12 +43,6 @@ func Theme(ctx catalog.BuildContext, cfg Config, preset string) (string, string,
 		return manifest.Theme.ID, themes.PaletteTokenCSS(result.Validated.Metadata.Palettes), string(metadata), nil
 	}
 	if ctx.ThemeID != "" {
-		if css, ok := themes.LegacyTokenCSS(ctx.ThemeID); ok {
-			return ctx.ThemeID, css, "", nil
-		}
-		if manifest != nil && manifest.Theme != nil {
-			return "", "", "", fmt.Errorf("theme %q requires a verified project snapshot", ctx.ThemeID)
-		}
 		if _, err := os.Lstat(snapshot); err != nil {
 			return "", "", "", fmt.Errorf("theme %q requires a verified project snapshot", ctx.ThemeID)
 		}
@@ -60,8 +59,10 @@ func Theme(ctx catalog.BuildContext, cfg Config, preset string) (string, string,
 	if cfg.Theme == "" {
 		return "", "", "", nil
 	}
-	if css, ok := themes.LegacyTokenCSS(cfg.Theme); ok {
-		return cfg.Theme, css, "", nil
+	trusted, err := themes.LoadTrustedTheme(cfg.Theme)
+	if err != nil {
+		return "", "", "", fmt.Errorf("src/slides.json references unknown user theme %q; check \"blueprint theme list\" or remove \"theme\" from src/slides.json", cfg.Theme)
 	}
-	return cfg.Theme, "", "", nil
+	metadata, _ := json.Marshal(trusted.Metadata)
+	return trusted.ID, themes.PaletteTokenCSS(trusted.Metadata.Palettes), string(metadata), nil
 }

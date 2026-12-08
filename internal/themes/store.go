@@ -29,7 +29,7 @@ type ThemeListEntry struct {
 	HasThemeJSON   bool    `json:"hasThemeJson"`
 	ID             string  `json:"id"`
 	Mode           *string `json:"mode"`
-	Preset         *string `json:"preset"`
+	Kind           *string `json:"kind,omitempty"`
 	SHA256         *string `json:"sha256"`
 	Valid          bool    `json:"valid"`
 }
@@ -103,7 +103,7 @@ func ReadUserConfig() (*UserConfig, error) {
 			return nil, fmt.Errorf("config.json: default theme id must not be empty")
 		}
 	}
-	if config.Defaults != nil && config.Defaults.HTML != "" && !IsValidThemeID(config.Defaults.HTML) && !workspace.IsLegacyBuiltInTheme(config.Defaults.HTML) {
+	if config.Defaults != nil && config.Defaults.HTML != "" && !IsValidThemeID(config.Defaults.HTML) {
 		return nil, fmt.Errorf("config.json: invalid default theme id")
 	}
 	return &config, nil
@@ -131,7 +131,7 @@ func trustedThemesRoot() (*os.Root, error) {
 	return workspace.OpenDirectory(root, "themes")
 }
 
-func trustedTheme(id string) (*ValidatedTheme, error) {
+func LoadTrustedTheme(id string) (*ValidatedTheme, error) {
 	if err := AssertValidThemeID(id); err != nil {
 		return nil, err
 	}
@@ -157,7 +157,7 @@ func trustedTheme(id string) (*ValidatedTheme, error) {
 }
 
 func SetDefaultTheme(id string) (*ValidatedTheme, error) {
-	theme, err := trustedTheme(id)
+	theme, err := LoadTrustedTheme(id)
 	if err != nil {
 		return nil, err
 	}
@@ -215,7 +215,7 @@ func CheckUserThemes(ids ...string) (*ThemeCheckReport, error) {
 	report := &ThemeCheckReport{Pass: true, Themes: []ThemeCheckEntry{}}
 	for _, id := range names {
 		check := ThemeCheckEntry{ID: id, Failures: []string{}}
-		validated, err := trustedTheme(id)
+		validated, err := LoadTrustedTheme(id)
 		if err != nil {
 			check.Failures = append(check.Failures, err.Error())
 			report.Pass = false
@@ -223,8 +223,9 @@ func CheckUserThemes(ids ...string) (*ThemeCheckReport, error) {
 			check.Valid, check.SHA256 = true, &validated.SHA256
 			check.Mode, check.Description, check.Contrast = validated.Metadata.Mode, validated.Metadata.Description, validated.Contrast
 			check.HasBrandAssets, check.HasThemeJSON = validated.HasBrandAssets, validated.HasThemeJSON
-			if validated.Metadata.Preset != "" {
-				check.Preset = &validated.Metadata.Preset
+			if validated.Metadata.Kind != "" {
+				k := validated.Metadata.Kind
+				check.Kind = &k
 			}
 		}
 		report.Themes = append(report.Themes, check)
@@ -252,9 +253,9 @@ func ListUserThemes() ([]ThemeListEntry, error) {
 			mode := string(check.Mode)
 			entry.Mode = &mode
 		}
-		if check.Preset != nil {
-			preset := string(*check.Preset)
-			entry.Preset = &preset
+		if check.Kind != nil {
+			k := string(*check.Kind)
+			entry.Kind = &k
 		}
 		entries = append(entries, entry)
 	}

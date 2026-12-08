@@ -12,7 +12,7 @@ type Palette struct {
 	Brand       lipgloss.Style
 	Section     lipgloss.Style
 	Name        lipgloss.Style
-	Preset      lipgloss.Style
+	Kind        lipgloss.Style
 	Live        lipgloss.Style
 	Auth        lipgloss.Style
 	Error       lipgloss.Style
@@ -29,7 +29,7 @@ func DefaultPalette() Palette {
 		Brand:       lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#7571F9")),
 		Section:     lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#7571F9")),
 		Name:        lipgloss.NewStyle().Foreground(lipgloss.Color("#F25D94")),
-		Preset:      lipgloss.NewStyle().Foreground(lipgloss.Color("#8B87FF")),
+		Kind:        lipgloss.NewStyle().Foreground(lipgloss.Color("#8B87FF")),
 		Live:        lipgloss.NewStyle().Foreground(lipgloss.Color("#04B575")),
 		Auth:        lipgloss.NewStyle().Foreground(lipgloss.Color("#F7B955")),
 		Error:       lipgloss.NewStyle().Foreground(lipgloss.Color("#FF5F87")),
@@ -69,13 +69,13 @@ func RenderListTable(rows []ArtifactRow) string {
 	}
 
 	labelW := len("ARTIFACT")
-	presetW := len("PRESET")
+	kindW := len("KIND")
 	for _, r := range rows {
 		if w := ansi.StringWidth(r.Label()); w > labelW {
 			labelW = w
 		}
-		if w := ansi.StringWidth(r.Preset); w > presetW {
-			presetW = w
+		if w := ansi.StringWidth(r.Kind); w > kindW {
+			kindW = w
 		}
 	}
 	if labelW > 64 {
@@ -93,9 +93,9 @@ func RenderListTable(rows []ArtifactRow) string {
 		} else {
 			labelStyled = p.Name.Render(leaf)
 		}
-		presetStyled := p.Preset.Render(r.Preset)
+		kindStyled := p.Kind.Render(r.Kind)
 		if !r.Selectable {
-			presetStyled = p.Error.Render(r.Preset)
+			kindStyled = p.Error.Render(r.Kind)
 		}
 		var urlStyled string
 		if r.Error != "" {
@@ -113,11 +113,11 @@ func RenderListTable(rows []ArtifactRow) string {
 		b.WriteString(padRight(labelStyled, labelW))
 		b.WriteString("  ")
 		if urlStyled != "" {
-			b.WriteString(padRight(presetStyled, presetW))
+			b.WriteString(padRight(kindStyled, kindW))
 			b.WriteString("  ")
 			b.WriteString(urlStyled)
 		} else {
-			b.WriteString(presetStyled)
+			b.WriteString(kindStyled)
 		}
 		b.WriteString("\n")
 	}

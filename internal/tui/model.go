@@ -329,7 +329,7 @@ func (m Model) View() tea.View {
 	p := DefaultPalette()
 	selName := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#F25D94")).Background(lipgloss.Color("#2A2A35"))
 	selDir := lipgloss.NewStyle().Foreground(lipgloss.Color("#9A9CB2")).Background(lipgloss.Color("#2A2A35"))
-	selPreset := lipgloss.NewStyle().Foreground(lipgloss.Color("#8B87FF")).Background(lipgloss.Color("#2A2A35"))
+	selKind := lipgloss.NewStyle().Foreground(lipgloss.Color("#8B87FF")).Background(lipgloss.Color("#2A2A35"))
 	selErr := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#FF5F87")).Background(lipgloss.Color("#2A2A35"))
 	selLive := lipgloss.NewStyle().Foreground(lipgloss.Color("#04B575")).Background(lipgloss.Color("#2A2A35"))
 	selAuth := lipgloss.NewStyle().Foreground(lipgloss.Color("#F7B955")).Background(lipgloss.Color("#2A2A35"))
@@ -369,22 +369,22 @@ func (m Model) View() tea.View {
 	start := max(0, cursor-limit+1)
 	end := min(len(items), start+limit)
 
-	presetWidth := 0
+	kindWidth := 0
 	maxPathWidth := 0
 	for i := start; i < end; i++ {
-		if w := ansi.StringWidth(items[i].Preset); w > presetWidth {
-			presetWidth = w
+		if w := ansi.StringWidth(items[i].Kind); w > kindWidth {
+			kindWidth = w
 		}
 		if w := ansi.StringWidth(items[i].Label()); w > maxPathWidth {
 			maxPathWidth = w
 		}
 	}
-	if presetWidth > 16 {
-		presetWidth = 16
+	if kindWidth > 16 {
+		kindWidth = 16
 	}
 	const prefixWidth = 6
 	const colGap = 2
-	availPath := width - prefixWidth - colGap - presetWidth - 2
+	availPath := width - prefixWidth - colGap - kindWidth - 2
 	if availPath < 12 {
 		availPath = max(1, width-prefixWidth-2)
 	}
@@ -392,7 +392,7 @@ func (m Model) View() tea.View {
 	if pathColWidth < 12 && availPath >= 12 {
 		pathColWidth = min(12, availPath)
 	}
-	showPreset := width >= prefixWidth+pathColWidth+colGap+presetWidth+2 && presetWidth > 0
+	showKind := width >= prefixWidth+pathColWidth+colGap+kindWidth+2 && kindWidth > 0
 
 	rows := make([]string, 0, max(1, end-start))
 	for i := start; i < end; i++ {
@@ -420,14 +420,14 @@ func (m Model) View() tea.View {
 			}
 			labelPad := max(0, pathColWidth-ansi.StringWidth(dir+leaf))
 			line := "  " + p.SelectedBar.Render("▎ ") + dot + labelStyled
-			if showPreset {
-				preset := truncateLine(item.Preset, presetWidth)
-				presetStyled := selPreset.Render(preset)
+			if showKind {
+				kind := truncateLine(item.Kind, kindWidth)
+				kindStyled := selKind.Render(kind)
 				if !item.Selectable {
-					presetStyled = selErr.Render(preset)
+					kindStyled = selErr.Render(kind)
 				}
-				line += p.SelectedRow.Render(strings.Repeat(" ", labelPad+colGap)) + presetStyled
-				tailPad := max(0, presetWidth-ansi.StringWidth(preset))
+				line += p.SelectedRow.Render(strings.Repeat(" ", labelPad+colGap)) + kindStyled
+				tailPad := max(0, kindWidth-ansi.StringWidth(kind))
 				if tailPad > 0 {
 					line += p.SelectedRow.Render(strings.Repeat(" ", tailPad))
 				}
@@ -449,13 +449,13 @@ func (m Model) View() tea.View {
 		default:
 			labelStyled = leaf
 		}
-		if showPreset {
-			preset := truncateLine(item.Preset, presetWidth)
-			presetStyled := p.Preset.Render(preset)
+		if showKind {
+			kind := truncateLine(item.Kind, kindWidth)
+			kindStyled := p.Kind.Render(kind)
 			if !item.Selectable {
-				presetStyled = p.Error.Render(preset)
+				kindStyled = p.Error.Render(kind)
 			}
-			rows = append(rows, "    "+dot+padRight(labelStyled, pathColWidth)+strings.Repeat(" ", colGap)+presetStyled)
+			rows = append(rows, "    "+dot+padRight(labelStyled, pathColWidth)+strings.Repeat(" ", colGap)+kindStyled)
 		} else {
 			rows = append(rows, "    "+dot+labelStyled)
 		}

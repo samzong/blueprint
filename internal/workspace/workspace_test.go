@@ -15,7 +15,12 @@ import (
 	"time"
 
 	"github.com/samzong/blueprint/internal/catalog"
+	"github.com/samzong/blueprint/internal/testenv"
 )
+
+func TestMain(m *testing.M) {
+	os.Exit(testenv.Run(m))
+}
 
 func writeFixture(t testing.TB, filename, content string) {
 	t.Helper()
@@ -28,20 +33,20 @@ func writeFixture(t testing.TB, filename, content string) {
 }
 
 func fixtureManifest() *Manifest {
-	return &Manifest{SchemaVersion: 1, ProjectID: "project-id", Name: "Artifact", Entry: "index.html", CreatedWith: "0.3.0", Preset: catalog.PresetHTML}
+	return &Manifest{SchemaVersion: 1, ProjectID: "project-id", Name: "Artifact", Entry: "index.html", CreatedWith: "0.3.0", Kind: catalog.KindPage}
 }
 
 func TestManifestLifecycle(t *testing.T) {
 	dir := t.TempDir()
 	entry := filepath.Join(dir, "index.html")
 	writeFixture(t, entry, "<html></html>")
-	first, err := RecordProject(dir, catalog.PresetHTML, entry, "0.3.0")
+	first, err := RecordProject(dir, catalog.KindPage, entry, "0.3.0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, ManifestFilename))
-	if err != nil || !strings.Contains(string(data), `"deployment": null`) || strings.Contains(string(data), `"theme"`) {
-		t.Fatalf("manifest JSON contract failed: %v", err)
+	if err != nil || !strings.Contains(string(data), `"deployment": null`) || !strings.Contains(string(data), `"kind": "page"`) || strings.Contains(string(data), `"preset"`) || strings.Contains(string(data), `"theme"`) {
+		t.Fatalf("manifest JSON contract failed: %s err=%v", data, err)
 	}
 	before, _ := os.Stat(filepath.Join(dir, ManifestFilename))
 	if err := WriteManifest(dir, first); err != nil {
@@ -52,11 +57,11 @@ func TestManifestLifecycle(t *testing.T) {
 		t.Fatal("unchanged manifest was rewritten")
 	}
 	protected := true
-	if err := RecordDeployment(dir, Deployment{Account: "account", WorkerName: "worker", Provider: "cloudflare-workers", URL: "https://worker.example", Protected: &protected, Credentials: &DeployCredentials{Username: "fixture-user", Password: "fixture-password"}}); err != nil {
+	if err := RecordDeployment(dir, Deployment{Account: "account", WorkerName: "worker", Provider: "cloudflare-workers", URL: "https://worker.example", Protected: &protected}); err != nil {
 		t.Fatal(err)
 	}
-	updated, err := RecordProject(dir, catalog.PresetHTML, entry, "2.0.0")
-	if err != nil || updated.ProjectID != first.ProjectID || updated.CreatedWith != "0.3.0" || updated.Deployment == nil || updated.Deployment.Credentials != nil {
+	updated, err := RecordProject(dir, catalog.KindPage, entry, "2.0.0")
+	if err != nil || updated.ProjectID != first.ProjectID || updated.CreatedWith != "0.3.0" || updated.Deployment == nil {
 		t.Fatalf("project identity or deployment was not preserved: %v", err)
 	}
 	found, err := FindProject(entry)
@@ -67,78 +72,60 @@ func TestManifestLifecycle(t *testing.T) {
 	if err != nil || resolved != entry {
 		t.Fatalf("entry resolution failed: %v", err)
 	}
-	if _, err := ReadCompatibleManifest(dir, catalog.PresetPitch); err == nil {
-		t.Fatal("incompatible Preset was accepted")
+}
+
+func TestLegacyPresetNormalizationAndEffectiveSite(t *testing.T) {
+	cases := map[string]catalog.Kind{
+		"html":           catalog.KindPage,
+		"architecture":   catalog.KindPage,
+		"pitch":          catalog.KindPage,
+		"briefing":       catalog.KindPage,
+		"dossier":        catalog.KindPage,
+		"prototype-lite": catalog.KindPage,
+		"progress":       catalog.KindPage,
+		"slides":         catalog.KindSlides,
+		"archive":        catalog.KindDocs,
+	}
+	for legacy, want := range cases {
+		dir := t.TempDir()
+		raw := fmt.Sprintf(`{"schemaVersion":1,"projectId":"p","name":"n","entry":"index.html","createdWith":"0.3.0","preset":%q,"deployment":null}`, legacy)
+		writeFixture(t, filepath.Join(dir, ManifestFilename), raw)
+		m, err := ReadManifest(dir)
+		if err != nil || m.Kind != want || m.LegacyPreset != legacy {
+			t.Fatalf("legacy %q: got kind=%q legacy=%q err=%v", legacy, m.Kind, m.LegacyPreset, err)
+		}
+	}
+
+	viteDir := t.TempDir()
+	writeFixture(t, filepath.Join(viteDir, "index.html"), `<!doctype html><html><body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body></html>`)
+	writeFixture(t, filepath.Join(viteDir, "dist", "index.html"), `<!doctype html><html><body>compiled</body></html>`)
+	siteDir, entryRel, entryFile, err := ResolveEffectiveSite(viteDir, fixtureManifest())
+	if err != nil || siteDir != filepath.Join(viteDir, "dist") || entryRel != "index.html" || entryFile != filepath.Join(viteDir, "dist", "index.html") {
+		t.Fatalf("Vite stub resolution failed: siteDir=%q entryRel=%q entry=%q err=%v", siteDir, entryRel, entryFile, err)
+	}
+
+	normalDir := t.TempDir()
+	writeFixture(t, filepath.Join(normalDir, "index.html"), `<!doctype html><html><body>standalone</body></html>`)
+	writeFixture(t, filepath.Join(normalDir, "dist", "index.html"), `<!doctype html><html><body>other</body></html>`)
+	siteDir, entryRel, entryFile, err = ResolveEffectiveSite(normalDir, fixtureManifest())
+	if err != nil || siteDir != normalDir || entryRel != "index.html" || entryFile != filepath.Join(normalDir, "index.html") {
+		t.Fatalf("normal root resolution failed: siteDir=%q entryRel=%q entry=%q err=%v", siteDir, entryRel, entryFile, err)
 	}
 }
 
-func TestManifestNeverPersistsCredentials(t *testing.T) {
-	dir := t.TempDir()
-	manifest := fixtureManifest()
-	manifest.Deployment = &Deployment{Account: "account", WorkerName: "worker", Provider: "cloudflare-workers", URL: "https://worker.example", Credentials: &DeployCredentials{Username: "fixture-user", Password: "fixture-password"}}
-	if err := WriteManifest(dir, manifest); err != nil {
-		t.Fatal(err)
-	}
-	data, err := os.ReadFile(filepath.Join(dir, ManifestFilename))
-	if err != nil || strings.Contains(string(data), `"credentials"`) || strings.Contains(string(data), "fixture-password") {
-		t.Fatalf("deployment credentials persisted: %v", err)
-	}
-	if manifest.Deployment.Credentials == nil {
-		t.Fatal("caller credentials were modified")
-	}
-}
-
-func TestRecordProjectPreservesUnmigratedCredentials(t *testing.T) {
-	t.Setenv("BLUEPRINT_STATE_DIR", t.TempDir())
-	dir := t.TempDir()
-	entry := filepath.Join(dir, "index.html")
-	writeFixture(t, entry, "<html></html>")
-	manifest := fixtureManifest()
-	manifest.Deployment = &Deployment{Account: "account-alias", WorkerName: "worker", Provider: "cloudflare-workers", URL: "https://worker.example", Credentials: &DeployCredentials{Username: "fixture-user", Password: "fixture-password"}}
-	legacy, err := json.Marshal(manifest)
-	if err != nil {
-		t.Fatal(err)
-	}
-	filename := filepath.Join(dir, ManifestFilename)
-	writeFixture(t, filename, string(legacy))
-	if _, err := RecordProject(dir, catalog.PresetHTML, entry, "2.0.0"); err == nil {
-		t.Fatal("unmigrated credentials did not block the project update")
-	}
-	data, err := os.ReadFile(filename)
-	if err != nil || string(data) != string(legacy) {
-		t.Fatalf("legacy credentials changed before migration: %v", err)
-	}
-	if _, err := SaveCredentials("resolved-account-id", "worker", *manifest.Deployment.Credentials); err != nil {
-		t.Fatal(err)
-	}
-	if err := RecordDeployment(dir, *manifest.Deployment); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := RecordProject(dir, catalog.PresetHTML, entry, "2.0.0"); err != nil {
-		t.Fatal(err)
-	}
-	stored, err := ReadCredentials("resolved-account-id", "worker")
-	if err != nil || stored == nil || *stored != *manifest.Deployment.Credentials {
-		t.Fatalf("migrated credentials were lost: %v", err)
-	}
-}
-
-func TestVisualThemeManifest(t *testing.T) {
-	for _, preset := range catalog.AllIDs() {
-		t.Run(string(preset), func(t *testing.T) {
+func TestThemeManifestAllKinds(t *testing.T) {
+	for _, kind := range catalog.AllIDs() {
+		t.Run(string(kind), func(t *testing.T) {
 			dir := t.TempDir()
 			manifest := fixtureManifest()
-			manifest.Preset = preset
+			manifest.Kind = kind
 			manifest.Theme = &ThemeRef{ID: "custom", SHA256: strings.Repeat("a", 64)}
-			err := WriteManifest(dir, manifest)
-			if (err == nil) != IsVisualPreset(preset) {
-				t.Fatalf("theme support for %s: %v", preset, err)
+			if err := WriteManifest(dir, manifest); err != nil {
+				t.Fatalf("theme support for %s: %v", kind, err)
 			}
-			if err == nil {
-				read, err := ReadManifest(dir)
-				if err != nil || *read.Theme != *manifest.Theme {
-					t.Fatalf("theme did not round-trip: %v", err)
-				}
+			read, err := ReadManifest(dir)
+			if err != nil || read.Theme == nil || *read.Theme != *manifest.Theme {
+				t.Fatalf("theme did not round-trip: %v", err)
 			}
 		})
 	}
@@ -147,10 +134,9 @@ func TestVisualThemeManifest(t *testing.T) {
 func TestManifestRejectsInvalid(t *testing.T) {
 	cases := map[string]func(*Manifest){
 		"schema":       func(m *Manifest) { m.SchemaVersion = 2 },
-		"preset":       func(m *Manifest) { m.Preset = "unknown" },
+		"kind":         func(m *Manifest) { m.Kind = "unknown" },
 		"entry escape": func(m *Manifest) { m.Entry = "../private" },
 		"digest":       func(m *Manifest) { m.Theme = &ThemeRef{ID: "custom", SHA256: strings.Repeat("A", 64)} },
-		"reserved":     func(m *Manifest) { m.Theme = &ThemeRef{ID: "dify-x", SHA256: strings.Repeat("a", 64)} },
 		"deployment": func(m *Manifest) {
 			m.Deployment = &Deployment{Account: "a", WorkerName: "w", Provider: "cloudflare-workers", URL: "http://example.com"}
 		},
@@ -171,7 +157,7 @@ func TestManifestRejectsInvalid(t *testing.T) {
 		})
 	}
 	dir := t.TempDir()
-	writeFixture(t, filepath.Join(dir, ManifestFilename), `{"schemaVersion":1,"projectId":"p","name":"n","entry":"index.html","createdWith":"0.3.0","preset":"html"}`)
+	writeFixture(t, filepath.Join(dir, ManifestFilename), `{"schemaVersion":1,"projectId":"p","name":"n","entry":"index.html","createdWith":"0.3.0","kind":"page"}`)
 	if _, err := ReadManifest(dir); err == nil {
 		t.Fatal("missing deployment field was accepted")
 	}
@@ -378,7 +364,7 @@ func TestListProjectsDetectsSourceAndHTMLTheme(t *testing.T) {
 	writeFixture(t, filepath.Join(slidesDir, "src", "slides.json"), `{"title":"Demo","theme":"dify-x"}`)
 	writeFixture(t, filepath.Join(slidesDir, "src", "style.css"), `body{}`)
 	m1 := fixtureManifest()
-	m1.Name, m1.Preset, m1.ProjectID = "slides-demo", "slides", "id-slides"
+	m1.Name, m1.Kind, m1.ProjectID = "slides-demo", catalog.KindSlides, "id-slides"
 	if err := WriteManifest(slidesDir, m1); err != nil {
 		t.Fatal(err)
 	}
@@ -386,7 +372,7 @@ func TestListProjectsDetectsSourceAndHTMLTheme(t *testing.T) {
 	archiveDir := filepath.Join(root, "archive-demo")
 	writeFixture(t, filepath.Join(archiveDir, "index.html"), `<!doctype html><html lang="en" data-blueprint-preset="archive" data-blueprint-theme="win98-web"></html>`)
 	m2 := fixtureManifest()
-	m2.Name, m2.Preset, m2.ProjectID = "archive-demo", "archive", "id-archive"
+	m2.Name, m2.Kind, m2.ProjectID = "archive-demo", catalog.KindDocs, "id-archive"
 	if err := WriteManifest(archiveDir, m2); err != nil {
 		t.Fatal(err)
 	}
@@ -448,7 +434,7 @@ func TestProjectSummaryJSONShape(t *testing.T) {
 		nullFields []string
 	}{
 		{ProjectSummary{Path: "/invalid", Error: "invalid metadata"}, 4, []string{"url"}},
-		{ProjectSummary{Path: "/valid", Name: "Valid", Preset: "html", ProjectID: "id", Entry: "index.html", CreatedWith: "0.3.0", Protected: new(bool)}, 11, []string{"url", "theme", "updatedAt"}},
+		{ProjectSummary{Path: "/valid", Name: "Valid", Kind: "page", ProjectID: "id", Entry: "index.html", CreatedWith: "0.3.0", Protected: new(bool)}, 11, []string{"url", "theme", "updatedAt"}},
 	} {
 		data, err := json.Marshal(item.summary)
 		if err != nil {
@@ -511,8 +497,38 @@ func TestListProjectsIndexedInvalidatesOnExternalAdditions(t *testing.T) {
 	}
 
 	legacy := projectIndex{Paths: []string{firstDir}, ScannedRoots: []string{root}}
-	writeProjectIndex(legacy)
+	writeProjectIndexLocked(legacy)
 	if _, ok, err := ListProjectsIndexed(context.Background(), root, ListOptions{}); err != nil || ok {
 		t.Fatalf("expected legacy index without snapshots to miss cache, got ok=%t err=%v", ok, err)
+	}
+}
+
+func TestPruneProjectIndexAndEphemeralFilter(t *testing.T) {
+	t.Setenv("BLUEPRINT_STATE_DIR", t.TempDir())
+	if !isEphemeralTempPath(filepath.Join(os.TempDir(), "bp-temp-proj")) {
+		t.Fatal("expected os.TempDir() path to be filtered as ephemeral")
+	}
+	if !isEphemeralTempPath("/var/folders/ab/cd/T/TestXYZ/proj") {
+		t.Fatal("expected /var/folders path to be filtered as ephemeral")
+	}
+
+	unmounted := "/Volumes/BlueprintUnmountedVolumeTest999/repo/art"
+	dead := "/Users/nonexistent-blueprint-test-user-999/deleted-proj"
+	ephemeral := "/var/folders/xx/yy/T/TestFoo/art"
+
+	raw, err := json.Marshal(projectIndex{
+		Paths: []string{unmounted, dead, ephemeral},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFixture(t, ProjectIndexPath(), string(raw))
+	PruneProjectIndex()
+	after, err := readProjectIndex()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(after.Paths) != 1 || after.Paths[0] != unmounted {
+		t.Fatalf("expected only unmounted /Volumes path to remain, got %v", after.Paths)
 	}
 }

@@ -8,8 +8,13 @@ import (
 	"testing"
 
 	"github.com/samzong/blueprint/internal/catalog"
+	"github.com/samzong/blueprint/internal/testenv"
 	"github.com/samzong/blueprint/internal/workspace"
 )
+
+func TestMain(m *testing.M) {
+	os.Exit(testenv.Run(m))
+}
 
 func put(t *testing.T, root, name, content string) {
 	t.Helper()
@@ -47,27 +52,24 @@ func TestUniversalThemeSnapshots(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if theme.HasThemeJSON || theme.Metadata.Preset != "" || len(theme.Files) != 3 {
+	if theme.HasThemeJSON || theme.Metadata.Kind != "" || len(theme.Files) != 3 {
 		t.Fatal("STYLE.md-only theme must be universal")
 	}
-	for _, preset := range catalog.AllIDs() {
-		if !workspace.IsVisualPreset(preset) {
-			continue
-		}
-		t.Run(string(preset), func(t *testing.T) {
+	for _, kind := range catalog.AllIDs() {
+		t.Run(string(kind), func(t *testing.T) {
 			root := t.TempDir()
 			ref, err := ApplySnapshot(root, theme)
 			if err != nil {
 				t.Fatal(err)
 			}
-			manifest := &workspace.Manifest{SchemaVersion: 1, ProjectID: "id", Name: "Artifact", Entry: "index.html", CreatedWith: "2.0.0", Preset: preset, Theme: ref}
+			manifest := &workspace.Manifest{SchemaVersion: 1, ProjectID: "id", Name: "Artifact", Entry: "index.html", CreatedWith: "2.0.0", Kind: kind, Theme: ref}
 			if err := workspace.WriteManifest(root, manifest); err != nil {
 				t.Fatal(err)
 			}
 			if err := VerifySnapshot(root, ref); err != nil {
 				t.Fatal(err)
 			}
-			plan, err := ResolveThemePlan(root, preset, "", false)
+			plan, err := ResolveThemePlan(root, kind, "", false)
 			if err != nil || plan.PreservedTheme == nil || *plan.PreservedTheme != *ref {
 				t.Fatalf("preservation failed: %v", err)
 			}
@@ -75,7 +77,7 @@ func TestUniversalThemeSnapshots(t *testing.T) {
 			if err := VerifySnapshot(root, ref); err == nil {
 				t.Fatal("snapshot tampering was accepted")
 			}
-			if _, err := ResolveThemePlan(root, preset, "", false); err == nil {
+			if _, err := ResolveThemePlan(root, kind, "", false); err == nil {
 				t.Fatal("preserved tampered snapshot was accepted")
 			}
 			if _, err := ApplySnapshot(root, theme); err != nil {
@@ -142,7 +144,8 @@ func TestThemeValidationFailures(t *testing.T) {
 		{"invalid-utf8-json", "style", "{\"description\":\"" + string([]byte{255}) + "\"}", ""},
 		{"null-json", "style", "null", ""},
 		{"unknown-key", "style", `{"layout":"grid"}`, ""},
-		{"nonvisual", "style", `{"preset":"architecture"}`, ""},
+		{"unknown-kind", "style", `{"kind":"unknown"}`, ""},
+		{"empty-kind", "style", `{"kind":""}`, ""},
 		{"empty-preset", "style", `{"preset":""}`, ""},
 		{"null-mode", "style", `{"mode":null}`, ""},
 		{"bad-mode", "style", `{"mode":"auto"}`, ""},
@@ -170,16 +173,18 @@ func TestThemeValidationFailures(t *testing.T) {
 			}
 		})
 	}
-	for _, preset := range catalog.AllIDs() {
-		if !workspace.IsVisualPreset(preset) {
-			continue
-		}
-		root := themeFixture(t, `{"preset":"`+string(preset)+`","brand":{"name":"Calm","tagline":"Read clearly","logo":"assets/logo.svg"}}`)
+	for _, kind := range catalog.AllIDs() {
+		root := themeFixture(t, `{"kind":"`+string(kind)+`","brand":{"name":"Calm","tagline":"Read clearly","logo":"assets/logo.svg"}}`)
 		put(t, root, "assets/logo.svg", "<svg></svg>")
 		theme, err := ValidateTheme(root, "calm")
-		if err != nil || theme.Metadata.Preset != preset || !theme.HasBrandAssets {
-			t.Fatalf("valid visual Preset rejected: %s %v", preset, err)
+		if err != nil || theme.Metadata.Kind != kind || !theme.HasBrandAssets {
+			t.Fatalf("valid Kind rejected: %s %v", kind, err)
 		}
+	}
+	legacyRoot := themeFixture(t, `{"preset":"html"}`)
+	legacyTheme, err := ValidateTheme(legacyRoot, "legacy-html")
+	if err != nil || legacyTheme.Metadata.Kind != catalog.KindPage {
+		t.Fatalf("legacy preset metadata in theme.json should normalize to page: %+v err=%v", legacyTheme, err)
 	}
 }
 
@@ -219,12 +224,12 @@ func TestPaletteMetadataAgainstStyle(t *testing.T) {
 }
 
 func TestThemeIDsAndTrustedStore(t *testing.T) {
-	for _, id := range []string{"", "Calm", "../calm", "-calm", "calm-", "a_b", "a.b", "dify-x", "paper-mint", "briefing", "win98-web", "html-workbench", "default", "none", strings.Repeat("a", 65)} {
+	for _, id := range []string{"", "Calm", "../calm", "-calm", "calm-", "a_b", "a.b", "default", "none", strings.Repeat("a", 65)} {
 		if IsValidThemeID(id) || AssertValidThemeID(id) == nil {
 			t.Errorf("invalid id accepted: %q", id)
 		}
 	}
-	for _, id := range []string{"a", "0", "calm-1", strings.Repeat("a", 64)} {
+	for _, id := range []string{"a", "0", "calm-1", "workbench", "html-workbench", "dify-x", strings.Repeat("a", 64)} {
 		if !IsValidThemeID(id) {
 			t.Errorf("valid id rejected: %s", id)
 		}
@@ -239,7 +244,7 @@ func TestThemeIDsAndTrustedStore(t *testing.T) {
 		t.Fatalf("default not persisted: %v", err)
 	}
 	list, err := ListUserThemes()
-	if err != nil || len(list) != 1 || !list[0].Default || !list[0].Valid || list[0].Preset != nil {
+	if err != nil || len(list) != 1 || !list[0].Default || !list[0].Valid || list[0].Kind != nil {
 		t.Fatalf("list universal default: %v %+v", err, list)
 	}
 	put(t, config, "themes/broken/STYLE.md", "")
@@ -304,7 +309,7 @@ func TestSymlinksAcrossTrustBoundaries(t *testing.T) {
 			if location == "config-file" {
 				flag = ""
 			}
-			if _, err := ResolveThemePlan(t.TempDir(), catalog.PresetHTML, flag, false); err == nil {
+			if _, err := ResolveThemePlan(t.TempDir(), catalog.KindPage, flag, false); err == nil {
 				t.Fatal("symlink accepted by resolver")
 			}
 			if location == "config-file" || location == "config-root" {
@@ -368,54 +373,39 @@ func TestThemePlanResolution(t *testing.T) {
 	config := themeStore(t)
 	put(t, config, "themes/calm/STYLE.md", "# Calm")
 	put(t, config, "themes/pinned/STYLE.md", "# Pinned")
-	put(t, config, "themes/pinned/theme.json", `{"preset":"slides"}`)
+	put(t, config, "themes/pinned/theme.json", `{"kind":"slides"}`)
 	if _, err := SetDefaultTheme("calm"); err != nil {
 		t.Fatal(err)
 	}
-	for _, preset := range catalog.AllIDs() {
-		if workspace.IsVisualPreset(preset) {
-			plan, err := ResolveThemePlan(t.TempDir(), preset, "", false)
-			if err != nil || plan.ValidatedTheme == nil || plan.ThemeRecord.ID != "calm" {
-				t.Fatalf("universal default %s: %v", preset, err)
-			}
+	for _, kind := range catalog.AllIDs() {
+		plan, err := ResolveThemePlan(t.TempDir(), kind, "", false)
+		if err != nil || plan.ValidatedTheme == nil || plan.ThemeRecord.ID != "calm" {
+			t.Fatalf("universal default %s: %v", kind, err)
 		}
 	}
 	root := t.TempDir()
-	plan, err := ResolveThemePlan(root, catalog.PresetHTML, "", true)
+	plan, err := ResolveThemePlan(root, catalog.KindPage, "", true)
 	if err != nil || !plan.RemoveSnapshot || plan.ThemeRecord != nil {
 		t.Fatalf("no-theme failed: %v", err)
 	}
-	if _, err := ResolveThemePlan(root, catalog.PresetHTML, "calm", true); err == nil {
+	if _, err := ResolveThemePlan(root, catalog.KindPage, "calm", true); err == nil {
 		t.Fatal("conflicting flags accepted")
 	}
-	if _, err := ResolveThemePlan(root, catalog.PresetArchitecture, "calm", false); err == nil {
-		t.Fatal("nonvisual theme accepted")
+	if _, err := ResolveThemePlan(root, catalog.KindPage, "pinned", false); err == nil {
+		t.Fatal("pinned Kind mismatch accepted")
 	}
-	if _, err := ResolveThemePlan(root, catalog.PresetHTML, "pinned", false); err == nil {
-		t.Fatal("pinned Preset mismatch accepted")
-	}
-	if plan, err := ResolveThemePlan(root, catalog.PresetSlides, "pinned", false); err != nil || plan.ValidatedTheme == nil {
+	if plan, err := ResolveThemePlan(root, catalog.KindSlides, "pinned", false); err != nil || plan.ValidatedTheme == nil {
 		t.Fatalf("pinned theme failed: %v", err)
 	}
-	manifest := &workspace.Manifest{SchemaVersion: 1, ProjectID: "id", Name: "Existing", Entry: "index.html", CreatedWith: "2.0.0", Preset: catalog.PresetHTML}
+	manifest := &workspace.Manifest{SchemaVersion: 1, ProjectID: "id", Name: "Existing", Entry: "index.html", CreatedWith: "2.0.0", Kind: catalog.KindPage}
 	if err := workspace.WriteManifest(root, manifest); err != nil {
 		t.Fatal(err)
 	}
-	if plan, err := ResolveThemePlan(root, catalog.PresetHTML, "", false); err != nil || !plan.ExistingProject || plan.ThemeRecord != nil {
+	if plan, err := ResolveThemePlan(root, catalog.KindPage, "", false); err != nil || !plan.ExistingProject || plan.ThemeRecord != nil {
 		t.Fatalf("default applied to existing unthemed project: %v", err)
 	}
-	for _, id := range []string{"dify-x", "paper-mint", "briefing", "win98-web"} {
-		css, ok := LegacyTokenCSS(id)
-		if !ok || !strings.HasPrefix(css, ":where(:root)") || !strings.Contains(css, "--bp-bg:") || strings.Contains(css, "!important") {
-			t.Fatalf("invalid legacy CSS: %s", id)
-		}
-		plan, err := ResolveThemePlan(root, catalog.PresetHTML, id, false)
-		if err != nil || plan.TokenCSS != css || !plan.RemoveSnapshot || plan.ThemeRecord != nil {
-			t.Fatalf("legacy plan: %v", err)
-		}
-	}
-	if css, ok := LegacyTokenCSS("calm"); ok || css != "" {
-		t.Fatal("unknown built-in accepted")
+	if _, err := ResolveThemePlan(root, catalog.KindPage, "unknown-theme", false); err == nil {
+		t.Fatal("unknown theme accepted")
 	}
 	data, _ := json.Marshal(plan)
 	if strings.Contains(string(data), "ValidatedTheme") {
@@ -425,40 +415,25 @@ func TestThemePlanResolution(t *testing.T) {
 
 func TestDefaultThemeCompatibilityAndPaletteTokenCSS(t *testing.T) {
 	config := themeStore(t)
-	put(t, config, "themes/html-only/STYLE.md", "# HTML Only")
-	put(t, config, "themes/html-only/theme.json", `{"preset":"html"}`)
-	if _, err := SetDefaultTheme("html-only"); err != nil {
+	put(t, config, "themes/page-only/STYLE.md", "# Page Only")
+	put(t, config, "themes/page-only/theme.json", `{"preset":"html"}`)
+	if _, err := SetDefaultTheme("page-only"); err != nil {
 		t.Fatal(err)
 	}
-	htmlPlan, err := ResolveThemePlan(t.TempDir(), catalog.PresetHTML, "", false)
-	if err != nil || htmlPlan.AnnouncedThemeID != "html-only" || htmlPlan.ValidatedTheme == nil || htmlPlan.SkippedDefaultID != "" {
-		t.Fatalf("html-only default failed on html: %+v err=%v", htmlPlan, err)
+	pagePlan, err := ResolveThemePlan(t.TempDir(), catalog.KindPage, "", false)
+	if err != nil || pagePlan.AnnouncedThemeID != "page-only" || pagePlan.ValidatedTheme == nil || pagePlan.SkippedDefaultID != "" {
+		t.Fatalf("page-only default failed on page: %+v err=%v", pagePlan, err)
 	}
-	for _, preset := range []catalog.PresetID{catalog.PresetArchive, catalog.PresetSlides, catalog.PresetPitch, catalog.PresetBriefing} {
-		plan, err := ResolveThemePlan(t.TempDir(), preset, "", false)
+	for _, kind := range []catalog.Kind{catalog.KindDocs, catalog.KindSlides} {
+		plan, err := ResolveThemePlan(t.TempDir(), kind, "", false)
 		if err != nil {
-			t.Fatalf("html-only default failed on %s: %v", preset, err)
+			t.Fatalf("page-only default failed on %s: %v", kind, err)
 		}
-		if plan.AnnouncedThemeID != "" || plan.ValidatedTheme != nil || plan.ThemeRecord != nil || plan.SkippedDefaultID != "html-only" {
-			t.Fatalf("html-only default not skipped cleanly on %s: %+v", preset, plan)
+		if plan.AnnouncedThemeID != "" || plan.ValidatedTheme != nil || plan.ThemeRecord != nil || plan.SkippedDefaultID != "page-only" {
+			t.Fatalf("page-only default not skipped cleanly on %s: %+v", kind, plan)
 		}
-		if _, err := ResolveThemePlan(t.TempDir(), preset, "html-only", false); err == nil {
-			t.Fatalf("explicit --theme html-only accepted on %s", preset)
-		}
-	}
-
-	put(t, config, "config.json", `{"defaults":{"html":"win98-web"}}`)
-	legacyHTML, err := ResolveThemePlan(t.TempDir(), catalog.PresetHTML, "", false)
-	if err != nil || legacyHTML.AnnouncedThemeID != "win98-web" || legacyHTML.TokenCSS == "" || !legacyHTML.RemoveSnapshot || legacyHTML.SkippedDefaultID != "" {
-		t.Fatalf("legacy default failed on html: %+v err=%v", legacyHTML, err)
-	}
-	for _, preset := range []catalog.PresetID{catalog.PresetArchive, catalog.PresetSlides} {
-		plan, err := ResolveThemePlan(t.TempDir(), preset, "", false)
-		if err != nil {
-			t.Fatalf("legacy default failed on %s: %v", preset, err)
-		}
-		if plan.AnnouncedThemeID != "" || plan.TokenCSS != "" || plan.RemoveSnapshot || plan.SkippedDefaultID != "win98-web" {
-			t.Fatalf("legacy default not skipped cleanly on %s: %+v", preset, plan)
+		if _, err := ResolveThemePlan(t.TempDir(), kind, "page-only", false); err == nil {
+			t.Fatalf("explicit --theme page-only accepted on %s", kind)
 		}
 	}
 

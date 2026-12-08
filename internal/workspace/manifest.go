@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -22,12 +23,11 @@ type DeployCredentials struct {
 }
 
 type Deployment struct {
-	Account     string             `json:"account"`
-	Credentials *DeployCredentials `json:"credentials,omitempty"`
-	Protected   *bool              `json:"protected,omitempty"`
-	Provider    string             `json:"provider"`
-	URL         string             `json:"url"`
-	WorkerName  string             `json:"workerName"`
+	Account    string `json:"account"`
+	Protected  *bool  `json:"protected,omitempty"`
+	Provider   string `json:"provider"`
+	URL        string `json:"url"`
+	WorkerName string `json:"workerName"`
 }
 
 type ThemeRef struct {
@@ -36,14 +36,15 @@ type ThemeRef struct {
 }
 
 type Manifest struct {
-	SchemaVersion int              `json:"schemaVersion"`
-	ProjectID     string           `json:"projectId"`
-	Name          string           `json:"name"`
-	Entry         string           `json:"entry"`
-	CreatedWith   string           `json:"createdWith"`
-	Preset        catalog.PresetID `json:"preset"`
-	Deployment    *Deployment      `json:"deployment"`
-	Theme         *ThemeRef        `json:"theme,omitempty"`
+	SchemaVersion int          `json:"schemaVersion"`
+	ProjectID     string       `json:"projectId"`
+	Name          string       `json:"name"`
+	Entry         string       `json:"entry"`
+	CreatedWith   string       `json:"createdWith"`
+	Kind          catalog.Kind `json:"kind,omitempty"`
+	LegacyPreset  string       `json:"preset,omitempty"`
+	Deployment    *Deployment  `json:"deployment"`
+	Theme         *ThemeRef    `json:"theme,omitempty"`
 }
 
 type FoundProject struct {
@@ -58,37 +59,7 @@ type RecordOptions struct {
 
 var themeIDPattern = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$`)
 var digestPattern = regexp.MustCompile(`^[a-f0-9]{64}$`)
-
-func IsVisualPreset(p catalog.PresetID) bool {
-	switch p {
-	case catalog.PresetHTML, catalog.PresetSlides, catalog.PresetPitch, catalog.PresetBriefing, catalog.PresetArchive:
-		return true
-	}
-	return false
-}
-
-func isKnownManifestPreset(p catalog.PresetID) bool {
-	return catalog.IsValidPreset(string(p)) || catalog.IsRetiredPreset(string(p))
-}
-
-func supportsManifestTheme(p catalog.PresetID) bool {
-	if IsVisualPreset(p) {
-		return true
-	}
-	switch p {
-	case "prototype-lite", "prototype-full", "dossier":
-		return true
-	}
-	return false
-}
-
-func IsLegacyBuiltInTheme(id string) bool {
-	switch id {
-	case "dify-x", "paper-mint", "briefing", "win98-web":
-		return true
-	}
-	return false
-}
+var viteModuleStubPattern = regexp.MustCompile(`(?i)<script\b[^>]*\bsrc\s*=\s*["'](?:\.?/)?src/main\.(?:tsx|jsx|ts)["']`)
 
 func ValidateThemeRef(ref *ThemeRef) error {
 	if ref == nil {
@@ -97,23 +68,37 @@ func ValidateThemeRef(ref *ThemeRef) error {
 	if !themeIDPattern.MatchString(ref.ID) || !digestPattern.MatchString(ref.SHA256) {
 		return fmt.Errorf("invalid theme metadata")
 	}
-	if IsLegacyBuiltInTheme(ref.ID) || ref.ID == "default" || ref.ID == "none" || ref.ID == "html-workbench" {
+	if ref.ID == "default" || ref.ID == "none" {
 		return fmt.Errorf("reserved theme id in snapshot metadata")
 	}
 	return nil
 }
 
-func validateManifest(m *Manifest) error {
-	if m.SchemaVersion != SchemaVersion || m.ProjectID == "" || m.Name == "" || m.Entry == "" || m.CreatedWith == "" || !isKnownManifestPreset(m.Preset) {
+func normalizeManifest(m *Manifest) error {
+	if m.SchemaVersion != SchemaVersion || m.ProjectID == "" || m.Name == "" || m.Entry == "" || m.CreatedWith == "" {
 		return fmt.Errorf("invalid blueprint project metadata")
 	}
 	if !filepath.IsLocal(filepath.FromSlash(m.Entry)) {
 		return fmt.Errorf("project entry must stay inside the project")
 	}
-	if m.Theme != nil {
-		if !supportsManifestTheme(m.Preset) {
-			return fmt.Errorf("theme metadata requires a visual Preset")
+	if m.Kind != "" {
+		if !catalog.IsValidKind(string(m.Kind)) {
+			return fmt.Errorf("invalid blueprint project metadata")
 		}
+		if m.LegacyPreset != "" {
+			normalized, ok := catalog.NormalizeLegacyPreset(m.LegacyPreset)
+			if !ok || normalized != m.Kind {
+				return fmt.Errorf("invalid blueprint project metadata")
+			}
+		}
+	} else {
+		normalized, ok := catalog.NormalizeLegacyPreset(m.LegacyPreset)
+		if !ok {
+			return fmt.Errorf("invalid blueprint project metadata")
+		}
+		m.Kind = normalized
+	}
+	if m.Theme != nil {
 		if err := ValidateThemeRef(m.Theme); err != nil {
 			return err
 		}
@@ -122,9 +107,6 @@ func validateManifest(m *Manifest) error {
 		u, err := url.Parse(d.URL)
 		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || d.Provider != "cloudflare-workers" || d.Account == "" || d.WorkerName == "" {
 			return fmt.Errorf("invalid deployment: expected Cloudflare Workers and an HTTPS URL")
-		}
-		if d.Credentials != nil && (d.Credentials.Username == "" || d.Credentials.Password == "") {
-			return fmt.Errorf("invalid deployment credentials")
 		}
 	}
 	return nil
@@ -153,47 +135,63 @@ func readManifest(root *os.Root) (*Manifest, error) {
 	}
 	var deployment map[string]json.RawMessage
 	if err := json.Unmarshal(fields["deployment"], &deployment); err == nil {
-		for _, key := range []string{"protected", "credentials"} {
-			if raw, exists := deployment[key]; exists && string(raw) == "null" {
-				return nil, fmt.Errorf("%s: invalid deployment", ManifestFilename)
-			}
+		if raw, exists := deployment["protected"]; exists && string(raw) == "null" {
+			return nil, fmt.Errorf("%s: invalid deployment", ManifestFilename)
 		}
 	}
 	var manifest Manifest
 	if err := json.Unmarshal(data, &manifest); err != nil {
 		return nil, fmt.Errorf("%s: invalid blueprint project metadata", ManifestFilename)
 	}
-	if err := validateManifest(&manifest); err != nil {
+	if err := normalizeManifest(&manifest); err != nil {
 		return nil, fmt.Errorf("%s: %w", ManifestFilename, err)
 	}
 	return &manifest, nil
 }
 
-func ReadCompatibleManifest(projectRoot string, preset catalog.PresetID) (*Manifest, error) {
-	manifest, err := ReadManifest(projectRoot)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
+func ResolveEffectiveSite(projectRoot string, manifest *Manifest) (string, string, string, error) {
+	entryRel := "index.html"
+	if manifest != nil && manifest.Entry != "" {
+		entryRel = filepath.ToSlash(manifest.Entry)
 	}
+	defaultAbs := filepath.Join(projectRoot, filepath.FromSlash(entryRel))
+	if manifest == nil || manifest.Kind != catalog.KindPage || entryRel != "index.html" {
+		return projectRoot, entryRel, defaultAbs, nil
+	}
+	root, err := OpenSafeRoot(projectRoot)
 	if err != nil {
-		return nil, err
+		return projectRoot, entryRel, defaultAbs, nil
 	}
-	if manifest.Preset != preset {
-		return nil, fmt.Errorf("%s: preset is %s, not %s", ManifestFilename, manifest.Preset, preset)
+	defer root.Close()
+	raw, err := ReadRegularFile(root, "index.html", 64*1024)
+	if err != nil {
+		return projectRoot, entryRel, defaultAbs, nil
 	}
-	return manifest, nil
+	if !viteModuleStubPattern.Match(raw) {
+		return projectRoot, entryRel, defaultAbs, nil
+	}
+	distInfo, err := root.Lstat(filepath.Join("dist", "index.html"))
+	if err != nil || distInfo.Mode()&os.ModeSymlink != 0 || !distInfo.Mode().IsRegular() {
+		return projectRoot, entryRel, defaultAbs, nil
+	}
+	if bytes.Contains(raw, []byte("data-blueprint-preset")) {
+		return projectRoot, entryRel, defaultAbs, nil
+	}
+	distRoot := filepath.Join(projectRoot, "dist")
+	return distRoot, "index.html", filepath.Join(distRoot, "index.html"), nil
 }
 
 func WriteManifest(projectRoot string, manifest *Manifest) error {
 	if manifest == nil {
 		return fmt.Errorf("manifest is required")
 	}
-	if err := validateManifest(manifest); err != nil {
+	persisted := *manifest
+	if err := normalizeManifest(&persisted); err != nil {
 		return err
 	}
-	persisted := *manifest
+	persisted.LegacyPreset = ""
 	if manifest.Deployment != nil {
 		deployment := *manifest.Deployment
-		deployment.Credentials = nil
 		persisted.Deployment = &deployment
 	}
 	data, err := json.MarshalIndent(&persisted, "", "  ")
@@ -240,8 +238,8 @@ func FindProject(target string) (*FoundProject, error) {
 	}
 }
 
-func RecordProject(projectRoot string, preset catalog.PresetID, entry, createdWith string, options ...RecordOptions) (*Manifest, error) {
-	if !catalog.IsValidPreset(string(preset)) {
+func RecordProject(projectRoot string, kind catalog.Kind, entry, createdWith string, options ...RecordOptions) (*Manifest, error) {
+	if !catalog.IsValidKind(string(kind)) {
 		return nil, fmt.Errorf("invalid blueprint project metadata")
 	}
 	root, err := filepath.Abs(projectRoot)
@@ -256,18 +254,27 @@ func RecordProject(projectRoot string, preset catalog.PresetID, entry, createdWi
 	if err != nil || !filepath.IsLocal(relativeEntry) {
 		return nil, fmt.Errorf("project entry must stay inside the project")
 	}
-	manifest, err := ReadCompatibleManifest(root, preset)
-	if err != nil {
+	manifest, err := ReadManifest(root)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
-	if manifest != nil && manifest.Deployment != nil && manifest.Deployment.Credentials != nil {
-		return nil, fmt.Errorf("legacy deployment credentials must be migrated before updating the project")
+	if manifest != nil && manifest.Kind != kind {
+		return nil, fmt.Errorf("%s: kind is %s, not %s", ManifestFilename, manifest.Kind, kind)
 	}
 	if manifest == nil {
 		id := RandomID()
-		manifest = &Manifest{SchemaVersion: SchemaVersion, ProjectID: fmt.Sprintf("%s-%s-4%s-a%s-%s", id[:8], id[8:12], id[13:16], id[17:20], id[20:]), Name: filepath.Base(root), Preset: preset, CreatedWith: createdWith}
+		manifest = &Manifest{
+			SchemaVersion: SchemaVersion,
+			ProjectID:     fmt.Sprintf("%s-%s-4%s-a%s-%s", id[:8], id[8:12], id[13:16], id[17:20], id[20:]),
+			Name:          filepath.Base(root),
+			Kind:          kind,
+			CreatedWith:   createdWith,
+		}
 	}
 	manifest.Entry = filepath.ToSlash(relativeEntry)
+	if manifest.CreatedWith == "" {
+		manifest.CreatedWith = createdWith
+	}
 	if len(options) > 1 {
 		return nil, fmt.Errorf("expected at most one set of record options")
 	}
@@ -281,7 +288,6 @@ func RecordProject(projectRoot string, preset catalog.PresetID, entry, createdWi
 	if err := WriteManifest(root, manifest); err != nil {
 		return nil, err
 	}
-	IndexProjectPath(root)
 	return manifest, nil
 }
 
@@ -290,7 +296,6 @@ func RecordDeployment(projectRoot string, deployment Deployment) error {
 	if err != nil {
 		return err
 	}
-	deployment.Credentials = nil
 	manifest.Deployment = &deployment
 	return WriteManifest(projectRoot, manifest)
 }
@@ -309,5 +314,6 @@ func ResolveProjectTarget(target string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(project.Root, filepath.FromSlash(project.Manifest.Entry)), nil
+	_, _, entryAbs, err := ResolveEffectiveSite(project.Root, &project.Manifest)
+	return entryAbs, err
 }

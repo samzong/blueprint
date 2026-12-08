@@ -7,42 +7,55 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/samzong/blueprint/internal/catalog"
+	"github.com/samzong/blueprint/internal/testenv"
 	"github.com/samzong/blueprint/internal/themes"
 	"github.com/samzong/blueprint/internal/workspace"
 )
 
-func TestCreateAndAdopt(t *testing.T) {
+func TestMain(m *testing.M) {
+	os.Exit(testenv.Run(m))
+}
+
+func TestInitAndAdopt(t *testing.T) {
 	root := t.TempDir()
-	p := Preset{}
-	entry, err := p.Create(catalog.BuildContext{ProjectRoot: root})
+	h := Handler{}
+	res, err := h.Init(catalog.BuildContext{ProjectRoot: root})
 	if err != nil {
 		t.Fatal(err)
 	}
-	original, err := os.ReadFile(entry)
+	if !res.Scaffold || res.Adopted {
+		t.Fatalf("unexpected init result: %+v", res)
+	}
+	original, err := os.ReadFile(res.EntryPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.Contains(original, []byte(":where(:root)")) || bytes.Contains(original, []byte("__PROJECT_")) {
 		t.Fatal("starter contract failed")
 	}
-	entry, err = p.Create(catalog.BuildContext{ProjectRoot: root})
+	res2, err := h.Init(catalog.BuildContext{ProjectRoot: root})
 	if err != nil {
 		t.Fatal(err)
 	}
-	adopted, err := os.ReadFile(entry)
+	if !res2.Adopted || res2.Scaffold {
+		t.Fatalf("unexpected adopt result: %+v", res2)
+	}
+	adopted, err := os.ReadFile(res2.EntryPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(original, adopted) {
 		t.Fatal("adoption changed the document")
 	}
+	if _, err := h.Build(catalog.BuildContext{ProjectRoot: root}); err == nil {
+		t.Fatal("expected page Build to report no build step")
+	}
 	if err := os.WriteFile(filepath.Join(root, ".git"), []byte("gitdir: elsewhere"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.Create(catalog.BuildContext{ProjectRoot: root}); err == nil {
+	if _, err := h.Init(catalog.BuildContext{ProjectRoot: root}); err == nil {
 		t.Fatal("adopted a Git root")
 	}
 }
@@ -53,7 +66,7 @@ func TestExternalAdoptionPreservesBytes(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "index.html"), data, 0644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := (Preset{}).Create(catalog.BuildContext{ProjectRoot: root}); err != nil {
+	if _, err := (Handler{}).Init(catalog.BuildContext{ProjectRoot: root}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(root, "index.html"))
@@ -70,48 +83,9 @@ func TestCheckRejectsBrokenDocuments(t *testing.T) {
 		`<html><head></head><body><img src=".secret/image.png"></body></html>`,
 		`<h1>Missing document</h1>`,
 	} {
-		if err := (Preset{}).Check(catalog.CheckContext{ProjectRoot: root, HTML: []byte(data)}); err == nil {
+		if err := (Handler{}).Check(catalog.CheckContext{ProjectRoot: root, HTML: []byte(data)}); err == nil {
 			t.Fatalf("accepted invalid input %q", data)
 		}
-	}
-}
-
-func TestStagePreservesAssetsAndRejectsLinks(t *testing.T) {
-	root := t.TempDir()
-	p := Preset{}
-	if _, err := p.Create(catalog.BuildContext{ProjectRoot: root}); err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{"assets/image.svg", ".blueprint/theme/private", "node_modules/pkg/index.js", ".secret"} {
-		path := filepath.Join(root, name)
-		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(name), 0644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	dst := filepath.Join(root, "staged")
-	out, err := p.StageSite(catalog.BuildContext{ProjectRoot: root}, dst)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if out.SingleFile {
-		t.Fatal("static directory marked single file")
-	}
-	if _, err := os.Stat(filepath.Join(dst, "assets/image.svg")); err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{".blueprint", "node_modules", ".secret", "staged"} {
-		if _, err := os.Stat(filepath.Join(dst, name)); !os.IsNotExist(err) {
-			t.Fatalf("published excluded path %s", name)
-		}
-	}
-	if err := os.Symlink(filepath.Join(root, ".secret"), filepath.Join(root, "linked.txt")); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := p.StageSite(catalog.BuildContext{ProjectRoot: root}, t.TempDir()); err == nil {
-		t.Fatal("published a symlink")
 	}
 }
 
@@ -131,32 +105,8 @@ func TestWriteOutputRejectsSymlinkAndTraversal(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := (Preset{}).Create(catalog.BuildContext{Context: ctx, ProjectRoot: root}); err == nil {
+	if _, err := (Handler{}).Init(catalog.BuildContext{Context: ctx, ProjectRoot: root}); err == nil {
 		t.Fatal("ignored cancellation")
-	}
-}
-
-func TestStageRejectsAncestorWithTemporaryAlias(t *testing.T) {
-	parent := t.TempDir()
-	root := filepath.Join(parent, "project")
-	if err := os.Mkdir(root, 0755); err != nil {
-		t.Fatal(err)
-	}
-	p := Preset{}
-	if _, err := p.Create(catalog.BuildContext{ProjectRoot: root}); err != nil {
-		t.Fatal(err)
-	}
-	sentinel := []byte("parent content")
-	path := filepath.Join(parent, "index.html")
-	if err := os.WriteFile(path, sentinel, 0644); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := p.StageSite(catalog.BuildContext{ProjectRoot: root}, parent); err == nil {
-		t.Error("published into project ancestor")
-	}
-	data, err := os.ReadFile(path)
-	if err != nil || !bytes.Equal(data, sentinel) {
-		t.Error("changed ancestor content")
 	}
 }
 
@@ -170,8 +120,8 @@ func TestOutputsThroughAncestorAlias(t *testing.T) {
 	if err := os.Mkdir(root, 0755); err != nil {
 		t.Fatal(err)
 	}
-	p := Preset{}
-	if _, err := p.Create(catalog.BuildContext{ProjectRoot: root}); err != nil {
+	h := Handler{}
+	if _, err := h.Init(catalog.BuildContext{ProjectRoot: root}); err != nil {
 		t.Fatal(err)
 	}
 	for _, output := range []string{"build/page.html", filepath.Join(root, "absolute/page.html"), filepath.Join(alias, "external/nested/page.html")} {
@@ -186,9 +136,6 @@ func TestOutputsThroughAncestorAlias(t *testing.T) {
 			}
 		})
 	}
-	if _, err := p.StageSite(catalog.BuildContext{ProjectRoot: root}, filepath.Join(alias, "site/nested")); err != nil {
-		t.Fatal(err)
-	}
 }
 
 func TestOutputAliasesRejectProjectLinks(t *testing.T) {
@@ -202,8 +149,8 @@ func TestOutputAliasesRejectProjectLinks(t *testing.T) {
 			if err := os.Symlink(project, alias); err != nil {
 				t.Fatal(err)
 			}
-			p := Preset{}
-			if _, err := p.Create(catalog.BuildContext{ProjectRoot: project}); err != nil {
+			h := Handler{}
+			if _, err := h.Init(catalog.BuildContext{ProjectRoot: project}); err != nil {
 				t.Fatal(err)
 			}
 			outside := t.TempDir()
@@ -228,9 +175,6 @@ func TestOutputAliasesRejectProjectLinks(t *testing.T) {
 			if _, err := WriteOutput(project, filepath.Join(output, "build/page.html"), []byte("content")); err == nil {
 				t.Error("followed project link through an alternate spelling")
 			}
-			if _, err := p.StageSite(catalog.BuildContext{ProjectRoot: project}, filepath.Join(output, "site")); err == nil {
-				t.Error("staged through project link with an alternate spelling")
-			}
 			entries, err := os.ReadDir(outside)
 			if err != nil || len(entries) != 0 {
 				t.Fatalf("wrote outside project: %v %v", entries, err)
@@ -247,8 +191,8 @@ func TestExternalAliasToProjectSymlink(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			project := t.TempDir()
-			p := Preset{}
-			if _, err := p.Create(catalog.BuildContext{ProjectRoot: project}); err != nil {
+			h := Handler{}
+			if _, err := h.Init(catalog.BuildContext{ProjectRoot: project}); err != nil {
 				t.Fatal(err)
 			}
 			outside := t.TempDir()
@@ -271,101 +215,12 @@ func TestExternalAliasToProjectSymlink(t *testing.T) {
 			if _, err := WriteOutput(project, filepath.Join(alias, "build/page.html"), []byte("content")); err == nil {
 				t.Error("followed a project symlink through an external alias")
 			}
-			if _, err := p.StageSite(catalog.BuildContext{ProjectRoot: project}, filepath.Join(alias, "site")); err == nil {
-				t.Error("staged through a project symlink from an external alias")
-			}
 			entries, err := os.ReadDir(outside)
 			if err != nil || len(entries) != 0 {
 				t.Fatalf("changed the external directory: %v %v", entries, err)
 			}
 		})
 	}
-}
-
-func TestStageRejectsAncestorByDirectoryIdentity(t *testing.T) {
-	for _, spelling := range []string{"original", "case variant"} {
-		t.Run(spelling, func(t *testing.T) {
-			parent := filepath.Join(t.TempDir(), "Parent")
-			project := filepath.Join(parent, "Project")
-			if err := os.MkdirAll(project, 0755); err != nil {
-				t.Fatal(err)
-			}
-			p := Preset{}
-			if _, err := p.Create(catalog.BuildContext{ProjectRoot: project}); err != nil {
-				t.Fatal(err)
-			}
-			destination := parent
-			if spelling == "case variant" {
-				destination = directoryCaseVariant(t, parent)
-			}
-			sentinel := filepath.Join(parent, "index.html")
-			if err := os.WriteFile(sentinel, []byte("parent content"), 0644); err != nil {
-				t.Fatal(err)
-			}
-			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-			defer cancel()
-			if _, err := p.StageSite(catalog.BuildContext{Context: ctx, ProjectRoot: project}, destination); err == nil {
-				t.Error("staged into a project ancestor")
-			}
-			data, err := os.ReadFile(sentinel)
-			if err != nil || string(data) != "parent content" {
-				t.Fatalf("changed ancestor content: %q %v", data, err)
-			}
-		})
-	}
-}
-
-func TestStageSkipsDestinationByDirectoryIdentity(t *testing.T) {
-	for _, spelling := range []string{"original", "case variant"} {
-		t.Run(spelling, func(t *testing.T) {
-			project := t.TempDir()
-			p := Preset{}
-			if _, err := p.Create(catalog.BuildContext{ProjectRoot: project}); err != nil {
-				t.Fatal(err)
-			}
-			destination := filepath.Join(project, "Staged")
-			if err := os.Mkdir(destination, 0755); err != nil {
-				t.Fatal(err)
-			}
-			if spelling == "case variant" {
-				destination = directoryCaseVariant(t, destination)
-			}
-			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-			defer cancel()
-			if _, err := p.StageSite(catalog.BuildContext{Context: ctx, ProjectRoot: project}, destination); err != nil {
-				t.Fatal(err)
-			}
-			for _, name := range []string{"Staged", "staged"} {
-				if _, err := os.Stat(filepath.Join(destination, name)); !os.IsNotExist(err) {
-					t.Fatalf("copied the staging directory into itself: %s %v", name, err)
-				}
-			}
-			data, err := os.ReadFile(filepath.Join(destination, "index.html"))
-			if err != nil || len(data) == 0 {
-				t.Fatalf("missing staged document: %v", err)
-			}
-		})
-	}
-}
-
-func directoryCaseVariant(t *testing.T, path string) string {
-	t.Helper()
-	variant := filepath.Join(filepath.Dir(path), strings.ToLower(filepath.Base(path)))
-	originalInfo, err := os.Stat(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	variantInfo, err := os.Stat(variant)
-	if os.IsNotExist(err) {
-		t.Skip("filesystem is case-sensitive")
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !os.SameFile(originalInfo, variantInfo) {
-		t.Fatal("case variant refers to a different directory")
-	}
-	return variant
 }
 
 func TestRawDotSegmentsRejectProjectLinks(t *testing.T) {
@@ -379,8 +234,8 @@ func TestRawDotSegmentsRejectProjectLinks(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			p := Preset{}
-			if _, err := p.Create(catalog.BuildContext{ProjectRoot: project}); err != nil {
+			h := Handler{}
+			if _, err := h.Init(catalog.BuildContext{ProjectRoot: project}); err != nil {
 				t.Fatal(err)
 			}
 			if err := os.Symlink(outside, filepath.Join(project, ".dotlink")); err != nil {
@@ -408,9 +263,6 @@ func TestRawDotSegmentsRejectProjectLinks(t *testing.T) {
 			if _, err := WriteOutput(project, raw+"/build/page.html", []byte("content")); err == nil {
 				t.Error("wrote through a hidden project link and parent segments")
 			}
-			if _, err := p.StageSite(catalog.BuildContext{ProjectRoot: project}, raw+"/stage"); err == nil {
-				t.Error("staged through a hidden project link and parent segments")
-			}
 			entries, err := os.ReadDir(base)
 			if err != nil || len(entries) != 2 {
 				t.Fatalf("changed the external parent directory: %v %v", entries, err)
@@ -423,61 +275,7 @@ func TestRawDotSegmentsRejectProjectLinks(t *testing.T) {
 	}
 }
 
-func TestStageWithRelativeProjectRoot(t *testing.T) {
-	project := filepath.Join(t.TempDir(), "project")
-	if err := os.Mkdir(project, 0755); err != nil {
-		t.Fatal(err)
-	}
-	p := Preset{}
-	entry, err := p.Create(catalog.BuildContext{ProjectRoot: project})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Chdir(project)
-	if err := p.Check(catalog.CheckContext{ProjectRoot: ".", EntryPath: entry}); err != nil {
-		t.Error(err)
-	}
-	if _, err := p.StageSite(catalog.BuildContext{ProjectRoot: "."}, ".."); err == nil || !strings.Contains(err.Error(), "destination must not contain the project") {
-		t.Errorf("ancestor destination: %v", err)
-	}
-	out, err := p.StageSite(catalog.BuildContext{ProjectRoot: "."}, "../staged-sibling")
-	if err != nil {
-		t.Fatal(err)
-	}
-	expected, err := filepath.EvalSymlinks(filepath.Join(project, "../staged-sibling"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if out.RootDir != expected || out.EntryFile != filepath.Join(expected, "index.html") {
-		t.Fatalf("noncanonical stage output: %+v, expected %s", out, expected)
-	}
-}
-
-func TestCanonicalOutputPaths(t *testing.T) {
-	project := t.TempDir()
-	p := Preset{}
-	if _, err := p.Create(catalog.BuildContext{ProjectRoot: project}); err != nil {
-		t.Fatal(err)
-	}
-	outside, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	alias := filepath.Join(t.TempDir(), "alias")
-	if err := os.Symlink(outside, alias); err != nil {
-		t.Fatal(err)
-	}
-	entry, err := WriteOutput(project, alias+"/build/page.html", []byte("content"))
-	if err != nil || entry != filepath.Join(outside, "build/page.html") {
-		t.Errorf("noncanonical write output: %s %v", entry, err)
-	}
-	out, err := p.StageSite(catalog.BuildContext{ProjectRoot: project}, alias+"/site")
-	if err != nil || out.RootDir != filepath.Join(outside, "site") || out.EntryFile != filepath.Join(outside, "site/index.html") {
-		t.Fatalf("noncanonical stage output: %+v %v", out, err)
-	}
-}
-
-func TestCreateWithProjectMetadata(t *testing.T) {
+func TestInitWithProjectMetadata(t *testing.T) {
 	root := t.TempDir()
 	themeDir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(themeDir, "STYLE.md"), []byte("Use a quiet visual style."), 0644); err != nil {
@@ -495,12 +293,12 @@ func TestCreateWithProjectMetadata(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	p := Preset{}
-	entry, err := p.Create(catalog.BuildContext{ProjectRoot: root})
+	h := Handler{}
+	res, err := h.Init(catalog.BuildContext{ProjectRoot: root})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := p.Check(catalog.CheckContext{ProjectRoot: root, EntryPath: entry}); err != nil {
+	if err := h.Check(catalog.CheckContext{ProjectRoot: root, EntryPath: res.EntryPath}); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(filepath.Join(root, ".blueprint/theme/STYLE.md"))
@@ -532,12 +330,12 @@ func TestScaffoldPreservesNonemptyDirectories(t *testing.T) {
 
 func TestCheckExternalEntry(t *testing.T) {
 	root := t.TempDir()
-	p := Preset{}
-	entry, err := p.Create(catalog.BuildContext{ProjectRoot: root})
+	h := Handler{}
+	res, err := h.Init(catalog.BuildContext{ProjectRoot: root})
 	if err != nil {
 		t.Fatal(err)
 	}
-	data, err := os.ReadFile(entry)
+	data, err := os.ReadFile(res.EntryPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -545,7 +343,7 @@ func TestCheckExternalEntry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := p.Check(catalog.CheckContext{ProjectRoot: root, EntryPath: external}); err != nil {
+	if err := h.Check(catalog.CheckContext{ProjectRoot: root, EntryPath: external}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -573,7 +371,7 @@ func TestReadEntryIsReadOnlyAndLocal(t *testing.T) {
 	readers := map[string]func(string, string) error{
 		"ReadEntry": func(project, entry string) error { _, err := ReadEntry(project, entry); return err },
 		"Check": func(project, entry string) error {
-			return (Preset{}).Check(catalog.CheckContext{ProjectRoot: project, EntryPath: entry})
+			return (Handler{}).Check(catalog.CheckContext{ProjectRoot: project, EntryPath: entry})
 		},
 	}
 	for name, read := range readers {
@@ -587,11 +385,11 @@ func TestReadEntryIsReadOnlyAndLocal(t *testing.T) {
 							t.Fatal(err)
 						}
 					}
-					entry, err := (Preset{}).Create(catalog.BuildContext{ProjectRoot: project})
+					res, err := (Handler{}).Init(catalog.BuildContext{ProjectRoot: project})
 					if err != nil {
 						t.Fatal(err)
 					}
-					data, err := os.ReadFile(entry)
+					data, err := os.ReadFile(res.EntryPath)
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -602,6 +400,7 @@ func TestReadEntryIsReadOnlyAndLocal(t *testing.T) {
 						t.Fatal(err)
 					}
 					t.Chdir(project)
+					var entry string
 					switch route {
 					case "relative missing":
 						entry = "missing/nested/page.html"

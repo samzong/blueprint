@@ -1,22 +1,32 @@
-# Blueprint Context (v2)
+# Blueprint Context
 
 ## Product model
 
-Blueprint turns a conversational brief into a managed Artifact through a Preset. A Preset defines the delivery mechanism and runtime contract. Aesthetics belong to the authoring agent, project-local CSS, or user-saved Themes rather than closed built-in brand stylesheets.
+Blueprint turns a conversational brief into a portable static Artifact through a closed set of three project Kinds (`page`, `slides`, `docs`) plus standalone `.svg` diagram tooling. A Kind defines the delivery and compilation contract. Aesthetics belong to the authoring agent, project-local CSS, or user-saved Themes (`STYLE.md`) rather than closed built-in brand stylesheets.
 
 ## Canonical terminology
 
 ### Artifact
 
-One managed output project created through Blueprint. Its `.blueprint.json` records identity, entry point, Preset, last verified Preset version, optional Theme snapshot, and latest verified deployment. Historical manifests from retired Presets (`prototype-lite`, `prototype-full`, `dossier`, `progress`) remain readable for project discovery, credential lookup, and deployment removal. Blueprint never overwrites or shadows an existing `index.html` unless it carries an intact compiler build stamp for that Preset or `--force` is passed to `blueprint create`.
+One managed output project created or adopted through Blueprint. Its `.blueprint.json` (`schemaVersion: 1`) records identity, entry point, `kind` (`page`, `slides`, or `docs`), last verified CLI version, optional Theme snapshot, and latest verified deployment. Existing manifests with legacy `"preset"` values (`html`, `architecture`, `pitch`, `briefing`, `dossier`, `prototype-lite`, `prototype-full`, `progress`, `slides`, `archive`) normalize to `page`, `slides`, or `docs` in memory with zero migration required.
 
-### Preset
+Blueprint treats on-disk `index.html` as sacred:
+- `blueprint preview` and `blueprint deploy` serve and publish existing on-disk HTML directly and never shadow it with temporary recompilation.
+- `blueprint deploy` never compiles on the fly; it publishes the built output on disk (including `dist/index.html` for legacy Vite-bundled projects whose root `index.html` is a `/src/main.*` module stub) and honors Cloudflare-native `.assetsignore`.
+- `blueprint build` refuses to overwrite any `index.html` that does not carry an intact `blueprint:stamp` for that Kind, and refuses to overwrite modified `llms.txt` / `llms-full.txt` sidecars whose hashes differ from `blueprint:outputs`.
 
-The versioned delivery contract: delivery form, semantic source shape, runtime shell, validation, live preview, and deployment staging. A Preset provides only a thin, zero-specificity (`:where(...)`) baseline using `--bp-*` CSS custom properties so the authoring agent retains full visual and layout freedom.
+### Kind
+
+The closed project contract:
+- `page`: Standalone HTML page (single-file or multi-file with local assets). No build step; the author or agent edits `index.html` directly.
+- `slides`: 16:9 stage presentation deck compiled from `src/slides.json` and `src/*.html` into a self-contained Reveal.js `index.html`.
+- `docs`: Searchable Markdown documentation site compiled from `src/docs.json` (or legacy `src/archive.json`) and `src/docs/**/*.md` into `index.html`, `llms.txt`, and `llms-full.txt`, with Go-side GFM rendering, relative `.md` link rewriting, and progressive Mermaid rendering.
+
+Standalone `.svg` diagrams are file-level targets (`blueprint check <file.svg>`, `blueprint preview <file.svg>`, `blueprint export <file.svg> --format png|svg`) rather than a project Kind.
 
 ### Theme
 
-A reusable visual-system contract stored by the user under `$BLUEPRINT_CONFIG_DIR/themes/<id>/` (default `~/.config/blueprint/themes/<id>/`), with `STYLE.md` as the only required file and optional `theme.json` or local brand assets. User Themes apply through CLI `--theme <id>` or a compatible default Theme (`blueprint theme use <id>`), work across all five visual Presets (`html`, `slides`, `pitch`, `briefing`, `archive`), snapshot into `<projectRoot>/.blueprint/theme/`, and map `theme.json` `palettes` into zero-specificity `--bp-*` custom properties across compiled visual Presets. Legacy built-in names (`dify-x`, `paper-mint`, `briefing`, `win98-web`) remain accepted through `--theme` or source JSON `"theme"` as non-breaking token presets, never as closed allowlists or un-snapshotted global theme lookups.
+A reusable visual-system contract stored by the user under `$BLUEPRINT_CONFIG_DIR/themes/<id>/` (default `~/.config/blueprint/themes/<id>/`), with `STYLE.md` as the only required file and optional `theme.json` or local brand assets. User Themes apply through CLI `--theme <id>` or a compatible default Theme (`blueprint theme use <id>`), work across all three Kinds (`page`, `slides`, `docs`), snapshot into `<projectRoot>/.blueprint/theme/`, and map `theme.json` `palettes` into zero-specificity (`:where(:root)`) `--bp-*` custom properties.
 
 ### Visual direction
 
@@ -28,14 +38,14 @@ An implementation mechanism. Compiler-provided runtime shells stay minimal and z
 
 ### Chrome and runtime
 
-Preset-owned navigation, stage scaling (`Reveal.js`), scroll navigation (`deck.js`), Markdown indexing/search (`goldmark`), and SVG export (`resvg`). Chrome owns behavior, not brand identity.
+Kind-owned navigation and stage scaling (`Reveal.js` for `slides`), Markdown indexing/search (`goldmark` + `archive-runtime.js` for `docs`), and standalone SVG validation/export (`resvg.wasm` via `wazero`). Chrome owns behavior, not brand identity.
 
 ## Sources of truth
 
-- Core Preset registry and interfaces: `internal/catalog/`
-- Workspace safety (`os.Root`), manifest, and user Themes: `internal/workspace/`, `internal/themes/`
-- HTML/CSS/SVG validation and rendering: `internal/htmlkit/`, `internal/svgkit/`
-- Live SSE preview and Cloudflare direct upload: `internal/delivery/`
+- Core Kind registry and interfaces: `internal/catalog/`
+- Workspace safety (`os.Root`), manifest, index pruning, and user Themes: `internal/workspace/`, `internal/themes/`
+- HTML/CSS/SVG validation, stamps, and diagram rendering/export: `internal/htmlkit/`, `internal/diagram/`, `internal/svgkit/`
+- Live SSE preview, `.assetsignore` staging, and Cloudflare direct upload: `internal/delivery/`
 - CLI and TTY workbench: `cmd/blueprint/`, `internal/cli/`, `internal/tui/`
 - Embedded Skill and browser runtimes: `embed.go`, `skill/blueprint/`, `assets/`
 - System boundary diagram: `docs/architecture/live/blueprint.mmd`

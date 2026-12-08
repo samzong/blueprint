@@ -21,6 +21,7 @@ type targetKind int
 const (
 	kindHTML targetKind = iota
 	kindMarkdown
+	kindSVG
 )
 
 type targetAction string
@@ -30,23 +31,20 @@ const (
 	actionDeploy      targetAction = "Deploy"
 	actionUndeploy    targetAction = "Remove deployment"
 	actionCheck       targetAction = "Check"
+	actionBuild       targetAction = "Build"
 	actionExport      targetAction = "Export"
 	actionCredentials targetAction = "Credentials"
 )
 
 func retiredTSXTargetError() error {
-	return fmt.Errorf("TSX and JSX targets are retired. Author standalone HTML instead")
-}
-
-func retiredPresetError(id string) error {
-	return fmt.Errorf("Preset %q is retired. Use \"html\" for interactive or status pages, or \"archive\" for Markdown sets", id)
+	return fmt.Errorf("TSX and JSX targets are not supported; author static HTML instead")
 }
 
 type target struct {
 	Path      string
 	Entry     string
 	Project   *workspace.FoundProject
-	Preset    catalog.Preset
+	Handler   catalog.Handler
 	Directory bool
 	Kind      targetKind
 }
@@ -76,7 +74,7 @@ func (o Options) selectTarget(ctx context.Context, action targetAction, args []s
 	if project == "" && value == "" {
 		found, err := workspace.FindProject(o.CWD)
 		if err == nil {
-			return managedTarget(found, action)
+			return managedTarget(found)
 		}
 		if !errors.Is(err, fs.ErrNotExist) {
 			return nil, err
@@ -96,11 +94,15 @@ func (o Options) selectTarget(ctx context.Context, action targetAction, args []s
 			if err != nil {
 				return nil, err
 			}
+			if !info.IsDir() && strings.EqualFold(filepath.Ext(path), ".svg") {
+				return &target{Path: path, Entry: path, Kind: kindSVG}, nil
+			}
 			found, findErr := workspace.FindProject(path)
 			if findErr == nil {
 				entry := filepath.Join(found.Root, filepath.FromSlash(found.Manifest.Entry))
-				if path == found.Root || path == entry {
-					return managedTarget(found, action)
+				_, _, effectiveEntry, _ := workspace.ResolveEffectiveSite(found.Root, &found.Manifest)
+				if path == found.Root || path == entry || path == effectiveEntry {
+					return managedTarget(found)
 				}
 			} else if !errors.Is(findErr, fs.ErrNotExist) {
 				return nil, findErr
@@ -140,7 +142,7 @@ func (o Options) selectTarget(ctx context.Context, action targetAction, args []s
 		if err != nil {
 			return nil, err
 		}
-		return managedTarget(found, action)
+		return managedTarget(found)
 	}
 	findMatches := func(list []workspace.ProjectSummary) []workspace.ProjectSummary {
 		out := []workspace.ProjectSummary{}
@@ -173,7 +175,7 @@ func (o Options) selectTarget(ctx context.Context, action targetAction, args []s
 	if err != nil {
 		return nil, err
 	}
-	return managedTarget(found, action)
+	return managedTarget(found)
 }
 
 func unmanagedTarget(path string, isDir bool) (*target, error) {
@@ -183,6 +185,8 @@ func unmanagedTarget(path string, isDir bool) (*target, error) {
 			return nil, retiredTSXTargetError()
 		case ".md", ".markdown":
 			return &target{Path: path, Entry: path, Kind: kindMarkdown}, nil
+		case ".svg":
+			return &target{Path: path, Entry: path, Kind: kindSVG}, nil
 		default:
 			return &target{Path: path, Entry: path, Kind: kindHTML}, nil
 		}
@@ -203,16 +207,14 @@ func unmanagedTarget(path string, isDir bool) (*target, error) {
 	return &target{Path: path, Entry: indexPath, Directory: true, Kind: kindHTML}, nil
 }
 
-func managedTarget(p *workspace.FoundProject, action targetAction) (*target, error) {
-	preset, ok := catalog.Lookup(p.Manifest.Preset)
+func managedTarget(p *workspace.FoundProject) (*target, error) {
+	handler, ok := catalog.Lookup(p.Manifest.Kind)
 	if !ok {
-		if catalog.IsRetiredPreset(string(p.Manifest.Preset)) {
-			if action == actionCredentials || action == actionUndeploy {
-				return &target{Path: p.Root, Entry: filepath.Join(p.Root, filepath.FromSlash(p.Manifest.Entry)), Project: p, Directory: true}, nil
-			}
-			return nil, retiredPresetError(string(p.Manifest.Preset))
-		}
-		return nil, fmt.Errorf("Preset %s is not registered", p.Manifest.Preset)
+		return nil, fmt.Errorf("kind %s is not registered", p.Manifest.Kind)
 	}
-	return &target{Path: p.Root, Entry: filepath.Join(p.Root, filepath.FromSlash(p.Manifest.Entry)), Project: p, Preset: preset, Directory: true}, nil
+	_, _, entryAbs, err := workspace.ResolveEffectiveSite(p.Root, &p.Manifest)
+	if err != nil {
+		return nil, err
+	}
+	return &target{Path: p.Root, Entry: entryAbs, Project: p, Handler: handler, Directory: true}, nil
 }

@@ -12,10 +12,12 @@ import (
 )
 
 const (
-	stampMetaPrefix    = `<meta name="blueprint:stamp" content="`
-	stampMetaSuffix    = `">`
-	stampCommentPrefix = `<!--blueprint:stamp:`
-	stampCommentSuffix = `-->`
+	stampMetaPrefix      = `<meta name="blueprint:stamp" content="`
+	stampMetaSuffix      = `">`
+	stampCommentPrefix   = `<!--blueprint:stamp:`
+	stampCommentSuffix   = `-->`
+	outputsMetaPrefix    = `<meta name="blueprint:outputs" content="`
+	outputsMetaSuffix    = `">`
 )
 
 func ComputeSourceHash(projectRoot string, files []string) (string, error) {
@@ -90,6 +92,89 @@ func SourceNewerThanEntry(files []string, entryPath string) (bool, error) {
 		}
 	}
 	return false, nil
+}
+
+func InjectOutputsMeta(htmlBytes []byte, outputs map[string]string) []byte {
+	base := stripOutputsMeta(htmlBytes)
+	if len(outputs) == 0 {
+		return base
+	}
+	keys := make([]string, 0, len(outputs))
+	for k := range outputs {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var payload bytes.Buffer
+	for i, k := range keys {
+		if i > 0 {
+			payload.WriteByte(';')
+		}
+		payload.WriteString(k)
+		payload.WriteByte('=')
+		payload.WriteString(outputs[k])
+	}
+	tag := outputsMetaPrefix + payload.String() + outputsMetaSuffix
+	if headClose := indexFold(base, "</head>"); headClose >= 0 {
+		out := make([]byte, 0, len(base)+len(tag))
+		out = append(out, base[:headClose]...)
+		out = append(out, tag...)
+		out = append(out, base[headClose:]...)
+		return out
+	}
+	return base
+}
+
+func InspectOutputsMeta(htmlBytes []byte) map[string]string {
+	idx := bytes.Index(htmlBytes, []byte(outputsMetaPrefix))
+	if idx < 0 {
+		return nil
+	}
+	valStart := idx + len(outputsMetaPrefix)
+	relEnd := bytes.Index(htmlBytes[valStart:], []byte(outputsMetaSuffix))
+	if relEnd < 0 {
+		return nil
+	}
+	end := valStart + relEnd + len(outputsMetaSuffix)
+	if headClose := indexFold(htmlBytes, "</head>"); headClose >= 0 && end > headClose {
+		return nil
+	}
+	if bytes.Contains(htmlBytes[end:], []byte(outputsMetaPrefix)) {
+		return nil
+	}
+	raw := string(htmlBytes[valStart : valStart+relEnd])
+	if raw == "" {
+		return nil
+	}
+	out := map[string]string{}
+	for _, pair := range bytes.Split([]byte(raw), []byte{';'}) {
+		eq := bytes.IndexByte(pair, '=')
+		if eq <= 0 || eq+1 >= len(pair) {
+			return nil
+		}
+		out[string(pair[:eq])] = string(pair[eq+1:])
+	}
+	return out
+}
+
+func stripOutputsMeta(b []byte) []byte {
+	out := b
+	for {
+		idx := bytes.Index(out, []byte(outputsMetaPrefix))
+		if idx < 0 {
+			break
+		}
+		valStart := idx + len(outputsMetaPrefix)
+		relEnd := bytes.Index(out[valStart:], []byte(outputsMetaSuffix))
+		if relEnd < 0 {
+			break
+		}
+		end := valStart + relEnd + len(outputsMetaSuffix)
+		next := make([]byte, 0, len(out)-(end-idx))
+		next = append(next, out[:idx]...)
+		next = append(next, out[end:]...)
+		out = next
+	}
+	return out
 }
 
 func InjectBuildStamp(htmlBytes []byte, preset string, sourceHash string) []byte {

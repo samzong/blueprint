@@ -30,9 +30,112 @@ func ProjectIndexPath() string {
 	return filepath.Join(filepath.Dir(CredentialsPath()), projectIndexFilename)
 }
 
-func readProjectIndex() (projectIndex, error) {
-	indexMutex.Lock()
-	defer indexMutex.Unlock()
+func isEphemeralTempPath(p string) bool {
+	clean := filepath.Clean(p)
+	if clean == "" {
+		return true
+	}
+	tempBases := []string{os.TempDir(), "/tmp", "/private/tmp", "/var/folders", "/private/var/folders"}
+	for _, base := range tempBases {
+		if base == "" {
+			continue
+		}
+		cleanBase := filepath.Clean(base)
+		if pathWithinRoot(cleanBase, clean) {
+			return true
+		}
+		if resolved, err := filepath.EvalSymlinks(cleanBase); err == nil && resolved != "" {
+			if pathWithinRoot(filepath.Clean(resolved), clean) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func isVolumeMounted(p string) bool {
+	clean := filepath.ToSlash(filepath.Clean(p))
+	if !strings.HasPrefix(clean, "/Volumes/") {
+		return true
+	}
+	rest := strings.TrimPrefix(clean, "/Volumes/")
+	slash := strings.IndexByte(rest, '/')
+	volName := rest
+	if slash >= 0 {
+		volName = rest[:slash]
+	}
+	if volName == "" {
+		return true
+	}
+	volPath := filepath.Join("/Volumes", volName)
+	entries, err := os.ReadDir(volPath)
+	if err != nil {
+		return false
+	}
+	return len(entries) > 0
+}
+
+func shouldFilterEphemeralPaths() bool {
+	return !isEphemeralTempPath(ProjectIndexPath())
+}
+
+func pruneIndex(idx projectIndex) projectIndex {
+	filterTemp := shouldFilterEphemeralPaths()
+	validPaths := make([]string, 0, len(idx.Paths))
+	for _, p := range dedupCleanAbs(idx.Paths) {
+		if filterTemp && isEphemeralTempPath(p) {
+			continue
+		}
+		if !isVolumeMounted(p) {
+			validPaths = append(validPaths, p)
+			continue
+		}
+		if _, err := os.Lstat(filepath.Join(p, ManifestFilename)); err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+		}
+		validPaths = append(validPaths, p)
+	}
+	validRoots := make([]string, 0, len(idx.ScannedRoots))
+	rootSet := make(map[string]struct{}, len(idx.ScannedRoots))
+	for _, r := range dedupCleanAbs(idx.ScannedRoots) {
+		if filterTemp && isEphemeralTempPath(r) {
+			continue
+		}
+		if !isVolumeMounted(r) {
+			validRoots = append(validRoots, r)
+			rootSet[r] = struct{}{}
+			continue
+		}
+		if info, err := os.Stat(r); err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+		} else if !info.IsDir() {
+			continue
+		}
+		validRoots = append(validRoots, r)
+		rootSet[r] = struct{}{}
+	}
+	snapshots := map[string]map[string]int64{}
+	for root, snap := range idx.RootSnapshots {
+		cleanRoot := filepath.Clean(root)
+		if _, ok := rootSet[cleanRoot]; ok {
+			snapshots[cleanRoot] = snap
+		}
+	}
+	if len(snapshots) == 0 {
+		snapshots = nil
+	}
+	return projectIndex{
+		Paths:         validPaths,
+		ScannedRoots:  validRoots,
+		RootSnapshots: snapshots,
+	}
+}
+
+func readProjectIndexLocked() (projectIndex, error) {
 	root, err := credentialsRoot(false)
 	if errors.Is(err, fs.ErrNotExist) {
 		return projectIndex{}, nil
@@ -55,6 +158,12 @@ func readProjectIndex() (projectIndex, error) {
 	return idx, nil
 }
 
+func readProjectIndex() (projectIndex, error) {
+	indexMutex.Lock()
+	defer indexMutex.Unlock()
+	return readProjectIndexLocked()
+}
+
 func dedupCleanAbs(paths []string) []string {
 	seen := make(map[string]struct{}, len(paths))
 	dedup := make([]string, 0, len(paths))
@@ -73,17 +182,14 @@ func dedupCleanAbs(paths []string) []string {
 	return dedup
 }
 
-func writeProjectIndex(idx projectIndex) {
-	indexMutex.Lock()
-	defer indexMutex.Unlock()
+func writeProjectIndexLocked(idx projectIndex) {
 	root, err := credentialsRoot(true)
 	if err != nil {
 		return
 	}
 	defer root.Close()
-	idx.Paths = dedupCleanAbs(idx.Paths)
-	idx.ScannedRoots = dedupCleanAbs(idx.ScannedRoots)
-	data, err := json.Marshal(idx)
+	cleaned := pruneIndex(idx)
+	data, err := json.Marshal(cleaned)
 	if err != nil {
 		return
 	}
@@ -176,7 +282,12 @@ func snapshotFresh(snap map[string]int64, targetRoot string) bool {
 }
 
 func replaceIndexedRoot(scanRoot string, discovered []string) {
-	existing, _ := readProjectIndex()
+	if shouldFilterEphemeralPaths() && isEphemeralTempPath(scanRoot) {
+		return
+	}
+	indexMutex.Lock()
+	defer indexMutex.Unlock()
+	existing, _ := readProjectIndexLocked()
 	kept := make([]string, 0, len(existing.Paths)+len(discovered))
 	for _, p := range existing.Paths {
 		if !pathWithinRoot(scanRoot, p) {
@@ -190,15 +301,17 @@ func replaceIndexedRoot(scanRoot string, discovered []string) {
 		snapshots = map[string]map[string]int64{}
 	}
 	snapshots[scanRoot] = captureRootSnapshot(scanRoot, discovered)
-	writeProjectIndex(projectIndex{Paths: kept, ScannedRoots: roots, RootSnapshots: snapshots})
+	writeProjectIndexLocked(projectIndex{Paths: kept, ScannedRoots: roots, RootSnapshots: snapshots})
 }
 
 func IndexProjectPath(projectRoot string) {
 	abs, err := filepath.Abs(projectRoot)
-	if err != nil {
+	if err != nil || (shouldFilterEphemeralPaths() && isEphemeralTempPath(abs)) {
 		return
 	}
-	existing, _ := readProjectIndex()
+	indexMutex.Lock()
+	defer indexMutex.Unlock()
+	existing, _ := readProjectIndexLocked()
 	found := false
 	for _, p := range existing.Paths {
 		if p == abs {
@@ -222,7 +335,17 @@ func IndexProjectPath(projectRoot string) {
 			}
 		}
 	}
-	writeProjectIndex(existing)
+	writeProjectIndexLocked(existing)
+}
+
+func PruneProjectIndex() {
+	indexMutex.Lock()
+	defer indexMutex.Unlock()
+	existing, err := readProjectIndexLocked()
+	if err != nil {
+		return
+	}
+	writeProjectIndexLocked(existing)
 }
 
 func coveringRoot(scannedRoots []string, targetRoot string) string {
@@ -239,6 +362,9 @@ func ListProjectsIndexed(ctx context.Context, root string, opts ListOptions) ([]
 	abs, err := filepath.Abs(root)
 	if err != nil {
 		return nil, false, err
+	}
+	if shouldFilterEphemeralPaths() && isEphemeralTempPath(abs) {
+		return nil, false, nil
 	}
 	idx, err := readProjectIndex()
 	if err != nil {

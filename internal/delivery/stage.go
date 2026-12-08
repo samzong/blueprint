@@ -13,8 +13,6 @@ import (
 	"sort"
 	"strings"
 	"unicode"
-
-	"github.com/samzong/blueprint/internal/catalog"
 )
 
 const (
@@ -229,7 +227,15 @@ func stageSingleAssetFile(srcFile, dstFile, urlPath string) (AssetEntry, error) 
 	}, nil
 }
 
+type StageDirectoryOptions struct {
+	SkipTopLevel map[string]bool
+}
+
 func StageDirectory(srcDir, dstDir string) ([]AssetEntry, error) {
+	return StageDirectoryWithOptions(srcDir, dstDir, StageDirectoryOptions{})
+}
+
+func StageDirectoryWithOptions(srcDir, dstDir string, opts StageDirectoryOptions) ([]AssetEntry, error) {
 	srcInfo, err := os.Lstat(srcDir)
 	if err != nil {
 		return nil, err
@@ -245,6 +251,14 @@ func StageDirectory(srcDir, dstDir string) ([]AssetEntry, error) {
 	}
 	if err := os.MkdirAll(dstDir, 0o755); err != nil {
 		return nil, err
+	}
+
+	var ignore *AssetsIgnore
+	ignorePath := filepath.Join(srcDir, ".assetsignore")
+	if info, lerr := os.Lstat(ignorePath); lerr == nil && info.Mode().IsRegular() && info.Mode()&os.ModeSymlink == 0 {
+		if raw, rerr := os.ReadFile(ignorePath); rerr == nil {
+			ignore = ParseAssetsIgnore(raw)
+		}
 	}
 
 	type dirPair struct {
@@ -270,6 +284,9 @@ func StageDirectory(srcDir, dstDir string) ([]AssetEntry, error) {
 			if strings.HasPrefix(name, ".") || name == "node_modules" {
 				continue
 			}
+			if cur.rel == "" && opts.SkipTopLevel[name] {
+				continue
+			}
 
 			srcPath := filepath.Join(cur.src, name)
 			dstPath := filepath.Join(cur.dst, name)
@@ -281,6 +298,9 @@ func StageDirectory(srcDir, dstDir string) ([]AssetEntry, error) {
 			info, err := os.Lstat(srcPath)
 			if err != nil {
 				return nil, err
+			}
+			if ignore != nil && ignore.Match(relPath, info.IsDir()) {
+				continue
 			}
 			if info.Mode()&os.ModeSymlink != 0 {
 				return nil, fmt.Errorf("%s: symbolic links are not publishable site assets", srcPath)
@@ -343,11 +363,4 @@ func StageSingleFile(entryFile, dstDir string, includeLLMsTxt bool) ([]AssetEntr
 		return assets[i].URLPath < assets[j].URLPath
 	})
 	return assets, nil
-}
-
-func StageSiteOutput(out catalog.SiteOutput, kind catalog.DeliveryKind, dstDir string) ([]AssetEntry, error) {
-	if out.SingleFile {
-		return StageSingleFile(out.EntryFile, dstDir, kind == catalog.KindStaticDir)
-	}
-	return StageDirectory(out.RootDir, dstDir)
 }

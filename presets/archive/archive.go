@@ -3,10 +3,13 @@ package archive
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	_ "embed"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	stdhtml "html"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -18,7 +21,6 @@ import (
 	"github.com/samzong/blueprint/internal/catalog"
 	"github.com/samzong/blueprint/internal/htmlkit"
 	"github.com/samzong/blueprint/internal/themes"
-	"github.com/samzong/blueprint/internal/version"
 	"github.com/samzong/blueprint/internal/workspace"
 	"golang.org/x/net/html"
 )
@@ -43,28 +45,95 @@ var requiredIDs = []string{
 var closingStylePattern = regexp.MustCompile(`(?i)</style`)
 var closingScriptPattern = regexp.MustCompile(`(?i)</script`)
 
-type Preset struct{}
+type Handler struct{}
 
-func New() *Preset {
-	return &Preset{}
+func New() *Handler {
+	return &Handler{}
 }
 
 func init() {
 	catalog.Register(New())
 }
 
-func (p *Preset) Spec() catalog.PresetSpec {
-	return catalog.PresetSpec{
-		ID:                 catalog.PresetArchive,
-		Delivery:           catalog.KindStaticDir,
-		SupportsUserTheme:  true,
-		SupportsOutputFlag: true,
-		CompiledSources:    []string{"src/archive.json", "src/docs"},
-		Summary:            "Searchable, downloadable Markdown archive with llms.txt index",
+func (h *Handler) Spec() catalog.KindSpec {
+	return catalog.KindSpec{
+		ID:         catalog.KindDocs,
+		Compilable: true,
+		Summary:    "Searchable Markdown documentation site with llms.txt index",
 	}
 }
 
-func (p *Preset) Create(ctx catalog.BuildContext) (string, error) {
+func (h *Handler) Init(ctx catalog.BuildContext) (catalog.InitResult, error) {
+	if err := checkContext(ctx.Context); err != nil {
+		return catalog.InitResult{}, err
+	}
+	root, err := workspace.OpenSafeRoot(ctx.ProjectRoot)
+	if err != nil {
+		return catalog.InitResult{}, err
+	}
+	defer root.Close()
+	for _, cfgName := range []string{"src/docs.json", "src/archive.json"} {
+		if _, err := root.Lstat(cfgName); err == nil {
+			return catalog.InitResult{
+				EntryPath: filepath.Join(ctx.ProjectRoot, "index.html"),
+				Adopted:   true,
+			}, nil
+		} else if !os.IsNotExist(err) {
+			return catalog.InitResult{}, err
+		}
+	}
+	if err := root.MkdirAll(filepath.Join("src", "docs"), 0755); err != nil {
+		return catalog.InitResult{}, err
+	}
+	srcRoot, err := workspace.OpenDirectory(root, "src")
+	if err != nil {
+		return catalog.InitResult{}, err
+	}
+	defer srcRoot.Close()
+	docsRoot, err := workspace.OpenDirectory(srcRoot, "docs")
+	if err != nil {
+		return catalog.InitResult{}, err
+	}
+	defer docsRoot.Close()
+	title := filepath.Base(ctx.ProjectRoot)
+	if title == "" || title == "." {
+		title = "Documentation"
+	}
+	starterConfig, _ := json.MarshalIndent(map[string]any{
+		"title":        title,
+		"lang":         "en",
+		"downloadName": title + ".zip",
+	}, "", "  ")
+	if err := writeIfAbsent(srcRoot, "docs.json", append(starterConfig, '\n')); err != nil {
+		return catalog.InitResult{}, err
+	}
+	starterDoc := "# " + title + "\n\nAdd Markdown files under `src/docs/` and run `blueprint build`.\n"
+	if err := writeIfAbsent(docsRoot, "index.md", []byte(starterDoc)); err != nil {
+		return catalog.InitResult{}, err
+	}
+	return catalog.InitResult{
+		EntryPath: filepath.Join(ctx.ProjectRoot, "index.html"),
+		Scaffold:  true,
+	}, nil
+}
+
+func writeIfAbsent(dir *os.Root, name string, data []byte) error {
+	f, err := dir.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
+	if err != nil {
+		if os.IsExist(err) {
+			return nil
+		}
+		return err
+	}
+	_, writeErr := f.Write(data)
+	closeErr := f.Close()
+	if writeErr != nil {
+		return writeErr
+	}
+	return closeErr
+}
+
+func (h *Handler) Build(ctx catalog.BuildContext) (string, error) {
 	if err := checkContext(ctx.Context); err != nil {
 		return "", err
 	}
@@ -78,7 +147,7 @@ func (p *Preset) Create(ctx catalog.BuildContext) (string, error) {
 		return "", err
 	}
 
-	plan, activeThemeID, themeCSS, err := resolveCreateTheme(projectRoot, ctx, cfg)
+	plan, activeThemeID, themeCSS, err := resolveBuildTheme(projectRoot, ctx, cfg)
 	if err != nil {
 		return "", err
 	}
@@ -124,81 +193,27 @@ func (p *Preset) Create(ctx catalog.BuildContext) (string, error) {
 		return "", err
 	}
 
-	if isInsideDir(projectRoot, entryFile) {
-		createdWith := ctx.Version
-		if strings.TrimSpace(createdWith) == "" {
-			createdWith = version.Version
-		}
-		var opts []workspace.RecordOptions
-		if plan.ThemeRecord != nil {
-			opts = append(opts, workspace.RecordOptions{Theme: plan.ThemeRecord})
-		} else if plan.RemoveSnapshot {
-			opts = append(opts, workspace.RecordOptions{ClearTheme: true})
-		}
-		if _, err := workspace.RecordProject(projectRoot, catalog.PresetArchive, entryFile, createdWith, opts...); err != nil {
-			return "", err
-		}
-	}
-
 	return entryFile, nil
 }
 
-func (p *Preset) StageSite(ctx catalog.BuildContext, dst string) (catalog.SiteOutput, error) {
-	if err := checkContext(ctx.Context); err != nil {
-		return catalog.SiteOutput{}, err
-	}
-	projectRoot, err := filepath.Abs(ctx.ProjectRoot)
+func (h *Handler) SourceHash(projectRoot string) (string, error) {
+	absRoot, err := filepath.Abs(projectRoot)
 	if err != nil {
-		return catalog.SiteOutput{}, err
+		return "", err
 	}
-	dstAbs, err := filepath.Abs(dst)
+	_, _, sourceFiles, err := loadArchiveSource(absRoot)
 	if err != nil {
-		return catalog.SiteOutput{}, err
+		return "", err
 	}
-
-	cfg, docs, sourceFiles, customCSS, runtimeJS, err := loadAndValidateInputs(projectRoot)
+	themeFiles, err := collectThemeSnapshotFiles(absRoot)
 	if err != nil {
-		return catalog.SiteOutput{}, err
+		return "", err
 	}
-
-	activeThemeID, themeCSS, err := resolveStageTheme(projectRoot, ctx, cfg)
-	if err != nil {
-		return catalog.SiteOutput{}, err
-	}
-	if closingStylePattern.MatchString(themeCSS) {
-		return catalog.SiteOutput{}, fmt.Errorf("theme CSS contains </style")
-	}
-
-	hashFiles := append([]string(nil), sourceFiles...)
-	if !ctx.NoTheme {
-		themeFiles, err := collectThemeSnapshotFiles(projectRoot)
-		if err != nil {
-			return catalog.SiteOutput{}, err
-		}
-		hashFiles = append(hashFiles, themeFiles...)
-	}
-
-	built, err := buildArchive(projectRoot, cfg, docs, hashFiles, customCSS, runtimeJS, activeThemeID, themeCSS)
-	if err != nil {
-		return catalog.SiteOutput{}, err
-	}
-
-	entryFile := filepath.Join(dstAbs, "index.html")
-	if err := validateWriteTargets(projectRoot, sourceFiles, entryFile); err != nil {
-		return catalog.SiteOutput{}, err
-	}
-	if err := writeArchiveBundle(entryFile, built); err != nil {
-		return catalog.SiteOutput{}, err
-	}
-
-	return catalog.SiteOutput{
-		RootDir:    dstAbs,
-		EntryFile:  entryFile,
-		SingleFile: false,
-	}, nil
+	sourceFiles = append(sourceFiles, themeFiles...)
+	return htmlkit.ComputeSourceHash(absRoot, sourceFiles)
 }
 
-func (p *Preset) Check(ctx catalog.CheckContext) error {
+func (h *Handler) Check(ctx catalog.CheckContext) error {
 	if err := checkContext(ctx.Context); err != nil {
 		return err
 	}
@@ -211,7 +226,7 @@ func (p *Preset) Check(ctx catalog.CheckContext) error {
 	htmlBytes := ctx.HTML
 	if len(htmlBytes) == 0 {
 		if ctx.EntryPath == "" {
-			return fmt.Errorf("archive check requires HTML or EntryPath")
+			return fmt.Errorf("docs check requires HTML or EntryPath")
 		}
 		data, err := readTargetFile(ctx.EntryPath)
 		if err != nil {
@@ -249,8 +264,8 @@ func (p *Preset) Check(ctx catalog.CheckContext) error {
 		if err != nil {
 			return err
 		}
-		manifest, err := workspace.ReadCompatibleManifest(projectRoot, catalog.PresetArchive)
-		if err != nil {
+		manifest, err := workspace.ReadManifest(projectRoot)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
 		if manifest != nil {
@@ -258,21 +273,13 @@ func (p *Preset) Check(ctx catalog.CheckContext) error {
 				return err
 			}
 		}
-		_, _, sourceFiles, err := loadArchiveSource(projectRoot)
+		sourceHash, err := h.SourceHash(projectRoot)
 		if err != nil {
 			return err
 		}
-		themeFiles, err := collectThemeSnapshotFiles(projectRoot)
-		if err != nil {
-			return err
-		}
-		sourceFiles = append(sourceFiles, themeFiles...)
-		sourceHash, err := htmlkit.ComputeSourceHash(projectRoot, sourceFiles)
-		if err != nil {
-			return err
-		}
-		if !htmlkit.VerifyFastCheck(htmlBytes, string(catalog.PresetArchive), sourceHash) {
-			return fmt.Errorf("%s: stale or tampered archive build stamp; rebuild with blueprint create archive", entryName)
+		stamp := htmlkit.InspectBuildStamp(htmlBytes)
+		if !stamp.Present || !stamp.Intact || !catalog.MatchesStampKind(stamp.Preset, catalog.KindDocs) || stamp.SourceHash != sourceHash {
+			return fmt.Errorf("%s: stale or tampered docs build stamp; rebuild with blueprint build", entryName)
 		}
 	}
 
@@ -283,6 +290,60 @@ type builtArchive struct {
 	html     []byte
 	llmsTxt  []byte
 	llmsFull []byte
+}
+
+type templateData struct {
+	Title       string
+	Lang        string
+	SourceHash  string
+	SourceURL   string
+	ThemeID     string
+	Labels      Labels
+	StyleBlock  string
+	InitialHTML string
+	ScriptBlock string
+}
+
+func renderArchiveHTML(data templateData) []byte {
+	var b bytes.Buffer
+	b.WriteString("<!doctype html>\n<html lang=\"")
+	b.WriteString(stdhtml.EscapeString(data.Lang))
+	b.WriteString("\" data-blueprint-kind=\"docs\" data-blueprint-source-sha256=\"")
+	b.WriteString(stdhtml.EscapeString(data.SourceHash))
+	b.WriteString("\"")
+	if data.ThemeID != "" {
+		b.WriteString(" data-blueprint-theme=\"")
+		b.WriteString(stdhtml.EscapeString(data.ThemeID))
+		b.WriteString("\"")
+	}
+	b.WriteString(">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>")
+	b.WriteString(stdhtml.EscapeString(data.Title))
+	b.WriteString("</title>\n")
+	b.WriteString(data.StyleBlock)
+	b.WriteString("\n</head>\n<body>\n<div class=\"shell\">\n<aside>\n<header class=\"brand\">\n<h1>")
+	b.WriteString(stdhtml.EscapeString(data.Title))
+	b.WriteString("</h1>\n<p id=\"doc-count\"></p>\n")
+	if data.SourceURL != "" {
+		b.WriteString("<p class=\"brand-source\"><a href=\"")
+		b.WriteString(stdhtml.EscapeString(data.SourceURL))
+		b.WriteString("\" target=\"_blank\" rel=\"noreferrer\">")
+		b.WriteString(stdhtml.EscapeString(data.Labels.Source))
+		b.WriteString(" ↗</a></p>\n")
+	}
+	b.WriteString("</header>\n<div class=\"filter\">\n<button class=\"download-button\" id=\"download\" type=\"button\">")
+	b.WriteString(stdhtml.EscapeString(data.Labels.Download))
+	b.WriteString("</button>\n<input id=\"filter\" type=\"search\" placeholder=\"")
+	b.WriteString(stdhtml.EscapeString(data.Labels.Search))
+	b.WriteString("\" autocomplete=\"off\">\n</div>\n<details class=\"agent\" id=\"agent\" open>\n<summary class=\"agent-title\">Agent</summary>\n<div class=\"agent-controls\">\n<button class=\"agent-button\" id=\"copy-doc\" type=\"button\">")
+	b.WriteString(stdhtml.EscapeString(data.Labels.CopyDoc))
+	b.WriteString("</button>\n<button class=\"agent-button\" id=\"copy-agent-url\" type=\"button\">")
+	b.WriteString(stdhtml.EscapeString(data.Labels.CopyAgentURL))
+	b.WriteString("</button>\n<p class=\"agent-links\"><a id=\"llms-index\" href=\"llms.txt\">llms.txt</a><a id=\"llms-full\" href=\"llms-full.txt\">llms-full.txt</a></p>\n</div>\n</details>\n<nav id=\"docs\"></nav>\n</aside>\n<main>\n<article>\n<p class=\"meta\" id=\"meta\"></p>\n<div class=\"content\" id=\"content\">")
+	b.WriteString(data.InitialHTML)
+	b.WriteString("</div>\n</article>\n</main>\n</div>\n")
+	b.WriteString(data.ScriptBlock)
+	b.WriteString("\n</body>\n</html>\n")
+	return b.Bytes()
 }
 
 func loadAndValidateInputs(projectRoot string) (archiveConfig, []ArchiveDocument, []string, string, string, error) {
@@ -321,14 +382,19 @@ func loadAndValidateInputs(projectRoot string) (archiveConfig, []ArchiveDocument
 
 	runtimeJSBytes, err := blueprint.EmbeddedAssetsFS.ReadFile("assets/runtime/archive-runtime.js")
 	if err != nil {
-		return archiveConfig{}, nil, nil, "", "", fmt.Errorf("load archive runtime: %w", err)
+		return archiveConfig{}, nil, nil, "", "", fmt.Errorf("load docs runtime: %w", err)
 	}
 	runtimeJS := strings.TrimSpace(string(runtimeJSBytes))
 	if closingScriptPattern.MatchString(runtimeJS) {
-		return archiveConfig{}, nil, nil, "", "", fmt.Errorf("archive runtime contains </script")
+		return archiveConfig{}, nil, nil, "", "", fmt.Errorf("docs runtime contains </script")
 	}
 
 	return cfg, docs, sourceFiles, customCSS, runtimeJS, nil
+}
+
+func sha256Hex(b []byte) string {
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
 }
 
 func buildArchive(projectRoot string, cfg archiveConfig, docs []ArchiveDocument, hashFiles []string, customCSS string, runtimeJS string, themeID string, themeCSS string) (builtArchive, error) {
@@ -362,8 +428,11 @@ func buildArchive(projectRoot string, cfg archiveConfig, docs []ArchiveDocument,
 	styleBlock := "<style>\n" + strings.Join(styleParts, "\n") + "\n</style>"
 	scriptBlock := "<script>\nconst ARCHIVE = " + payloadJSON + ";\n" + runtimeJS + "\n</script>"
 
-	var buf bytes.Buffer
-	err = archivePage(templateData{
+	llmsIndex, llmsFull := buildAgentDocuments(cfg, docs)
+	llmsTxtBytes := []byte(llmsIndex)
+	llmsFullBytes := []byte(llmsFull)
+
+	rendered := renderArchiveHTML(templateData{
 		Title:       cfg.Title,
 		Lang:        cfg.Lang,
 		SourceHash:  sourceHash,
@@ -373,18 +442,17 @@ func buildArchive(projectRoot string, cfg archiveConfig, docs []ArchiveDocument,
 		StyleBlock:  styleBlock,
 		InitialHTML: docs[0].HTML,
 		ScriptBlock: scriptBlock,
-	}).Render(context.Background(), &buf)
-	if err != nil {
-		return builtArchive{}, fmt.Errorf("render archive HTML: %w", err)
-	}
-
-	stampedHTML := htmlkit.InjectBuildStamp(buf.Bytes(), string(catalog.PresetArchive), sourceHash)
-	llmsIndex, llmsFull := buildAgentDocuments(cfg, docs)
+	})
+	withOutputs := htmlkit.InjectOutputsMeta(rendered, map[string]string{
+		"llms.txt":      sha256Hex(llmsTxtBytes),
+		"llms-full.txt": sha256Hex(llmsFullBytes),
+	})
+	stampedHTML := htmlkit.InjectBuildStamp(withOutputs, string(catalog.KindDocs), sourceHash)
 
 	return builtArchive{
 		html:     stampedHTML,
-		llmsTxt:  []byte(llmsIndex),
-		llmsFull: []byte(llmsFull),
+		llmsTxt:  llmsTxtBytes,
+		llmsFull: llmsFullBytes,
 	}, nil
 }
 
@@ -531,14 +599,6 @@ func readTargetFile(targetPath string) ([]byte, error) {
 	}
 	defer root.Close()
 	return workspace.ReadRegularFile(root, filepath.Base(targetPath), 0)
-}
-
-func isInsideDir(root string, target string) bool {
-	rel, err := filepath.Rel(root, target)
-	if err != nil {
-		return false
-	}
-	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
 }
 
 func checkContext(ctx context.Context) error {

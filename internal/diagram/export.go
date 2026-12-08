@@ -1,4 +1,4 @@
-package architecture
+package diagram
 
 import (
 	"context"
@@ -18,7 +18,7 @@ type protectedInput struct {
 	label string
 }
 
-func ExportDiagram(ctx context.Context, targetPath string, format string, outputPath string) (string, error) {
+func Export(ctx context.Context, targetPath string, format string, outputPath string) (string, error) {
 	if err := checkContext(ctx); err != nil {
 		return "", err
 	}
@@ -40,9 +40,10 @@ func ExportDiagram(ctx context.Context, targetPath string, format string, output
 		return "", fmt.Errorf("%s: target must not be a symbolic link", targetPath)
 	}
 
-	var src diagramSource
+	var src Source
 	var protected []protectedInput
 	defaultDir := filepath.Dir(absTarget)
+	defaultStem := "diagram"
 
 	if info.IsDir() {
 		defaultDir = absTarget
@@ -57,11 +58,11 @@ func ExportDiagram(ctx context.Context, targetPath string, format string, output
 			if rerr != nil {
 				return "", rerr
 			}
-			src, err = parseDiagramSource(raw, diagramFile)
+			src, err = ParseSource(raw, diagramFile)
 			if err != nil {
 				return "", err
 			}
-			protected = append(protected, protectedInput{path: diagramFile, label: "architecture source"})
+			protected = append(protected, protectedInput{path: diagramFile, label: "diagram source"})
 		} else {
 			entryFile := filepath.Join(absTarget, "index.html")
 			htmlBytes, rerr := readRegularHostFile(entryFile)
@@ -72,7 +73,7 @@ func ExportDiagram(ctx context.Context, targetPath string, format string, output
 			if eerr != nil {
 				return "", eerr
 			}
-			src, err = parseDiagramSource(svgBytes, entryFile)
+			src, err = ParseSource(svgBytes, entryFile)
 			if err != nil {
 				return "", err
 			}
@@ -84,17 +85,21 @@ func ExportDiagram(ctx context.Context, targetPath string, format string, output
 			return "", rerr
 		}
 		if strings.EqualFold(filepath.Ext(absTarget), ".svg") {
-			src, err = parseDiagramSource(raw, absTarget)
+			src, err = ParseSource(raw, absTarget)
 			if err != nil {
 				return "", err
 			}
-			protected = append(protected, protectedInput{path: absTarget, label: "architecture source"})
+			stem := strings.TrimSuffix(filepath.Base(absTarget), filepath.Ext(absTarget))
+			if stem != "" {
+				defaultStem = stem
+			}
+			protected = append(protected, protectedInput{path: absTarget, label: "diagram source"})
 		} else {
 			svgBytes, eerr := extractDiagramSVG(raw, absTarget)
 			if eerr != nil {
 				return "", eerr
 			}
-			src, err = parseDiagramSource(svgBytes, absTarget)
+			src, err = ParseSource(svgBytes, absTarget)
 			if err != nil {
 				return "", err
 			}
@@ -102,13 +107,16 @@ func ExportDiagram(ctx context.Context, targetPath string, format string, output
 			if project, ferr := workspace.FindProject(absTarget); ferr == nil {
 				canonicalFile := filepath.Join(project.Root, "src", "diagram.svg")
 				if _, lerr := os.Lstat(canonicalFile); lerr == nil {
-					protected = append(protected, protectedInput{path: canonicalFile, label: "architecture source"})
+					protected = append(protected, protectedInput{path: canonicalFile, label: "diagram source"})
 				}
 			}
 		}
 	}
 
-	outFile := filepath.Join(defaultDir, "architecture."+fmtLower)
+	outFile := filepath.Join(defaultDir, defaultStem+"."+fmtLower)
+	if fmtLower == "svg" && !info.IsDir() && strings.EqualFold(filepath.Ext(absTarget), ".svg") && strings.TrimSpace(outputPath) == "" {
+		outFile = filepath.Join(defaultDir, defaultStem+".export.svg")
+	}
 	if strings.TrimSpace(outputPath) != "" {
 		outFile, err = filepath.Abs(outputPath)
 		if err != nil {

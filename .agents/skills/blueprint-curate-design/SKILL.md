@@ -1,6 +1,6 @@
 ---
 name: blueprint-curate-design
-description: Assess websites, screenshots, slide decks, PDFs, repositories, and Blueprint Artifacts for design absorption into the Blueprint catalog. Use when a user asks whether a visual reference should become or improve a Preset, Theme, shared design-system rule, reference example, or nothing; asks to compare a reference with existing Blueprint Presets or Themes; or asks to apply an accepted design improvement without violating Blueprint ownership and validation boundaries.
+description: Assess websites, screenshots, slide decks, PDFs, repositories, and Blueprint Artifacts for design absorption into the Blueprint catalog. Use when a user asks whether a visual reference should become or improve a Kind, Theme, shared design-system rule, reference example, or nothing; asks to compare a reference with existing Blueprint Kinds or Themes; or asks to apply an accepted design improvement without violating Blueprint ownership and validation boundaries.
 ---
 
 # Blueprint Curate Design
@@ -10,12 +10,12 @@ Evaluate references before changing Blueprint. Separate delivery contracts from 
 ## Establish the contract
 
 1. Read the repository `CONTEXT.md`.
-2. Inspect `internal/catalog/`, `internal/themes/`, `presets/`, the relevant `skill/blueprint/references/preset-*.md`, `user-themes.md`, `html-baseline.md`, and `design-system.md`.
+2. Inspect `internal/catalog/`, `internal/themes/`, `presets/`, the relevant `skill/blueprint/references/kind-*.md`, `svg-diagram.md`, `user-themes.md`, `html-baseline.md`, and `design-system.md`.
 3. Inspect compiler, scaffold, validator, runtime, and public examples only where they can change the classification.
-4. Treat exact supported Preset and Theme IDs as literal.
+4. Treat exact supported Kind (`page`, `slides`, `docs`) and Theme IDs as literal.
 5. Keep assessment read-only with respect to tracked files. Store captures and working notes under `.local/catalog-intake/<slug>/` when local evidence is needed, unless the user forbids all writes.
 
-Do not classify from aesthetic preference alone. A visually distinctive reference is not evidence for a new Preset.
+Do not classify from aesthetic preference alone. A visually distinctive reference is not evidence for a new Kind.
 
 ## Capture the reference
 
@@ -45,9 +45,9 @@ Describe the reference on these axes:
 9. responsive and accessibility behavior;
 10. content-, brand-, or campaign-specific details.
 
-Read [the admission rubric](references/admission-rubric.md), then compare the reference with the nearest existing Preset, its Themes, and the shared design system.
+Read [the admission rubric](references/admission-rubric.md), then compare the reference with the nearest existing Kind, its Themes, and the shared design system.
 
-When multiple Presets overlap, rank durable user intent and delivery form first, then reading and maintenance model, then source and runtime needs. Do not choose a Preset from appearance or the reference framework. Ask at most one owner question when the durable intent would change the target; otherwise use `REFERENCE_ONLY` and name the unresolved owners.
+When multiple Kinds overlap, rank durable user intent and delivery form first, then reading and maintenance model, then source and runtime needs. Do not choose a Kind from appearance or the reference framework. Ask at most one owner question when the durable intent would change the target; otherwise use `REFERENCE_ONLY` and name the unresolved owners.
 
 ## Classify
 
@@ -55,9 +55,9 @@ Return exactly one primary verdict:
 
 - `REJECT`: unsafe, uninspectable, low-quality, incompatible, derivative, or unsupported by a reusable rule.
 - `REFERENCE_ONLY`: useful inspiration or evidence, but not yet a catalog asset.
-- `THEME_CANDIDATE`: reusable visual language inside one existing Preset without changing its Artifact contract.
-- `PRESET_CANDIDATE`: a recurring delivery, source, runtime, validation, build, or deployment contract that existing Presets cannot express cleanly.
-- `DESIGN_SYSTEM_CANDIDATE`: a visual foundation proven useful across multiple Presets.
+- `THEME_CANDIDATE`: reusable visual language across existing Kinds without changing their Artifact contract.
+- `KIND_CANDIDATE`: a recurring delivery, source, runtime, validation, build, or deployment contract that existing Kinds (`page`, `slides`, `docs`) cannot express cleanly.
+- `DESIGN_SYSTEM_CANDIDATE`: a visual foundation proven useful across multiple Kinds.
 
 Also return one catalog action:
 
@@ -76,7 +76,7 @@ BLUEPRINT DESIGN INTAKE
 Reference: <URL or path>
 Verdict: <primary verdict>
 Catalog action: <NONE | IMPROVE_EXISTING | ADD_NEW>
-Target: <Preset, Theme, design system, reference example, or none>
+Target: <Kind, Theme, design system, reference example, or none>
 Confidence: <HIGH | MEDIUM | LOW>
 
 Evidence:
@@ -114,7 +114,7 @@ Calibrate confidence:
 
 An assessment does not authorize implementation.
 
-Before changing a canonical Preset, Theme, design-system rule, public example, or runtime owner, show:
+Before changing a canonical Kind, Theme, design-system rule, public example, or runtime owner, show:
 
 ```text
 accepted scope -> proposed delta -> reason -> recommendation
@@ -130,9 +130,9 @@ Change the shallowest correct owner:
 
 - Reference example or one-off composition: public example or Artifact source.
 - Topic-specific geometry: Artifact CSS.
-- Reusable visual language across visual Presets: its user Theme contract (`STYLE.md` and optional `theme.json` under `$BLUEPRINT_CONFIG_DIR/themes/<id>/`, documented in `skill/blueprint/references/user-themes.md`) or, for shared runtime tokens, `internal/themes/` and `presets/`. Keep compiler-provided CSS to screened `--bp-*` tokens, chrome styling, and zero-specificity (`:where(...)`) starter shells with no content `!important`, and put reusable layout patterns into `STYLE.md` as adaptable composition recipes rather than closed class allowlists.
-- Preset source, runtime, validation, build, or deployment behavior: Preset contract plus the owning implementation and proportionate tests.
-- Cross-Preset foundation: shared design system and each affected implementation owner.
+- Reusable visual language across Kinds: its user Theme contract (`STYLE.md` and optional `theme.json` under `$BLUEPRINT_CONFIG_DIR/themes/<id>/`, documented in `skill/blueprint/references/user-themes.md`) or, for shared runtime tokens, `internal/themes/` and `presets/`. Keep compiler-provided CSS to screened `--bp-*` tokens, chrome styling, and zero-specificity (`:where(...)`) starter shells with no content `!important`, and put reusable layout patterns into `STYLE.md` as adaptable composition recipes rather than closed class allowlists.
+- Kind source, runtime, validation, build, or deployment behavior: Kind contract plus the owning implementation and proportionate tests.
+- Cross-Kind foundation: shared design system and each affected implementation owner.
 
 Preserve the reference as evidence, not as copied production source. Keep content, brand assets, and campaign-specific details out of reusable contracts.
 

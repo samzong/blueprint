@@ -21,7 +21,7 @@ func TestDeployRemoveAndUndeployClearsMetadataAndCredentials(t *testing.T) {
 	root := isolated(t)
 	site := filepath.Join(root, "demo")
 	put(t, site, "index.html", completeHTML)
-	succeed(t, root, "create", "html", site)
+	succeed(t, root, "init", site)
 
 	isProtected := true
 	if err := workspace.RecordDeployment(site, workspace.Deployment{
@@ -158,36 +158,7 @@ func TestCloudflareOAuthTokenAutoRefreshAndEnvPrecedence(t *testing.T) {
 	}
 }
 
-func TestCredentialsFallsBackToLegacyInlineManifestCredentials(t *testing.T) {
-	root := isolated(t)
-	site := filepath.Join(root, "legacy-auth")
-	put(t, site, "index.html", completeHTML)
-	put(t, site, ".blueprint.json", `{
-  "schemaVersion": 1,
-  "projectId": "11111111-1111-4111-a111-111111111111",
-  "name": "legacy-auth",
-  "entry": "index.html",
-  "createdWith": "0.14.0",
-  "preset": "html",
-  "deployment": {
-    "provider": "cloudflare-workers",
-    "account": "samzong",
-    "workerName": "legacy-auth-worker",
-    "url": "https://legacy-auth-worker.example.workers.dev",
-    "protected": true,
-    "credentials": {
-      "username": "bp",
-      "password": "legacy-secret-value"
-    }
-  }
-}`)
-	out := succeed(t, root, "deploy", "credentials", site, "--json")
-	if !strings.Contains(out, `"username": "bp"`) || !strings.Contains(out, `"password": "legacy-secret-value"`) {
-		t.Fatalf("expected legacy inline credentials in output, got:\n%s", out)
-	}
-}
-
-func TestRetiredPresetLegacyDeploymentManagement(t *testing.T) {
+func TestLegacyPresetProjectsRemainFirstClass(t *testing.T) {
 	root := isolated(t)
 	legacyProjects := []struct {
 		dir    string
@@ -196,17 +167,13 @@ func TestRetiredPresetLegacyDeploymentManagement(t *testing.T) {
 		worker string
 		theme  bool
 	}{
-		{dir: filepath.Join(root, "old-dossier"), name: "old-dossier", preset: "dossier", worker: "old-dossier-worker", theme: true},
+		{dir: filepath.Join(root, "old-dossier"), name: "old-dossier", preset: "dossier", worker: "old-dossier-worker"},
 		{dir: filepath.Join(root, "old-lite"), name: "old-lite", preset: "prototype-lite", worker: "old-lite-worker"},
-		{dir: filepath.Join(root, "old-full"), name: "old-full", preset: "prototype-full", worker: "old-full-worker"},
+		{dir: filepath.Join(root, "old-progress"), name: "old-progress", preset: "progress", worker: "old-progress-worker"},
 	}
 
 	for i, lp := range legacyProjects {
 		put(t, lp.dir, "index.html", completeHTML)
-		themeField := ""
-		if lp.theme {
-			themeField = `,"theme":{"id":"custom","sha256":"` + strings.Repeat("a", 64) + `"}`
-		}
 		put(t, lp.dir, ".blueprint.json", `{
   "schemaVersion": 1,
   "projectId": "22222222-2222-4222-a222-22222222222`+string(rune('1'+i))+`",
@@ -220,7 +187,7 @@ func TestRetiredPresetLegacyDeploymentManagement(t *testing.T) {
     "workerName": "`+lp.worker+`",
     "url": "https://`+lp.worker+`.example.workers.dev",
     "protected": true
-  }`+themeField+`
+  }
 }`)
 		if _, err := workspace.SaveCredentials("acc-1", lp.worker, workspace.DeployCredentials{Username: "viewer", Password: "pw-" + lp.name}); err != nil {
 			t.Fatal(err)
@@ -236,7 +203,7 @@ func TestRetiredPresetLegacyDeploymentManagement(t *testing.T) {
 		t.Fatalf("expected 3 legacy deployed projects, got %d:\n%s", len(deployed), listRaw)
 	}
 	for _, p := range deployed {
-		if p.Error != "" || !p.Deployed {
+		if p.Error != "" || !p.Deployed || p.Kind != "page" {
 			t.Fatalf("unexpected legacy project summary: %+v", p)
 		}
 	}
@@ -250,17 +217,9 @@ func TestRetiredPresetLegacyDeploymentManagement(t *testing.T) {
 		t.Fatalf("credentials by --project failed: %s", credsByProject)
 	}
 
-	for _, args := range [][]string{
-		{"new", "dossier", filepath.Join(root, "new-dossier")},
-		{"new", "app", filepath.Join(root, "new-app")},
-		{"check", legacyProjects[0].dir},
-		{"preview", legacyProjects[1].dir},
-		{"deploy", legacyProjects[2].dir},
-	} {
-		code, _, stderr := runCLI(t, root, args...)
-		if code == 0 || !strings.Contains(stderr, "retired") || !strings.Contains(stderr, `"html"`) {
-			t.Fatalf("expected retirement error for %v, got code=%d stderr=%q", args, code, stderr)
-		}
+	for _, lp := range legacyProjects {
+		succeed(t, root, "check", lp.dir)
+		succeed(t, root, "deploy", lp.dir, "--dry-run", "--json")
 	}
 
 	deleted := 0
@@ -291,11 +250,11 @@ func TestRetiredPresetLegacyDeploymentManagement(t *testing.T) {
 		HTTPClient: api.Client(),
 	})
 	if code != 0 || deleted != 1 {
-		t.Fatalf("deploy --rm on retired preset failed: code=%d deleted=%d err=%s", code, deleted, errBuf.String())
+		t.Fatalf("deploy --rm on legacy preset failed: code=%d deleted=%d err=%s", code, deleted, errBuf.String())
 	}
 	found, err := workspace.FindProject(legacyProjects[0].dir)
 	if err != nil || found.Manifest.Deployment != nil {
-		t.Fatalf("expected retired project deployment cleared, found=%+v err=%v", found, err)
+		t.Fatalf("expected legacy project deployment cleared, found=%+v err=%v", found, err)
 	}
 	var remaining []workspace.ProjectSummary
 	if err := json.Unmarshal([]byte(succeed(t, root, "list", "--deployed", "--json")), &remaining); err != nil || len(remaining) != 2 {

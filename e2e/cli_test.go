@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/samzong/blueprint/internal/htmlkit"
+	"github.com/samzong/blueprint/internal/testenv"
 )
 
 var binary string
@@ -41,7 +42,7 @@ func TestMain(m *testing.M) {
 		os.RemoveAll(dir)
 		os.Exit(1)
 	}
-	code := m.Run()
+	code := testenv.Run(m)
 	if err := os.RemoveAll(dir); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		code = 1
@@ -180,11 +181,11 @@ func (c cli) snapshot(t *testing.T, dir string) {
 	}
 }
 
-func TestHTMLAndTheme(t *testing.T) {
+func TestPageAndTheme(t *testing.T) {
 	c := isolated(t)
 	c.theme(t)
 	dir := filepath.Join(c.root, "empty")
-	c.run(t, true, "create", "html", dir)
+	c.run(t, true, "init", dir)
 	c.run(t, true, "check", dir)
 	c.snapshot(t, dir)
 	put(t, dir, ".blueprint/theme/STYLE.md", "Tampered Theme")
@@ -192,119 +193,74 @@ func TestHTMLAndTheme(t *testing.T) {
 	adopted := filepath.Join(c.root, "adopted")
 	original := `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Existing</title><style>main{color:teal}</style></head><body><main>Keep this layout</main></body></html>`
 	put(t, adopted, "index.html", original)
-	c.run(t, true, "create", "html", adopted)
+	c.run(t, true, "init", adopted)
 	if got := read(t, adopted, "index.html"); got != original {
 		t.Fatal("adoption changed author HTML or injected chrome")
 	}
 	if _, err := os.Stat(filepath.Join(adopted, ".blueprint/theme")); !os.IsNotExist(err) {
 		t.Fatal("adoption implicitly applied the default Theme")
 	}
-	c.run(t, true, "create", "html", adopted, "--theme", "atelier")
+	c.run(t, true, "init", adopted, "--theme", "atelier")
 	c.snapshot(t, adopted)
 	c.run(t, true, "check", adopted)
 }
 
-func TestOpenAestheticsAndFastCheck(t *testing.T) {
-	for _, id := range []string{"pitch", "briefing"} {
-		t.Run(id, func(t *testing.T) {
-			c := isolated(t)
-			c.theme(t)
-			dir := filepath.Join(c.root, id)
-			source := "src/sections.html"
-			if id == "briefing" {
-				source = "src/slides.html"
-			}
-			put(t, dir, "src/"+id+".json", `{"title":"Free composition","lang":"en"}`)
-			put(t, dir, source, `<section class="author-layout"><h1>Original story</h1></section><section><h2>Evidence</h2></section>`)
-			put(t, dir, "src/style.css", `.author-layout{color:#14532d;letter-spacing:0.01em}`)
-			c.run(t, true, "create", id, dir)
-			c.snapshot(t, dir)
-			c.run(t, true, "check", dir)
-			output := read(t, dir, "index.html")
-			requireContains(t, output, "Original story", ".author-layout{color:#14532d;letter-spacing:0.01em}", ":where(")
-			stamp := regexp.MustCompile(`name="blueprint:stamp" content="` + id + `:([^:]+):`).FindStringSubmatch(output)
-			if len(stamp) != 2 {
-				t.Fatal("missing compiler stamp")
-			}
-			raw := []byte(output)
-			start := time.Now()
-			for range 50 {
-				if !htmlkit.VerifyFastCheck(raw, id, stamp[1]) {
-					t.Fatal("valid compiler output rejected by VerifyFastCheck")
-				}
-			}
-			elapsed := time.Since(start) / 50
-			t.Logf("VerifyFastCheck: %s/op", elapsed)
-			tampered := strings.Replace(output, "Original story", "Changed story", 1)
-			if htmlkit.VerifyFastCheck([]byte(tampered), id, stamp[1]) {
-				t.Fatal("VerifyFastCheck accepted modified output")
-			}
-			put(t, dir, "index.html", tampered)
-			c.run(t, false, "check", dir)
-			put(t, dir, "index.html", output)
-			put(t, dir, source, `<section><h1>Changed source</h1></section>`)
-			c.run(t, false, "check", dir)
-			c.run(t, true, "create", id, dir)
-			c.run(t, true, "check", dir)
-			requireContains(t, read(t, dir, "index.html"), "Changed source")
-		})
-	}
-}
-
-func TestSlidesOpenThemeAndLocales(t *testing.T) {
-	for _, theme := range []string{"", "author-direction"} {
-		t.Run("theme="+theme, func(t *testing.T) {
-			c := isolated(t)
-			dir := filepath.Join(c.root, "slides")
-			cfg := map[string]any{"title": "Open deck", "lang": "en", "locales": []map[string]string{{"lang": "en", "label": "English"}, {"lang": "fr", "label": "French", "source": "fr.html"}}}
-			if theme != "" {
-				cfg["theme"] = theme
-			}
-			raw, err := json.Marshal(cfg)
-			if err != nil {
-				t.Fatal(err)
-			}
-			put(t, dir, "src/slides.json", string(raw))
-			put(t, dir, "src/slides.html", `<section><h1>English story</h1></section>`)
-			put(t, dir, "src/fr.html", `<section><h1>Histoire</h1></section>`)
-			put(t, dir, "src/style.css", `:root{--bp-accent:#14532d}`)
-			c.run(t, true, "create", "slides", dir)
-			c.run(t, true, "check", dir)
-			c.theme(t)
-			if theme != "" {
-				out := c.run(t, false, "create", "slides", dir, "--theme", "atelier")
-				requireContains(t, out, "conflicts with src/slides.json theme")
-				delete(cfg, "theme")
-				updated, err := json.Marshal(cfg)
-				if err != nil {
-					t.Fatal(err)
-				}
-				put(t, dir, "src/slides.json", string(updated))
-			}
-			c.run(t, true, "create", "slides", dir, "--theme", "atelier")
-			c.snapshot(t, dir)
-			requireContains(t, read(t, dir, "index.html"), `data-slides-lang="fr"`, "Histoire", "English story", "--bp-accent:#14532d", "Reveal.initialize")
-			put(t, dir, "src/fr.html", `<section>Changed translation</section>`)
-			c.run(t, false, "check", dir)
-		})
-	}
-}
-
-func TestArchiveAndBrokenLink(t *testing.T) {
+func TestSlidesBuildFastCheckAndLocales(t *testing.T) {
 	c := isolated(t)
 	c.theme(t)
-	dir := filepath.Join(c.root, "archive")
-	put(t, dir, "src/archive.json", `{"title":"System docs","lang":"en"}`)
-	put(t, dir, "src/docs/README.md", "# Welcome\n\nSee [setup](guides/setup.md).\n\n| Name | State |\n| --- | --- |\n| System | ~~old~~ |\n\n- [x] Ready\n")
+	dir := filepath.Join(c.root, "slides")
+	put(t, dir, "src/slides.json", `{"title":"Open deck","lang":"en","locales":[{"lang":"en","label":"English"},{"lang":"fr","label":"French","source":"fr.html"}]}`)
+	put(t, dir, "src/slides.html", `<section><h1>English story</h1></section>`)
+	put(t, dir, "src/fr.html", `<section><h1>Histoire</h1></section>`)
+	put(t, dir, "src/style.css", `:root{--bp-accent:#14532d}`)
+	c.run(t, true, "init", "--slides", dir)
+	c.run(t, true, "build", dir)
+	c.snapshot(t, dir)
+	c.run(t, true, "check", dir)
+
+	output := read(t, dir, "index.html")
+	requireContains(t, output, `data-slides-lang="fr"`, "Histoire", "English story", "--bp-accent:#14532d", "Reveal.initialize")
+	stamp := regexp.MustCompile(`name="blueprint:stamp" content="slides:([^:]+):`).FindStringSubmatch(output)
+	if len(stamp) != 2 {
+		t.Fatal("missing compiler stamp")
+	}
+	if !htmlkit.VerifyFastCheck([]byte(output), "slides", stamp[1]) {
+		t.Fatal("valid compiler output rejected by VerifyFastCheck")
+	}
+
+	tampered := strings.Replace(output, "English story", "Changed story", 1)
+	put(t, dir, "index.html", tampered)
+	c.run(t, false, "check", dir)
+	c.run(t, false, "build", dir)
+
+	put(t, dir, "index.html", output)
+	put(t, dir, "src/fr.html", `<section>Changed translation</section>`)
+	c.run(t, false, "check", dir)
+	c.run(t, true, "build", dir)
+	c.run(t, true, "check", dir)
+	requireContains(t, read(t, dir, "index.html"), "Changed translation")
+}
+
+func TestDocsMermaidLinksAndOutputsGuard(t *testing.T) {
+	c := isolated(t)
+	c.theme(t)
+	dir := filepath.Join(c.root, "docs")
+	put(t, dir, "src/docs.json", `{"title":"System docs","lang":"en"}`)
+	put(t, dir, "src/docs/README.md", "# Welcome\n\nSee [setup](guides/setup.md).\n\n| Name | State |\n| --- | --- |\n| System | ~~old~~ |\n\n- [x] Ready\n\n```mermaid\ngraph TD\nA-->B\n```\n")
 	put(t, dir, "src/docs/guides/setup.md", "# Setup\n\nUse the [home](../README.md).\n")
-	c.run(t, true, "create", "archive", dir)
+	c.run(t, true, "init", "--docs", dir)
+	c.run(t, true, "build", dir)
 	c.run(t, true, "check", dir)
 	c.snapshot(t, dir)
-	requireContains(t, read(t, dir, "index.html"), ":where(", "<table>", "<del>old</del>", `type="checkbox"`, "Setup")
+	requireContains(t, read(t, dir, "index.html"), ":where(", "<table>", "<del>old</del>", `type="checkbox"`, `<pre class="mermaid">`, "Setup")
 	requireContains(t, read(t, dir, "llms.txt"), "Welcome", "Setup")
 	requireContains(t, read(t, dir, "llms-full.txt"), "Use the", "Welcome")
+
+	put(t, dir, "llms.txt", "# Hand edited\n")
+	c.run(t, false, "build", dir)
+
 	put(t, dir, "src/docs/guides/setup.md", "# Setup\n\n[Missing](absent.md)\n")
-	c.run(t, false, "create", "archive", dir)
+	c.run(t, false, "build", dir)
 }
 
 func startPreview(t *testing.T, c cli, dir string) string {
@@ -361,16 +317,19 @@ func startPreview(t *testing.T, c cli, dir string) string {
 }
 
 func TestLivePreviewServer(t *testing.T) {
-	for _, id := range []string{"html", "archive"} {
+	for _, id := range []string{"page", "docs"} {
 		t.Run(id, func(t *testing.T) {
 			c := isolated(t)
 			c.theme(t)
 			dir := filepath.Join(c.root, id)
-			if id == "archive" {
-				put(t, dir, "src/archive.json", `{"title":"Preview docs","lang":"en"}`)
+			if id == "docs" {
+				put(t, dir, "src/docs.json", `{"title":"Preview docs","lang":"en"}`)
 				put(t, dir, "src/docs/README.md", "# Preview Docs\n\nLive reload check.\n")
+				c.run(t, true, "init", "--docs", dir)
+				c.run(t, true, "build", dir)
+			} else {
+				c.run(t, true, "init", dir)
 			}
-			c.run(t, true, "create", id, dir)
 			c.run(t, true, "check", dir)
 			c.snapshot(t, dir)
 			url := startPreview(t, c, dir)
@@ -408,10 +367,10 @@ func TestCLICommands(t *testing.T) {
 	}
 	tree := filepath.Join(c.root, "artifacts")
 	for i := range 21 {
-		c.run(t, true, "create", "html", filepath.Join(tree, fmt.Sprintf("artifact-%02d", i)))
+		c.run(t, true, "init", filepath.Join(tree, fmt.Sprintf("artifact-%02d", i)))
 	}
 	var projects []struct {
-		Preset    string
+		Kind      string
 		Path      string
 		ProjectID string `json:"projectId"`
 	}
@@ -421,88 +380,48 @@ func TestCLICommands(t *testing.T) {
 	}
 	seen := map[string]bool{}
 	for _, p := range projects {
-		if p.Preset != "html" || seen[p.Path] {
+		if p.Kind != "page" || seen[p.Path] {
 			t.Fatalf("invalid discovery: %+v", p)
 		}
 		seen[p.Path] = true
 	}
 }
 
-func TestPresetPinnedDefaultSkippedAndArchiveWin98Flow(t *testing.T) {
+func TestKindPinnedDefaultSkippedAndExternalDocsOutput(t *testing.T) {
 	c := isolated(t)
-	put(t, c.root, "config/themes/html-only/STYLE.md", "# HTML Only\nNeutral starter theme.\n")
-	put(t, c.root, "config/themes/html-only/theme.json", `{"preset":"html"}`)
-	c.run(t, true, "theme", "use", "html-only", "--json")
+	put(t, c.root, "config/themes/page-only/STYLE.md", "# Page Only\nNeutral starter theme.\n")
+	put(t, c.root, "config/themes/page-only/theme.json", `{"kind":"page"}`)
+	c.run(t, true, "theme", "use", "page-only", "--json")
 
-	htmlDir := filepath.Join(c.root, "html-page")
-	c.run(t, true, "create", "html", htmlDir)
-	htmlOut := read(t, htmlDir, "index.html")
-	requireContains(t, htmlOut, "--bp-bg: #ffffff;", "--bp-accent: #111111;")
-	if strings.Contains(htmlOut, "#326551") {
-		t.Fatal("html starter still contains personal green accent")
-	}
+	pageDir := filepath.Join(c.root, "page-demo")
+	c.run(t, true, "init", pageDir)
+	pageOut := read(t, pageDir, "index.html")
+	requireContains(t, pageOut, "--bp-bg: #ffffff;", "--bp-accent: #111111;")
 
-	archiveDir := filepath.Join(c.root, "archive-skip")
-	put(t, archiveDir, "src/archive.json", `{"title":"Neutral Archive","lang":"en"}`)
-	put(t, archiveDir, "src/docs/README.md", "# Hello\n\nBody.\n")
-	outArchive, errArchive := c.runSplit(t, true, "create", "archive", archiveDir)
-	requireContains(t, errArchive, "Skipped default theme html-only (does not apply to archive)")
-	if strings.Contains(outArchive, "Skipped default theme") || strings.Contains(outArchive, "Using theme:") {
-		t.Fatalf("unexpected stdout for skipped default theme:\n%s", outArchive)
+	docsDir := filepath.Join(c.root, "docs-skip")
+	put(t, docsDir, "src/docs.json", `{"title":"Neutral Docs","lang":"en"}`)
+	put(t, docsDir, "src/docs/README.md", "# Hello\n\nBody.\n")
+	outDocs, errDocs := c.runSplit(t, true, "init", "--docs", docsDir)
+	requireContains(t, errDocs, "Skipped default theme page-only (does not apply to docs)")
+	if strings.Contains(outDocs, "Skipped default theme") {
+		t.Fatalf("unexpected stdout for skipped default theme:\n%s", outDocs)
 	}
-	if _, err := os.Stat(filepath.Join(archiveDir, ".blueprint/theme")); !os.IsNotExist(err) {
-		t.Fatal("skipped default theme wrote snapshot to archive")
+	c.run(t, true, "build", docsDir)
+	if _, err := os.Stat(filepath.Join(docsDir, ".blueprint/theme")); !os.IsNotExist(err) {
+		t.Fatal("skipped default theme wrote snapshot to docs")
 	}
-	archiveHTML := read(t, archiveDir, "index.html")
-	for _, forbidden := range []string{"#c0c0c0", "#00ff00", "2px outset", "data-blueprint-theme="} {
-		if strings.Contains(archiveHTML, forbidden) {
-			t.Fatalf("neutral archive contains %q", forbidden)
-		}
-	}
-	c.run(t, false, "create", "archive", archiveDir, "--theme", "html-only")
-
-	slidesDir := filepath.Join(c.root, "slides-skip")
-	put(t, slidesDir, "src/slides.json", `{"title":"Neutral Slides","lang":"en"}`)
-	put(t, slidesDir, "src/slides.html", `<section><h1>Hello</h1></section>`)
-	outSlides, errSlides := c.runSplit(t, true, "create", "slides", slidesDir)
-	requireContains(t, errSlides, "Skipped default theme html-only (does not apply to slides)")
-	if strings.Contains(outSlides, "Skipped default theme") || strings.Contains(outSlides, "Using theme:") {
-		t.Fatalf("unexpected stdout for skipped default theme:\n%s", outSlides)
-	}
-	c.run(t, false, "create", "slides", slidesDir, "--theme", "html-only")
-
-	c.run(t, true, "create", "archive", archiveDir, "--theme", "win98-web")
-	c.run(t, true, "check", archiveDir)
-	requireContains(t, read(t, archiveDir, "index.html"), `data-blueprint-theme="win98-web"`, "#c0c0c0", "#00ff00", "2px outset")
-	url := startPreview(t, c, archiveDir)
-	res, err := http.Get(url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	previewRaw, err := io.ReadAll(res.Body)
-	res.Body.Close()
-	if err != nil {
-		t.Fatal(err)
-	}
-	requireContains(t, string(previewRaw), `data-blueprint-theme="win98-web"`, "#c0c0c0", "#00ff00", "2px outset")
-
-	c.run(t, true, "create", "archive", archiveDir, "--no-theme")
-	clearedHTML := read(t, archiveDir, "index.html")
-	for _, forbidden := range []string{"#c0c0c0", "#00ff00", "2px outset", "data-blueprint-theme="} {
-		if strings.Contains(clearedHTML, forbidden) {
-			t.Fatalf("archive after --no-theme still contains %q", forbidden)
-		}
-	}
+	c.run(t, false, "build", docsDir, "--theme", "page-only")
 
 	put(t, c.root, "config/themes/universal-theme/STYLE.md", "# Universal Theme\nNeutral editorial theme.\n")
 	put(t, c.root, "config/themes/universal-theme/theme.json", `{"mode":"light","palettes":{"light":{"surfaces":{"bg":"#f3f2f1","surface":"#ffffff"},"text":{"fg":"#0b0c0c","muted":"#505a5f"},"marks":{"border":"#6f777b","accent":"#1d70b8"}}}}`)
-	externalArchiveDir := filepath.Join(c.root, "archive-ext-src")
-	put(t, externalArchiveDir, "src/archive.json", `{"title":"External Output Archive","lang":"en"}`)
-	put(t, externalArchiveDir, "src/docs/README.md", "# Hello\n\nBody.\n")
-	externalOut := filepath.Join(c.root, "archive-ext-out", "index.html")
-	c.run(t, true, "create", "archive", externalArchiveDir, "--theme", "universal-theme", "--output", externalOut)
+	externalDocsDir := filepath.Join(c.root, "docs-ext-src")
+	put(t, externalDocsDir, "src/docs.json", `{"title":"External Output Docs","lang":"en"}`)
+	put(t, externalDocsDir, "src/docs/README.md", "# Hello\n\nBody.\n")
+	c.run(t, true, "init", "--docs", externalDocsDir)
+	externalOut := filepath.Join(c.root, "docs-ext-out", "index.html")
+	c.run(t, true, "build", externalDocsDir, "--theme", "universal-theme", "--output", externalOut)
 	requireContains(t, read(t, filepath.Dir(externalOut), "index.html"), `data-blueprint-theme="universal-theme"`, "--bp-bg:#f3f2f1;", "--bp-accent:#1d70b8;")
-	if _, err := os.Stat(filepath.Join(externalArchiveDir, ".blueprint/theme")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(externalDocsDir, ".blueprint/theme")); !os.IsNotExist(err) {
 		t.Fatal("external output left transient theme snapshot in source directory")
 	}
 }
