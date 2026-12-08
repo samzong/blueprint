@@ -53,7 +53,7 @@ func resolveBuildTheme(projectRoot string, ctx catalog.BuildContext, cfg archive
 		}
 		return plan, manifest.Theme.ID, css, js, nil
 	}
-	plan, err := themes.ResolveThemePlan(projectRoot, catalog.KindDocs, ctx.ThemeID, ctx.NoTheme)
+	plan, err := themes.ResolveThemePlanIn(themes.ProjectScopeForTarget(ctx.WorkingDir, projectRoot), projectRoot, catalog.KindDocs, ctx.ThemeID, ctx.NoTheme)
 	if err != nil {
 		return nil, "", "", "", err
 	}
@@ -74,7 +74,7 @@ func resolveBuildTheme(projectRoot string, ctx catalog.BuildContext, cfg archive
 		return nil, "", "", "", err
 	}
 	if cfg.Theme != "" {
-		trusted, err := themes.LoadTrustedTheme(cfg.Theme)
+		trusted, err := themes.LoadScopedTheme(themes.ProjectScopeForTarget(ctx.WorkingDir, projectRoot), cfg.Theme)
 		if err != nil {
 			if errors.Is(err, fs.ErrNotExist) {
 				if css, ok := themes.LegacyTokenCSS(cfg.Theme); ok {

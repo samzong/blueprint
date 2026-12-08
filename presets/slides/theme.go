@@ -44,7 +44,7 @@ func resolveTheme(ctx catalog.BuildContext, cfg Config) (string, string, string,
 	if ctx.ThemeID != "" {
 		if _, err := os.Lstat(snapshot); err != nil {
 			if errors.Is(err, os.ErrNotExist) {
-				if _, loadErr := themes.LoadTrustedTheme(ctx.ThemeID); errors.Is(loadErr, fs.ErrNotExist) {
+				if _, loadErr := themes.LoadScopedTheme(themes.ProjectScopeForTarget(ctx.WorkingDir, ctx.ProjectRoot), ctx.ThemeID); errors.Is(loadErr, fs.ErrNotExist) {
 					if css, ok := themes.LegacyTokenCSS(ctx.ThemeID); ok {
 						return ctx.ThemeID, css, "", "", nil
 					}
@@ -66,7 +66,7 @@ func resolveTheme(ctx catalog.BuildContext, cfg Config) (string, string, string,
 	if cfg.Theme == "" {
 		return "", "", "", "", nil
 	}
-	trusted, err := themes.LoadTrustedTheme(cfg.Theme)
+	trusted, err := themes.LoadScopedTheme(themes.ProjectScopeForTarget(ctx.WorkingDir, ctx.ProjectRoot), cfg.Theme)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			if css, ok := themes.LegacyTokenCSS(cfg.Theme); ok {

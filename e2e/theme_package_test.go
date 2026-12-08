@@ -113,3 +113,106 @@ func TestCustomThemesDirectoryLifecycle(t *testing.T) {
 		t.Fatalf("expected empty default store after reset: %+v", listed)
 	}
 }
+
+func TestProjectScopedThemesLifecycle(t *testing.T) {
+	c := isolated(t)
+	put(t, c.root, "config/themes/global-theme/THEME.md", "# Global Theme\nUser scoped.\n")
+	put(t, c.root, "config/themes/shared/THEME.md", "# Shared Global\nUser scoped.\n")
+	put(t, c.root, "config/themes/shared/theme.json", `{"version":"1.0.0","description":"Global version"}`)
+
+	c.run(t, true, "theme", "init", "draft-project")
+	draft := filepath.Join(c.root, "draft-project")
+	put(t, draft, "theme.json", strings.ReplaceAll(read(t, draft, "theme.json"), `"id": "draft-project"`, `"id": "shared"`))
+	put(t, draft, "theme.json", strings.ReplaceAll(read(t, draft, "theme.json"), `"version": "0.1.0"`, `"version": "2.0.0"`))
+	wantRoot, err := filepath.EvalSymlinks(c.root)
+	if err != nil {
+		wantRoot = c.root
+	}
+	var installed struct{ ID, Version, Directory string }
+	requireJSON(t, c.run(t, true, "theme", "install", draft, "--project", "--json"), &installed)
+	if installed.ID != "shared" || installed.Version != "2.0.0" || installed.Directory != filepath.Join(wantRoot, ".blueprint", "themes", "shared") {
+		t.Fatalf("unexpected project install: %+v", installed)
+	}
+
+	put(t, c.root, ".blueprint/themes/repo-brand/THEME.md", "# Repo Brand\nProject-only theme.\n")
+	put(t, c.root, ".blueprint/themes/repo-brand/theme.json", `{"version":"0.1.0","description":"Repository brand","mode":"light","palettes":{"light":{"surfaces":{"bg":"#ffffff"},"text":{"fg":"#111111"},"marks":{"accent":"#003399"}}}}`)
+	put(t, c.root, ".blueprint/themes/repo-brand/assets/theme.css", "@layer theme {:where(:root){--bg:#ffffff;--fg:#111111;--accent:#003399;}}\n")
+
+	var listed []struct {
+		ID      string `json:"id"`
+		Scope   string `json:"scope"`
+		Version string `json:"version"`
+		Valid   bool   `json:"valid"`
+	}
+	requireJSON(t, c.run(t, true, "theme", "list", "--json"), &listed)
+	byID := map[string]struct {
+		ID      string `json:"id"`
+		Scope   string `json:"scope"`
+		Version string `json:"version"`
+		Valid   bool   `json:"valid"`
+	}{}
+	for _, entry := range listed {
+		byID[entry.ID] = entry
+	}
+	if len(listed) != 3 || byID["global-theme"].Scope != "user" || byID["repo-brand"].Scope != "project" || byID["shared"].Scope != "project" || byID["shared"].Version != "2.0.0" {
+		t.Fatalf("unexpected scoped list: %+v", listed)
+	}
+
+	plainList := c.run(t, true, "theme", "list")
+	requireContains(t, plainList, "repo-brand (project)", "shared (project)", "global-theme")
+
+	var checkReport struct {
+		Pass   bool `json:"pass"`
+		Themes []struct {
+			ID    string `json:"id"`
+			Scope string `json:"scope"`
+			Valid bool   `json:"valid"`
+		} `json:"themes"`
+	}
+	requireJSON(t, c.run(t, true, "theme", "check", "--json"), &checkReport)
+	if !checkReport.Pass || len(checkReport.Themes) != 3 {
+		t.Fatalf("unexpected scoped check: %+v", checkReport)
+	}
+	requireJSON(t, c.run(t, true, "theme", "check", "repo-brand", "--json"), &checkReport)
+	if !checkReport.Pass || len(checkReport.Themes) != 1 || checkReport.Themes[0].Scope != "project" {
+		t.Fatalf("unexpected bare project theme check: %+v", checkReport)
+	}
+	requireJSON(t, c.run(t, true, "theme", "check", ".blueprint/themes/repo-brand", "--json"), &checkReport)
+	if !checkReport.Pass || len(checkReport.Themes) != 1 || checkReport.Themes[0].Scope != "project" {
+		t.Fatalf("unexpected path project theme check: %+v", checkReport)
+	}
+	c.run(t, false, "theme", "check", ".blueprint/themes/global-theme")
+
+	externalPage := filepath.Join(t.TempDir(), "external-page")
+	c.run(t, true, "init", externalPage, "--theme", "shared")
+	if !strings.Contains(read(t, externalPage, ".blueprint.json"), `"version": "1.0.0"`) {
+		t.Fatal("external init should use user scope, not CWD project override")
+	}
+	c.run(t, true, "theme", "sync", externalPage)
+	if !strings.Contains(read(t, externalPage, ".blueprint.json"), `"version": "1.0.0"`) {
+		t.Fatal("external sync should not read CWD project override")
+	}
+
+	useErr := c.run(t, false, "theme", "use", "repo-brand")
+	requireContains(t, useErr, "project-scoped")
+
+	c.run(t, true, "init", "page", "--theme", "repo-brand")
+	if !strings.Contains(read(t, c.root, "page/.blueprint.json"), `"id": "repo-brand"`) {
+		t.Fatal("project-scoped theme was not applied on init")
+	}
+	put(t, c.root, ".blueprint/themes/repo-brand/theme.json", strings.ReplaceAll(read(t, c.root, ".blueprint/themes/repo-brand/theme.json"), "0.1.0", "0.2.0"))
+	put(t, c.root, ".blueprint/themes/repo-brand/assets/theme.css", read(t, c.root, ".blueprint/themes/repo-brand/assets/theme.css")+"@layer theme {body{line-height:1.65}}\n")
+	c.run(t, true, "theme", "sync", "page")
+	if !strings.Contains(read(t, c.root, "page/assets/theme/theme.css"), "line-height:1.65") || !strings.Contains(read(t, c.root, "page/.blueprint.json"), "0.2.0") {
+		t.Fatal("theme sync did not update from .blueprint/themes")
+	}
+	c.run(t, true, "check", "page")
+
+	put(t, c.root, "deck/src/slides.json", `{"title":"Scoped Deck","theme":"repo-brand"}`)
+	put(t, c.root, "deck/src/slides.html", "<section><h1>Scoped</h1></section>")
+	c.run(t, true, "init", "--slides", "deck")
+	c.run(t, true, "build", "deck")
+	if !strings.Contains(read(t, c.root, "deck/index.html"), "--bp-accent:#003399") {
+		t.Fatal("slides build did not resolve project-scoped theme")
+	}
+}

@@ -36,7 +36,7 @@ When a user informally says "CSS", "theme", "skin", "look", or "style", treat it
 
 ## Create or rebuild
 
-First, run `blueprint theme list --json` and read `id`, `version`, `description`, `kind`, `mode`, `default`, and `valid`.
+First, run `blueprint theme list --json` and read `id`, `scope`, `version`, `description`, `kind`, `mode`, `default`, and `valid`.
 Follow [Theme selection](references/user-themes.md#select-a-theme-before-generation): reuse a valid compatible default whose description fits the task.
 Otherwise, recommend a fit and ask once with missing inputs below.
 Honor explicit Theme choices, existing snapshots, and one-off external references. Without a usable Theme, use the selected baseline.
@@ -134,7 +134,7 @@ Scaffold locally with `blueprint theme init <id|dir> [--kind page|slides|docs] [
 Draft and check the kit, then show the files before installation unless the exact Theme and destination are already authorized.
 Install the source or a `.bptheme` package, using `--force` only for authorized replacement. Set the default only when requested.
 
-Do not copy third-party logos or discover repository Themes.
+Do not copy third-party logos or scan repo paths outside `.blueprint/themes/`.
 
 ## Upgrade an Artifact
 
@@ -155,12 +155,7 @@ Treat an upgrade as a preservation-first semantic merge, not regeneration:
 - Discover: `blueprint list [--root <path>] [--deployed] [--json]`
 - Preview in browser: `blueprint preview <target> [--open] [--port <port>]` (or bare `bp <target>`)
 - Export SVG diagram: `blueprint export <file.svg|dir> --format svg|png [--output <path>]`
-- Inspect Themes: `blueprint theme list [--json]`, `blueprint theme check [id|dir] [--json]`
-- Create a local kit: `blueprint theme init <id|dir> [--kind page|slides|docs] [--mode light|dark|both]`
-- Select the default: `blueprint theme use <id>` or `blueprint theme use --clear`
-- Update a snapshot and managed page assets: `blueprint theme sync [target]`
-- Package: `blueprint theme pack [src-dir] [-o <file>.bptheme]`
-- Install: `blueprint theme install <file.bptheme|src-dir> [--force]`
+- Themes: `blueprint theme list|check|dir`, `init <id|dir>`, `use <id|--clear>`, `sync [target]`, `pack [dir]`, `install <src> [--project] [--force]`
 - Stored credentials (offline): `blueprint credentials <target> [--project <name>] [--name <worker>] [--json]`
 
 Themed pages use read-only `assets/theme/**` in `@layer theme` and unlayered `assets/custom.css` overrides without `!important`.

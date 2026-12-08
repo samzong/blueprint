@@ -20,7 +20,7 @@ The compiler owns the document wrapper, runtime, optional deck chrome, multi-loc
 
 `slides.json` requires `title`.
 `lang` is optional and defaults to `en`.
-`theme` is optional. Omit it to author custom aesthetics in `src/style.css` over the thin `:where(...)` `--bp-*` baseline, or apply a saved user Theme with CLI `--theme <id>`. If `slides.json` sets `"theme"`, it must name a valid saved user Theme in the active Themes directory (`blueprint theme dir`, default `~/.config/blueprint/themes/<id>/`). Unknown theme names fail compilation.
+`theme` is optional. Omit it to author custom aesthetics in `src/style.css` over the thin `:where(...)` `--bp-*` baseline, or apply a saved Theme with CLI `--theme <id>`. If `slides.json` sets `"theme"`, it must name a valid saved Theme in `./.blueprint/themes/<id>/` (project scope) or the active user Themes directory (`blueprint theme dir`, default `~/.config/blueprint/themes/<id>/`). Unknown theme names fail compilation.
 
 ```json
 {

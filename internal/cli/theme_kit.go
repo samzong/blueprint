@@ -34,7 +34,7 @@ func themeInitCommand(o Options) *cobra.Command {
 
 func (o Options) checkThemes(args []string) (*themes.ThemeCheckReport, error) {
 	if len(args) == 0 {
-		return themes.CheckUserThemes()
+		return themes.CheckThemes(o.CWD)
 	}
 	arg := args[0]
 	local := strings.ContainsAny(arg, "/\\") || strings.HasPrefix(arg, ".")
@@ -42,21 +42,24 @@ func (o Options) checkThemes(args []string) (*themes.ThemeCheckReport, error) {
 		if err := themes.AssertValidThemeID(arg); err != nil {
 			return nil, err
 		}
-		themesDir, err := themes.ResolveThemesDir()
+		exists, err := themes.HasScopedTheme(o.CWD, arg)
 		if err != nil {
 			return nil, err
 		}
-		if _, err := os.Lstat(filepath.Join(themesDir, arg)); err == nil || !os.IsNotExist(err) {
-			return themes.CheckUserThemes(arg)
+		if exists {
+			return themes.CheckThemes(o.CWD, arg)
 		}
 		if info, err := os.Lstat(o.path(arg)); err == nil && info.IsDir() {
 			local = true
 		}
 	}
 	if !local {
-		return themes.CheckUserThemes(arg)
+		return themes.CheckThemes(o.CWD, arg)
 	}
 	dir := o.path(strings.ReplaceAll(arg, "\\", "/"))
+	if o.CWD != "" && themes.IsValidThemeID(filepath.Base(dir)) && themes.IsDirectProjectThemesDir(filepath.Dir(dir), o.CWD) {
+		return themes.CheckProjectTheme(o.CWD, filepath.Base(dir))
+	}
 	theme, err := themes.LoadSourceTheme(dir)
 	entry := themes.ThemeCheckEntry{ID: filepath.Base(dir), Failures: []string{}}
 	if err != nil {
@@ -85,7 +88,7 @@ func themeSyncCommand(o Options) *cobra.Command {
 		if target.Project == nil {
 			return fmt.Errorf("theme sync requires a managed Artifact")
 		}
-		ref, err := themes.Sync(target.Project.Root)
+		ref, err := themes.SyncIn(o.CWD, target.Project.Root)
 		if err != nil {
 			return err
 		}

@@ -214,7 +214,11 @@ func publicAssetFiles(theme *ValidatedTheme) []ThemeFile {
 	return files
 }
 
-func Sync(project string) (result *workspace.ThemeRef, resultErr error) {
+func Sync(project string) (*workspace.ThemeRef, error) {
+	return SyncIn("", project)
+}
+
+func SyncIn(workingDir, project string) (result *workspace.ThemeRef, resultErr error) {
 	manifest, err := workspace.ReadManifest(project)
 	if err != nil {
 		return nil, err
@@ -236,7 +240,7 @@ func Sync(project string) (result *workspace.ThemeRef, resultErr error) {
 	if err := VerifySnapshot(project, manifest.Theme); err != nil {
 		return nil, err
 	}
-	theme, err := LoadTrustedTheme(manifest.Theme.ID)
+	theme, err := LoadScopedTheme(ProjectScopeForTarget(workingDir, project), manifest.Theme.ID)
 	if err != nil {
 		return nil, err
 	}

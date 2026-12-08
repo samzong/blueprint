@@ -5,16 +5,17 @@ Use a local user theme to reuse one visual system across all three Kinds: `page`
 ## Select a Theme before generation
 
 First, run `blueprint theme list --json` before collecting inputs or generating files.
-Read `id`, `version`, `description`, `kind`, `mode`, `default`, and `valid` for each installed Theme.
+Read `id`, `scope`, `version`, `description`, `kind`, `mode`, `default`, and `valid` for each installed Theme.
 Treat a missing `kind` as compatible with all three Kinds. Treat nullable metadata as unknown, not a match.
 Honor an explicit `--theme` or `--no-theme` and preserve a valid existing Artifact snapshot unless the user requests a change.
 For a one-off external visual reference, author project-local CSS and pass `--no-theme` for a new Artifact.
 Otherwise, select a Theme with this order:
 
-1. If a valid default matches the target Kind and its description fits the task, reuse that default.
-2. If several compatible Themes remain, or the default does not fit, recommend the best description match and ask for confirmation.
-3. If exactly one compatible Theme remains without a matching default, recommend it and ask for confirmation.
-4. If no usable Theme exists, use open aesthetics and the selected baseline. For a new Artifact, pass `--no-theme` to bypass an unsuitable default.
+1. If a valid project-scoped Theme (`scope: "project"`) matches the target Kind and its description fits the task, prefer it over user-scoped Themes.
+2. If a valid default matches the target Kind and its description fits the task, reuse that default.
+3. If several compatible Themes remain, or the default does not fit, recommend the best description match and ask for confirmation.
+4. If exactly one compatible Theme remains without a matching default, recommend it and ask for confirmation.
+5. If no usable Theme exists, use open aesthetics and the selected baseline. For a new Artifact, pass `--no-theme` to bypass an unsuitable default.
 
 A compact workbench does not fit a pitch page merely because both use `kind: "page"`.
 Combine Theme confirmation with missing inputs below in at most one blocking question.
@@ -22,9 +23,11 @@ Do not change the saved default as part of this selection.
 
 ## Theme Kit files and metadata
 
-Store installed Themes under the active Themes directory (`blueprint theme dir`), default `~/.config/blueprint/themes/<id>/`.
-Change the directory with `blueprint theme dir <path>`, reset it with `blueprint theme dir --clear`, or override it per process with `$BLUEPRINT_THEMES_DIR`.
-Never discover Themes from project repositories. Local source kits are checked or installed only through an explicit directory argument.
+Store project-scoped Themes under `./.blueprint/themes/<id>/` in the current directory (`scope: "project"`).
+Store user-scoped Themes under the active user Themes directory (`blueprint theme dir`), default `~/.config/blueprint/themes/<id>/` (`scope: "user"`).
+Project-scoped Themes override user-scoped Themes with the same ID.
+Change the user directory with `blueprint theme dir <path>`, reset it with `blueprint theme dir --clear`, or override it per process with `$BLUEPRINT_THEMES_DIR`.
+Do not scan arbitrary repository paths outside `./.blueprint/themes/`. Local source kits outside `./.blueprint/themes/` are checked or installed only through an explicit directory argument.
 A nonempty UTF-8 `THEME.md` is the only required file. Its body must remain nonempty after optional YAML frontmatter.
 `theme.json` and `THEME.md` each allow at most 256 KiB.
 
@@ -279,7 +282,7 @@ Avoid:
 ### Confirmation and check gate
 
 1. In a local source directory, use `theme init` and draft the kit. Show the proposed `THEME.md`, any optional `theme.json`, or the diff against an existing theme to the user.
-2. Unless the user already authorized the exact Theme and destination, wait for confirmation before installing into the active Themes directory (`blueprint theme dir`, default `~/.config/blueprint/themes/<id>/`).
+2. Unless the user already authorized the exact Theme and destination, wait for confirmation before installing into `./.blueprint/themes/<id>/` (`--project`) or the active user Themes directory (`blueprint theme dir`, default `~/.config/blueprint/themes/<id>/`).
 3. After authorization, install the source or package and run `blueprint theme check <id>` to make sure that structure, palette contrast (`text` >= 4.5:1 and `marks` >= 3.0:1), and CSS token parity pass.
 4. If the user asks to set the theme as the default user theme, run `blueprint theme use <id>`.
 

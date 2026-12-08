@@ -10,20 +10,22 @@ import (
 	"github.com/samzong/blueprint/internal/workspace"
 )
 
-func Install(source string, force bool) (*PackageResult, error) {
+func loadInstallSource(source string) (*ValidatedTheme, error) {
 	info, err := os.Lstat(filepath.Clean(source))
 	if err != nil {
 		return nil, err
 	}
-	var theme *ValidatedTheme
 	if info.IsDir() {
-		theme, err = LoadSourceTheme(source)
-	} else {
-		if filepath.Ext(source) != ".bptheme" {
-			return nil, fmt.Errorf("install requires a source directory or .bptheme file")
-		}
-		theme, err = readPackage(source)
+		return LoadSourceTheme(source)
 	}
+	if filepath.Ext(source) != ".bptheme" {
+		return nil, fmt.Errorf("install requires a source directory or .bptheme file")
+	}
+	return readPackage(source)
+}
+
+func Install(source string, force bool) (*PackageResult, error) {
+	theme, err := loadInstallSource(source)
 	if err != nil {
 		return nil, err
 	}
@@ -32,6 +34,23 @@ func Install(source string, force bool) (*PackageResult, error) {
 		return nil, err
 	}
 	defer store.Close()
+	return installLoadedTheme(store, themesDir, theme, force)
+}
+
+func InstallProject(workingDir, source string, force bool) (*PackageResult, error) {
+	theme, err := loadInstallSource(source)
+	if err != nil {
+		return nil, err
+	}
+	store, themesDir, err := openProjectThemesRoot(workingDir, true)
+	if err != nil {
+		return nil, err
+	}
+	defer store.Close()
+	return installLoadedTheme(store, themesDir, theme, force)
+}
+
+func installLoadedTheme(store *os.Root, themesDir string, theme *ValidatedTheme, force bool) (*PackageResult, error) {
 	lock := ".install-lock-" + theme.ID
 	if err := store.Mkdir(lock, 0700); err != nil {
 		return nil, fmt.Errorf("theme installation is locked: %w", err)

@@ -18,6 +18,7 @@ const (
 type BuildContext struct {
 	Context     context.Context
 	ProjectRoot string
+	WorkingDir  string
 	OutputPath  string
 	ThemeID     string
 	NoTheme     bool
