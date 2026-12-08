@@ -202,6 +202,9 @@ func unmanagedTarget(path string, isDir bool) (*target, error) {
 	if archive.HasMarkdownFiles(path) {
 		return &target{Path: path, Entry: path, Directory: true, Kind: kindMarkdown}, nil
 	}
+	if err := workspace.AssertSafeSiteDirectory(path); err != nil {
+		return nil, err
+	}
 	if svgName, err := diagram.FindDirectorySVG(path); err == nil {
 		return &target{Path: path, Entry: filepath.Join(path, svgName), Directory: true, Kind: kindSVG}, nil
 	} else if !errors.Is(err, fs.ErrNotExist) {

@@ -204,6 +204,11 @@ func exportCommand(o Options) *cobra.Command {
 		if err != nil {
 			return err
 		}
+		if t.Directory {
+			if err := workspace.AssertSafeSiteDirectory(t.Path); err != nil {
+				return err
+			}
+		}
 		targetPath := t.Path
 		if t.Project != nil {
 			targetPath = t.Project.Root

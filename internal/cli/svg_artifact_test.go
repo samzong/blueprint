@@ -153,11 +153,28 @@ func TestManagedSVGEntryFileTargetingAndBoundaries(t *testing.T) {
 	t.Setenv("USERPROFILE", fakeHome)
 	desktop := filepath.Join(fakeHome, "Desktop")
 	put(t, desktop, "loose.svg", sampleDiagramSVG)
+	put(t, desktop, "loose.png", "keep-user-png")
 	if code, _, errOut := runCLI(t, root, "check", desktop); code == 0 || !strings.Contains(errOut, "broad system or personal directory") {
 		t.Fatalf("expected broad directory refusal on desktop svg check, got code=%d err=%q", code, errOut)
 	}
 	if code, _, errOut := runCLI(t, root, "deploy", desktop, "--dry-run"); code == 0 || !strings.Contains(errOut, "broad system or personal directory") {
 		t.Fatalf("expected broad directory refusal on desktop svg deploy dry-run, got code=%d err=%q", code, errOut)
+	}
+	if code, _, errOut := runCLI(t, root, "export", desktop, "--format", "svg"); code == 0 || !strings.Contains(errOut, "broad system or personal directory") {
+		t.Fatalf("expected broad directory refusal on desktop svg export, got code=%d err=%q", code, errOut)
+	}
+	if _, err := os.Lstat(filepath.Join(desktop, "loose.export.svg")); !os.IsNotExist(err) {
+		t.Fatalf("desktop svg export should not write loose.export.svg, err=%v", err)
+	}
+	if code, _, errOut := runCLI(t, root, "export", desktop, "--format", "png"); code == 0 || !strings.Contains(errOut, "broad system or personal directory") {
+		t.Fatalf("expected broad directory refusal on desktop png export, got code=%d err=%q", code, errOut)
+	}
+	if got := string(mustRead(t, filepath.Join(desktop, "loose.png"))); got != "keep-user-png" {
+		t.Fatalf("desktop png export overwrote existing png: %q", got)
+	}
+	put(t, desktop, "second.svg", sampleDiagramSVG)
+	if code, _, errOut := runCLI(t, root, "check", desktop); code == 0 || !strings.Contains(errOut, "broad system or personal directory") {
+		t.Fatalf("expected broad directory refusal before scanning multiple desktop svgs, got code=%d err=%q", code, errOut)
 	}
 
 	multiDir := filepath.Join(root, "multi-svg")

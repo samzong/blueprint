@@ -46,6 +46,9 @@ func Export(ctx context.Context, targetPath string, format string, outputPath st
 	defaultStem := "diagram"
 
 	if info.IsDir() {
+		if err := workspace.AssertSafeSiteDirectory(absTarget); err != nil {
+			return "", err
+		}
 		defaultDir = absTarget
 		loadedDirSVG := false
 		if manifest, merr := workspace.ReadManifest(absTarget); merr == nil && manifest != nil && strings.EqualFold(filepath.Ext(manifest.Entry), ".svg") {
