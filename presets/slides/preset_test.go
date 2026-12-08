@@ -236,3 +236,45 @@ func TestSlidesThemeErrorsAndConflicts(t *testing.T) {
 		t.Fatalf("NoTheme should clear conflict: %v", err)
 	}
 }
+
+func TestSlidesCompilesThemeKitAssetsAndRejectsWrongKind(t *testing.T) {
+	cfgDir := t.TempDir()
+	t.Setenv("BLUEPRINT_CONFIG_DIR", cfgDir)
+	put(t, cfgDir, "themes/stage-kit/THEME.md", "# Stage Kit\n\nReusable slides kit.\n")
+	put(t, cfgDir, "themes/stage-kit/theme.json", `{"id":"stage-kit","version":"0.1.0","kind":"slides","palettes":{"light":{"surfaces":{"bg":"#f7f8fb"},"text":{"fg":"#10131a"},"marks":{"accent":"#0033ff"}}}}`)
+	put(t, cfgDir, "themes/stage-kit/assets/mark.svg", `<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>`)
+	put(t, cfgDir, "themes/stage-kit/assets/theme.css", `@layer theme { .stage-shell { background-image: url("./mark.svg"); } }`)
+	put(t, cfgDir, "themes/stage-kit/assets/theme.js", `document.documentElement.dataset.stageKit = "ok";`)
+
+	put(t, cfgDir, "themes/page-only/THEME.md", "# Page Only\n\nPage theme.\n")
+	put(t, cfgDir, "themes/page-only/theme.json", `{"id":"page-only","version":"0.1.0","kind":"page"}`)
+
+	h := slides.Handler{}
+	root := fixture(t, `{"title":"Stage Deck","theme":"stage-kit"}`, `<section><div class="stage-shell"><h1>Hello</h1></div></section>`)
+	entry, err := h.Build(catalog.BuildContext{ProjectRoot: root})
+	if err != nil {
+		t.Fatalf("slides build with stage-kit failed: %v", err)
+	}
+	content, err := os.ReadFile(entry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"@layer blueprint-runtime, theme;",
+		".stage-shell",
+		"data:image/svg+xml;base64,",
+		`document.documentElement.dataset.stageKit = "ok";`,
+	} {
+		if !bytes.Contains(content, []byte(want)) {
+			t.Fatalf("built slides HTML missing %q", want)
+		}
+	}
+	if bytes.Contains(content, []byte(`./mark.svg`)) {
+		t.Fatal("built slides HTML left relative theme asset URL un-inlined")
+	}
+
+	wrongKindRoot := fixture(t, `{"title":"Wrong Kind","theme":"page-only"}`, `<section><h1>Hello</h1></section>`)
+	if _, err := h.Build(catalog.BuildContext{ProjectRoot: wrongKindRoot}); err == nil || !strings.Contains(err.Error(), "targets page, not slides") {
+		t.Fatalf("expected kind mismatch error, got %v", err)
+	}
+}

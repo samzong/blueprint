@@ -24,7 +24,13 @@ func TestLegacyThemeTokenFallbackAndUserOverride(t *testing.T) {
 	put(t, slidesDir, "src/slides.json", `{"title":"Deck","lang":"en","theme":"dify-x"}`)
 	put(t, slidesDir, "src/slides.html", `<section><h1>Legacy Theme</h1></section>`)
 	succeed(t, root, "init", "--slides", slidesDir)
-	succeed(t, root, "build", slidesDir)
+	code, _, legacyErr := runCLI(t, root, "build", slidesDir)
+	if code != 0 {
+		t.Fatalf("legacy slides build failed: %s", legacyErr)
+	}
+	if !strings.Contains(legacyErr, "legacy theme dify-x provides base color tokens only") {
+		t.Fatalf("expected legacy fallback stderr notice, got %q", legacyErr)
+	}
 	built := string(mustRead(t, filepath.Join(slidesDir, "index.html")))
 	if !strings.Contains(built, "--bp-accent: #0033ff") {
 		t.Fatalf("expected legacy dify-x accent token in built slides HTML")
@@ -43,14 +49,18 @@ func TestLegacyThemeTokenFallbackAndUserOverride(t *testing.T) {
 
 	put(t, root, "config/themes/dify-x/THEME.md", "# Custom Dify-X\nUser theme override.\n")
 	put(t, root, "config/themes/dify-x/theme.json", `{"description":"Custom Dify-X","palettes":{"light":{"surfaces":{"bg":"#ffffff"},"text":{"fg":"#111111"},"marks":{"accent":"#aa1122"}}}}`)
+	put(t, root, "config/themes/dify-x/assets/theme.css", `@layer theme { .custom-dify-x { letter-spacing: 0.02em; } }`)
 	overrideDir := filepath.Join(root, "override-slides")
 	put(t, overrideDir, "src/slides.json", `{"title":"Override","lang":"en","theme":"dify-x"}`)
 	put(t, overrideDir, "src/slides.html", `<section><h1>Override</h1></section>`)
 	succeed(t, root, "init", "--slides", overrideDir)
 	succeed(t, root, "build", overrideDir)
 	overrideBuilt := string(mustRead(t, filepath.Join(overrideDir, "index.html")))
-	if !strings.Contains(overrideBuilt, "#aa1122") {
-		t.Fatalf("expected user theme dify-x to override legacy fallback")
+	if !strings.Contains(overrideBuilt, "#aa1122") || !strings.Contains(overrideBuilt, ".custom-dify-x") {
+		t.Fatalf("expected user theme dify-x palette and theme.css to override legacy fallback")
+	}
+	if _, err := os.Stat(filepath.Join(overrideDir, ".blueprint", "theme", "THEME.md")); err != nil {
+		t.Fatalf("expected installed config theme snapshot written on build: %v", err)
 	}
 
 	unknownDir := filepath.Join(root, "unknown-slides")

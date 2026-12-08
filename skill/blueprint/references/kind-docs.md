@@ -35,8 +35,8 @@ If `index.html`, `llms.txt`, or `llms-full.txt` is hand-edited, `blueprint build
 
 ## Styling
 
-The compiler provides a neutral `:where(...)` reader shell built on `--bp-*` custom properties (`--bp-bg`, `--bp-surface`, `--bp-muted`, `--bp-fg`, `--bp-border`, `--bp-accent`, `--bp-accent-fg`, `--bp-font-sans`, `--bp-font-mono`, and `--bp-radius`).
-When a user Theme is active via `--theme <id>` (or a compatible default Theme), the compiler injects `theme.json` `palettes` into zero-specificity `--bp-*` CSS custom properties automatically during `blueprint build` before `src/style.css`.
+The compiler provides a neutral `:where(...)` reader shell inside `@layer blueprint-runtime` built on `--bp-*` custom properties (`--bp-bg`, `--bp-surface`, `--bp-muted`, `--bp-fg`, `--bp-border`, `--bp-accent`, `--bp-accent-fg`, `--bp-font-sans`, `--bp-font-mono`, and `--bp-radius`).
+When a user Theme is active via `--theme <id>`, `docs.json` `"theme"`, or a compatible default Theme, `blueprint build` compiles `theme.json` `palettes`, `assets/theme.css` (with relative Theme assets inlined as data URIs), and optional `assets/theme.js` in `@layer theme` before unlayered `src/style.css`.
 Customize the reader appearance freely in `src/style.css` or pass `--theme <id>` for a user Theme.
 `src/style.css` rejects `file://` URLs, hidden paths, and `</style` tags.
 

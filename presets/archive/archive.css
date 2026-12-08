@@ -1,3 +1,5 @@
+@layer blueprint-runtime, theme;
+@layer blueprint-runtime {
 :where(:root) {
   --bp-bg: #f8fafc;
   --bp-surface: #ffffff;
@@ -63,4 +65,5 @@
   :where(.download-button, .agent-button, .filter input, .doc-button) { min-height: 44px; }
   :where(main) { padding: 16px; }
   :where(article) { padding: 20px; }
+}
 }

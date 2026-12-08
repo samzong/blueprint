@@ -44,6 +44,7 @@ func TestThemeKitLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	put(t, c.root, "config/themes/calm/assets/new.svg", "<svg/>")
+	put(t, c.root, "config/themes/calm/assets/theme.css", read(t, c.root, "config/themes/calm/assets/theme.css")+"\n@layer theme { .calm-kit-marker { background-image: url(\"./new.svg\"); } }\n")
 	c.run(t, true, "theme", "sync", "page")
 	var manifest struct {
 		Theme struct {
@@ -71,6 +72,18 @@ func TestThemeKitLifecycle(t *testing.T) {
 			t.Fatal("snapshot-only sync changed project-owned assets")
 		}
 		c.run(t, true, "build", kind)
+		built := read(t, c.root, kind+"/index.html")
+		for _, want := range []string{
+			"@layer blueprint-runtime, theme;",
+			".calm-kit-marker",
+			"data:image/svg+xml;base64,",
+			"document.documentElement.dataset.themeKit = 'loaded';",
+		} {
+			if !strings.Contains(built, want) {
+				t.Fatalf("%s built HTML missing %q", kind, want)
+			}
+		}
+		c.run(t, true, "check", kind)
 	}
 	c.run(t, true, "init", "bare", "--no-theme")
 	c.run(t, true, "check", "bare")
