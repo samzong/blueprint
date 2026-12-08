@@ -1,6 +1,9 @@
 # HTML baseline
 
-Use this baseline as the default visual and structural contract for unthemed `page` Artifacts when no active `.blueprint/theme/THEME.md` and no user visual reference applies.
+Use this baseline for unthemed reports, readers, data tables, and ordinary tools or dashboards without an external visual reference.
+For multi-chapter scroll-snap pitches, investor decks, and executive briefing pages, use [pitch pages](pitch-page.md).
+The sidebar omission and report typography below do not constrain those presentation pages.
+An active `.blueprint/theme/THEME.md` supplies the reusable visual system.
 The CLI injects no CSS, chrome, or JavaScript framework for `page`.
 Author the complete HTML, CSS, and optional JavaScript inside the Artifact directory.
 

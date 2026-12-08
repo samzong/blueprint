@@ -115,19 +115,35 @@ blueprint export diagram.svg --format png
 User Themes work across all three Kinds: `page`, `slides`, and `docs`.
 Store user Themes under `$BLUEPRINT_CONFIG_DIR/themes/<id>/` (default `~/.config/blueprint/themes/<id>/`).
 Only `THEME.md` is required.
-Optional `theme.json` declares `kind`, `mode`, `description`, `palettes`, and local `brand` metadata.
+A Theme Kit adds optional `theme.json` with `id`, SemVer `version`, `description`, `kind`, `mode`, `palettes`, and local `brand` metadata.
+Browser CSS, JavaScript, images, and fonts belong in `assets/**`. Metadata can fall back to YAML frontmatter in `THEME.md`.
 See [user Themes](skill/blueprint/references/user-themes.md) for the schema and contrast rules.
 
 ```bash
-blueprint theme list
+blueprint theme init ./my-theme --kind page --mode both
+blueprint theme check ./my-theme --json
+blueprint theme pack ./my-theme -o my-theme.bptheme
+blueprint theme install my-theme.bptheme
+blueprint theme list --json
 blueprint theme check my-theme
 blueprint theme use my-theme
-blueprint init --slides .local/talk --theme my-theme
+blueprint init .local/report --theme my-theme
+blueprint theme sync .local/report
 blueprint init .local/plain --no-theme
 blueprint theme use --clear
 ```
 
-Applying a Theme snapshots controlled files into `<output>/.blueprint/theme/`, records its ID and SHA-256 digest in `.blueprint.json`, and maps `theme.json` `palettes` into zero-specificity `--bp-*` custom properties across `slides` and `docs`.
+Applying a Theme snapshots controlled files into `<output>/.blueprint/theme/`, records its ID, version, and SHA-256 digest in `.blueprint.json`, and maps `theme.json` `palettes` into zero-specificity `--bp-*` custom properties across `slides` and `docs`.
+For pages, init exports managed `assets/theme/**`, links `theme.css` and optional deferred `theme.js`, and creates editable `assets/custom.css`.
+Reusable styles use `@layer theme`, so unlayered custom CSS wins without `!important`.
+`theme sync` rejects managed-file conflicts before writing and preserves `index.html` and `assets/custom.css` byte for byte.
+For `slides` and `docs`, run `blueprint build` after sync.
+`theme pack` writes deterministic `.bptheme` archives. `theme install` resolves internal IDs and requires `--force` to replace an installed Theme.
+
+The Skill reads installed descriptions first. It reuses a fitting compatible default or recommends a Theme and asks for confirmation.
+Scroll-snap pitches and briefing pages follow [pitch pages](skill/blueprint/references/pitch-page.md), with chapter navigation and display typography.
+Ordinary unthemed reports and dashboards follow the HTML baseline.
+
 Blueprint loads user Themes only from the user configuration directory via `--theme` or a compatible default Theme, never from untrusted project repositories.
 
 ### Acceptance and chart screening

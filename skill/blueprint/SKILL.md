@@ -18,10 +18,9 @@ Use the `blueprint` single-binary CLI for scaffolding, compilation, validation, 
 The installer also provides `bp` as a shorthand alias.
 Core verbs: `bp [target]` (direct live preview for managed projects, HTML, Markdown, or `.svg`), `bp init` (alias `new`), `bp build`, `bp preview`, `bp check`, `bp export`, `bp deploy` (with `--dry-run`, `--rm`, `login`, `logout`, `status`, `credentials`), `bp list`, and `bp theme`.
 Keep `blueprint` canonical in examples, `--version`, and `--help`.
-Handle intent, content, and visual judgment in the Skill.
 
-When present, use the repository `CONTEXT.md` as the canonical terminology source.
-A Kind selects the Artifact contract (`page`, `slides`, or `docs`), a Theme is a reusable visual-system contract (`THEME.md`), and CSS is an implementation mechanism.
+Use repository `CONTEXT.md` for canonical terminology.
+A Kind defines delivery (`page`, `slides`, `docs`). A Theme defines reusable visuals (`THEME.md`). CSS implements them.
 Compiled Kinds provide only a zero-specificity (`:where(...)`) `--bp-*` baseline so the coding agent owns the visual direction.
 When a user informally says "CSS", "theme", "skin", "look", or "style", treat it as a visual direction unless they explicitly request stylesheet work or name a saved user Theme.
 
@@ -36,6 +35,11 @@ When a user informally says "CSS", "theme", "skin", "look", or "style", treat it
 - Do not collect topic or Kind inputs for an existing-project or existing-file operation.
 
 ## Create or rebuild
+
+First, run `blueprint theme list --json` and read `id`, `version`, `description`, `kind`, `mode`, `default`, and `valid`.
+Follow [Theme selection](references/user-themes.md#select-a-theme-before-generation): reuse a valid compatible default whose description fits the task.
+Otherwise, recommend a fit and ask once with missing inputs below.
+Honor explicit Theme choices, existing snapshots, and one-off external references. Without a usable Theme, use the selected baseline.
 
 ### Collect inputs
 
@@ -53,7 +57,9 @@ Ask at most one blocking question and only for missing information that changes 
 | Standalone architecture diagram, system boundary, runtime topology, data flow | `<output>/<name>.svg` (`blueprint init <output>` + `check` / `preview` / `export`) |
 
 Route standalone HTML pages (including scroll-snap pitches, briefings, dashboards, interactive tools, and multi-file dossiers) to `page`.
-Use `<output>/.blueprint/theme/THEME.md` when recorded and valid, or [HTML baseline](references/html-baseline.md) when no visual direction is requested.
+Use `<output>/.blueprint/theme/THEME.md` when recorded and valid.
+For scroll-snap pitches, investor decks, and executive briefing pages, follow [pitch pages](references/pitch-page.md) alongside the active Theme.
+Use [HTML baseline](references/html-baseline.md) for ordinary unthemed reports and tools.
 When a `page` Artifact models a clickable concept or stateful workflow, follow the interactive flow rules in [rendered acceptance](references/rendered-acceptance.md).
 Implement simulated failure, input retention, error focus, retry without re-entry, and visible simulation boundaries.
 Do not add artificial failure states to read-only reports or static dashboards.
@@ -87,7 +93,8 @@ When rebuilding a legacy page or time-sensitive product story:
 
 | Target | References |
 |---|---|
-| `page` | `<output>/.blueprint/theme/THEME.md` ([user themes](references/user-themes.md)) when active, otherwise [HTML baseline](references/html-baseline.md), plus [rendered acceptance](references/rendered-acceptance.md) |
+| Report, reader, table, or ordinary tool `page` | Active `<output>/.blueprint/theme/THEME.md` ([user themes](references/user-themes.md)), otherwise [HTML baseline](references/html-baseline.md), plus [rendered acceptance](references/rendered-acceptance.md) |
+| Scroll-snap pitch or briefing `page` | [Pitch pages](references/pitch-page.md), active `<output>/.blueprint/theme/THEME.md` when present, plus [rendered acceptance](references/rendered-acceptance.md) |
 | `slides` | `<output>/.blueprint/theme/THEME.md` ([user themes](references/user-themes.md)) when active, otherwise [design system](references/design-system.md), plus [slides contract](references/kind-slides.md) |
 | `docs` | `<output>/.blueprint/theme/THEME.md` ([user themes](references/user-themes.md)) when active, otherwise [design system](references/design-system.md), plus [docs contract](references/kind-docs.md) |
 | `<file.svg>` | [diagram direction](references/architecture-diagrams.md), [SVG diagram contract](references/svg-diagram.md) |
@@ -98,7 +105,7 @@ When an Artifact contains charts, read [chart method](references/chart-method.md
 
 1. Run `blueprint --version`. Stop and request installation when unavailable; do not copy an old template as fallback.
 2. Write content according to the selected references:
-   - For `page`: run `blueprint init <output> [--theme <id> | --no-theme]`. Follow `<output>/.blueprint/theme/THEME.md` when `.blueprint.json` records `theme` and passes `blueprint check`, otherwise use [HTML baseline](references/html-baseline.md). Author `<output>/index.html` and local assets (add `.assetsignore` if local working notes live alongside multi-file assets), and run `blueprint check <output>`.
+   - For `page`: run `blueprint init <output> [--theme <id> | --no-theme]`. Follow `<output>/.blueprint/theme/THEME.md` when `.blueprint.json` records `theme` and passes `blueprint check`, otherwise use the selected page reference above. Keep `assets/theme/**` read-only and put overrides in `assets/custom.css`. Author `<output>/index.html` and local assets (add `.assetsignore` if local working notes live alongside multi-file assets), and run `blueprint check <output>`.
    - For `slides` or `docs`: run `blueprint init --slides <output>` or `blueprint init --docs <output>` (`--theme <id>` or `--no-theme` optional), write sources under `src/` (and optional `src/style.css`), then run:
 
      ```bash
@@ -123,9 +130,12 @@ Let `blueprint init` / `blueprint build` own `.blueprint.json`; never add, remov
 
 ## Create or extract a user theme
 
-Load [user themes](references/user-themes.md) when saving or extracting a reusable local user theme across any of the three Kinds (`page`, `slides`, `docs`).
-Draft `THEME.md` (the only required file), show proposed files for explicit confirmation before writing under `~/.config/blueprint/themes/<id>/`, then run `blueprint theme check <id>` and optional `blueprint theme use <id>`.
-Never copy third-party logos or auto-discover themes from project repositories.
+Follow [user themes](references/user-themes.md) to save a reusable Theme across Kinds.
+Scaffold locally with `blueprint theme init <id|dir> [--kind page|slides|docs] [--mode light|dark|both]`.
+Draft and check the kit, then show the files before installation unless the exact Theme and destination are already authorized.
+Install the source or a `.bptheme` package, using `--force` only for authorized replacement. Set the default only when requested.
+
+Do not copy third-party logos or discover repository Themes.
 
 ## Upgrade an Artifact
 
@@ -134,8 +144,10 @@ Treat an upgrade as a preservation-first semantic merge, not regeneration:
 1. Run `blueprint list --json` and `blueprint --version`; use `kind` to load references and treat `createdWith` as the last verified contract version.
 2. Inspect sources, output, and Git history; treat user content, branding, theme snapshots, CSS, and layout as owner-controlled.
 3. Preserve existing HTML/CSS/JS, `<output>/.blueprint/theme/`, and `.blueprint.json` theme metadata (`THEME.md` governs only while `theme` is recorded and passes `check`, unless `--theme` or `--no-theme` is passed). Report contract conflicts instead of overwriting.
-4. Patch existing scaffold sources or semantic sources cleanly, adding missing runtime, accessibility, or validator requirements around customizations.
-5. Run `blueprint check <target>`, check rendered behavior, inspect the diff for lost content or styling, and verify zero unintended regressions.
+4. For a saved Theme update, run `blueprint theme sync <target>` instead of copying over project files. Resolve managed-asset conflicts first.
+   Sync preserves HTML and custom CSS. The author owns asset links. Build compiled Kinds afterward.
+5. Patch existing scaffold sources or semantic sources cleanly, adding missing runtime, accessibility, or validator requirements around customizations.
+6. Run `blueprint check <target>`, check rendered behavior, inspect the diff for lost content or styling, and verify zero unintended regressions.
 
 ## Operate a project
 
@@ -144,8 +156,16 @@ Treat an upgrade as a preservation-first semantic merge, not regeneration:
 - Discover: `blueprint list [--root <path>] [--deployed] [--json]`
 - Preview in browser: `blueprint preview <target> [--open] [--port <port>]` (or bare `bp <target>`)
 - Export SVG diagram: `blueprint export <file.svg|dir> --format svg|png [--output <path>]`
-- User themes: `blueprint theme list [--json]`, `blueprint theme check [id] [--json]`, `blueprint theme use <id>|--clear`
+- Inspect Themes: `blueprint theme list [--json]`, `blueprint theme check [id|dir] [--json]`
+- Create a local kit: `blueprint theme init <id|dir> [--kind page|slides|docs] [--mode light|dark|both]`
+- Select the default: `blueprint theme use <id>` or `blueprint theme use --clear`
+- Update a snapshot and managed page assets: `blueprint theme sync [target]`
+- Package: `blueprint theme pack [src-dir] [-o <file>.bptheme]`
+- Install: `blueprint theme install <file.bptheme|src-dir> [--force]`
 - Stored credentials (offline): `blueprint credentials <target> [--project <name>] [--name <worker>] [--json]`
+
+Themed pages use read-only `assets/theme/**` in `@layer theme` and unlayered `assets/custom.css` overrides without `!important`.
+Managed edits block sync. Optional `theme.js` loads with `defer`.
 
 Preview uses the built-in `127.0.0.1` HTTP server with `fsnotify` watching and SSE live reload (`/__blueprint/events`).
 `--root <dir>` rejects broad directories such as `$HOME`, `/`, and `~/Downloads`.

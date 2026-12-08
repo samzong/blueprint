@@ -60,7 +60,9 @@ Save the returned measurements and a full-page screenshot at each size.
 Require `duplicateIds.length === 0`.
 For every entry in `svgChecks`, require `svgOverflows.length === 0` and `textOverlaps.length === 0`.
 If `minScale` is present on a static SVG, require `minScale >= 0.9` and `maxScale <= 1.15`.
-Verify `typography.distinctFontSizeCount <= 5` and check `typography.bodyFontSize`, `typography.h1FontSize`, and `typography.h2FontSize` against the active `.blueprint/theme/THEME.md` or [HTML baseline](html-baseline.md).
+For ordinary unthemed reports, require `typography.distinctFontSizeCount <= 5` and the sizes in [HTML baseline](html-baseline.md).
+For themed pages, compare body and heading sizes with the active `.blueprint/theme/THEME.md`.
+For scroll-snap pitches and briefings, use the display scale in [pitch pages](pitch-page.md) or the active Theme instead of the report ceiling.
 
 ## Active THEME.md geometric and visual fidelity checks
 
@@ -85,8 +87,25 @@ Do not claim complete contrast acceptance while any FAIL or unresolved item rema
 Repeat the measurements, commands, and screenshots after interaction state changes.
 
 Both probes composite ancestor backgrounds over white in a one-pixel sRGB canvas, then composite foreground alpha to produce opaque hex values.
-Uncovered background boxes, images, gradients, SVG paint servers, filters, blending, opacity, masks, pseudo-elements, overlaps, native controls, canvas, frames, and shadow roots become unresolved.
+Uncovered backgrounds, images, gradients, paint servers, filters, blending, visible opacity, masks, possible overlays, and unsupported text surfaces become unresolved.
+The DOM probe narrows three common false positives:
+
+- Pseudo-elements without visual output do not add an unresolved item. Empty decoration confined to normal flow does not count as a text overlay.
+- Text under a stationary `opacity: 0` and `pointer-events: none` ancestor is excluded. Inspect the visible hover or focus state separately.
+- Fixed `nav`, `[role="navigation"]`, `.deck-rail`, and `.mobile-deck-nav` shells are screened for actual overlap and paint order.
+
+The navigation exception is not a blanket pass. Painted occlusion, uncertain translucent backgrounds, and generated pseudo-element text still require inspection.
+A fixed frosted top bar can retain a filter-related unresolved item. Resolve its actual rendered colors and state instead of discarding the item.
 Inspect screenshots for closed shadow roots, spotlight shadows, pseudo-element overlays, slotted text, clipped backgrounds, negative `z-index` layers, clipping, hidden text, text effects, and canvas defaults.
+
+## Scroll-snap pitch and briefing acceptance
+
+At both viewport sizes, inspect the first, middle, and final chapters with all navigation modes stopped.
+Exercise top links, `.deck-rail`, `.deck-rail-tip` hover and focus, and narrow `.mobile-deck-nav` controls.
+Make sure that current-chapter state follows clicks, manual scrolling, and keyboard navigation.
+Test fullscreen entry and exit, autoplay start and stop, and reduced motion when those controls exist.
+Make sure that fixed navigation does not cover text and that tall narrow chapters remain fully reachable.
+Use the active Theme or [pitch pages](pitch-page.md) for display hierarchy, rather than shrinking titles to a report scale.
 
 ## Interactive flows and simulated actions
 

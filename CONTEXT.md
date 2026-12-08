@@ -44,6 +44,12 @@ The CLI maps `palettes` into zero-specificity (`:where(:root)`) `--bp-*` propert
 
 The executable acceptance path is `go test ./e2e -run 'TestThemeKitLifecycle|TestThemeSyncConflictClosure|TestThemePackageLifecycle'`. These tests isolate configuration with `BLUEPRINT_CONFIG_DIR`, create a local Theme Kit, validate it, initialize a page, sync a saved update, and check conflict rejection. They also cover preservation of adopted HTML and custom CSS. Test directories are disposable and removed by the Go test runner.
 
+The Skill first reads `blueprint theme list --json` and uses validity, Kind compatibility, descriptions, and the default to select a Theme.
+A compatible default whose description fits the task is reused. Otherwise, the Skill recommends a fit and requests confirmation when a usable Theme exists.
+Explicit Theme choices and one-off external visual references take precedence over this recommendation.
+Scroll-snap pitches and executive briefing pages remain `page` Artifacts. Their Skill route uses viewport chapters and presentation navigation.
+The report baseline does not constrain their chapter rails or display typography. This route adds no Kind, Preset, compiler chrome, or built-in Theme.
+
 ### Visual direction
 
 A requested visual outcome authored directly in project HTML or `src/style.css` without requiring catalog promotion.
