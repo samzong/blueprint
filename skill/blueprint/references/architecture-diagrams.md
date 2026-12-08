@@ -4,9 +4,11 @@ The user should be able to say “draw an architecture diagram” and receive a 
 
 ## Start from system truth
 
-Trace the actual entrypoints, runtime flow, storage, public surfaces, external dependencies, and ownership boundaries. Use current code and accepted architecture documents; ordinary README prose is supporting evidence. Choose one altitude and omit facts that do not help its message.
+Trace the actual entrypoints, runtime flow, storage, public surfaces, external dependencies, and ownership boundaries. Use current code and accepted architecture documents; ordinary README prose is supporting evidence. When refreshing an existing architecture diagram, draw the current system state from scratch instead of carrying forward historical migration or cleanup framing.
 
-Write a conclusion-led title. Keep paths, commands, protocols, versions, and ownership labels exact. An arrow must mean data flow, invocation, dependency, or ownership transition; remove decorative connectors.
+The requester is the author, not the target reader. Identify who the diagram is for and what background knowledge they bring; unless maintainer internals are requested, target developers who have not read the source code—explain mechanisms by cause and effect, omit third-party library names, internal helper identifiers, and low-level flags, and keep at most top-level directory anchors.
+
+Choose one altitude and omit facts that do not help its message. Write a conclusion-led title and keep node copy to scannable short phrases (at most two brief lines per item, never multi-sentence paragraphs). An arrow must mean data flow, invocation, dependency, or ownership transition; remove decorative connectors.
 
 ## Shared visual DNA
 

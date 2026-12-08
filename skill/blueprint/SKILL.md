@@ -45,7 +45,7 @@ Honor explicit Theme choices, existing snapshots, and one-off external reference
 
 Ask at most one blocking question and only for missing information that changes the output:
 
-1. **Topic**: what the Artifact must communicate.
+1. **Topic and reader**: what to communicate, who reads it, and their background knowledge. The caller is the author, not the reader; avoid author-only internal context.
 2. **Output directory**: default Artifacts the owner inspects to `.local/<slug>` in the repository. Ask only for standalone-project locations. Put disposable scratch outside the repository and `.local/` in a temporary directory (`mktemp -d`), and delete it when finished.
 3. **Target type**: infer it when exactly one row matches.
 
@@ -56,7 +56,6 @@ Ask at most one blocking question and only for missing information that changes 
 | Searchable Markdown library, research corpus, knowledge base, technical docs site with `llms.txt` | `docs` (`blueprint init --docs`) |
 | Standalone architecture diagram, system boundary, runtime topology, data flow | `<output>/<name>.svg` (`blueprint init <output>` + `check` / `preview` / `export`) |
 
-Route standalone HTML pages (including scroll-snap pitches, briefings, dashboards, interactive tools, and multi-file dossiers) to `page`.
 Use `<output>/.blueprint/theme/THEME.md` when recorded and valid.
 For scroll-snap pitches, investor decks, and executive briefing pages, follow [pitch pages](references/pitch-page.md) alongside the active Theme.
 Use [HTML baseline](references/html-baseline.md) for ordinary unthemed reports and tools.
@@ -64,7 +63,7 @@ When a `page` Artifact models a clickable concept or stateful workflow, follow t
 Implement simulated failure, input retention, error focus, retry without re-entry, and visible simulation boundaries.
 Do not add artificial failure states to read-only reports or static dashboards.
 
-Ask for the audience or delivery form only when multiple rows or none match.
+Ask once when multiple target rows or none match, or when an unclear reader persona would change vocabulary, omitted internals, or density.
 
 For standalone architecture diagrams, inspect the live system, choose the layout, and draw a complete `<name>.svg` with `data-blueprint-diagram="true"` without asking for visual parameters.
 When embedding a diagram inside a `page`, `slides`, or `docs` Artifact, validate and visually inspect the SVG first, then embed it directly or export PNG/SVG with `blueprint export`.
