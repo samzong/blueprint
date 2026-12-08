@@ -241,7 +241,7 @@ func (o Options) deployTarget(ctx context.Context, cmd *cobra.Command, t *target
 	var token string
 	var resolved delivery.Account
 	accountResolved := false
-	if !cfg.DryRun && previous != nil && previous.Credentials != nil {
+	if !cfg.DryRun && !cfg.NoTrack && previous != nil && previous.Credentials != nil && worker == previous.WorkerName {
 		reportStatus("Checking Cloudflare account...")
 		var err error
 		token, resolved, err = o.resolveAccountWithToken(ctx, requestedAccount)
@@ -257,22 +257,30 @@ func (o Options) deployTarget(ctx context.Context, cmd *cobra.Command, t *target
 			}
 			legacyAccountID = legacy.ID
 		}
-		if _, err := workspace.SaveCredentials(legacyAccountID, previous.WorkerName, *previous.Credentials); err != nil {
+		existingCred, err := workspace.ReadCredentials(legacyAccountID, previous.WorkerName)
+		if err != nil {
 			return nil, false, err
+		}
+		if existingCred == nil {
+			if _, err := workspace.SaveCredentials(legacyAccountID, previous.WorkerName, *previous.Credentials); err != nil {
+				return nil, false, err
+			}
 		}
 		migrated := *previous
 		isProtected := true
 		migrated.Protected, migrated.Account, migrated.Credentials = &isProtected, legacyAccountID, nil
-		if !cfg.NoTrack && t.Project != nil {
+		if t.Project != nil {
 			if err := workspace.RecordDeployment(t.Project.Root, migrated); err != nil {
 				return nil, false, err
 			}
-		}
-		if t.Project != nil {
 			t.Project.Manifest.Deployment = &migrated
 		}
 		previous = &migrated
-		fmt.Fprintln(o.Err, "Migrated legacy credentials to the local credential store. Rotate credentials if the manifest was committed.")
+		if existingCred == nil {
+			fmt.Fprintln(o.Err, "Migrated legacy credentials to the local credential store. Rotate credentials if the manifest was committed.")
+		} else {
+			fmt.Fprintln(o.Err, "Cleared legacy inline credentials from .blueprint.json (kept existing local credential store entry).")
+		}
 	}
 	reportStatus(fmt.Sprintf("Preparing %s...", worker))
 	stage, err := os.MkdirTemp("", "blueprint-deploy-")
@@ -333,6 +341,9 @@ func (o Options) deployTarget(ctx context.Context, cmd *cobra.Command, t *target
 		}
 		if stored != nil {
 			credentials = &delivery.Credentials{Username: stored.Username, Password: stored.Password}
+			protected = true
+		} else if previous != nil && previous.Credentials != nil && previous.WorkerName == worker && (previous.Account == "" || previous.Account == resolved.ID || previous.Account == resolved.Name) {
+			credentials = &delivery.Credentials{Username: previous.Credentials.Username, Password: previous.Credentials.Password}
 			protected = true
 		}
 	}
