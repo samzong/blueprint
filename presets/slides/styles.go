@@ -21,7 +21,7 @@ func readAsset(name string) string {
 }
 
 func runtimeCSS() string {
-	return "@layer blueprint-runtime{" + readAsset("vendor/reveal/reset.css") + readAsset("vendor/reveal/reveal.css") + "}"
+	return "@layer blueprint-runtime, theme;\n@layer blueprint-runtime{" + readAsset("vendor/reveal/reset.css") + readAsset("vendor/reveal/reveal.css") + "\n" + baseCSS + "}"
 }
 
 const revealScript = `const deck=Reveal.initialize({width:1920,height:1080,hash:true,plugins:[RevealNotes],controls:true,progress:true,center:false,keyboard:{70:null}});

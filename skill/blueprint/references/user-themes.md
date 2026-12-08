@@ -136,8 +136,11 @@ Short hex expands to six digits, and comparisons ignore hex letter case.
 Conflicting declarations within a CSS mode fail.
 Missing CSS declarations do not fail this parity check.
 
-For `slides` and `docs`, the CLI emits every declared `theme.json` palette key as `--<key>` and maps `bg`, `surface`, `fg`, `muted`, `border`, and `accent` (or explicit `bp-*` keys) into zero-specificity `--bp-*` CSS custom properties automatically during `blueprint build`.
+For `slides` and `docs`, `blueprint build` emits every declared `theme.json` palette key as `--<key>` inside `@layer theme`, maps `bg`, `surface`, `fg`, `muted`, `border`, and `accent` (or explicit `bp-*` keys) into `--bp-*` properties, compiles `assets/theme.css` with relative local Theme assets inlined as data URIs, and embeds `assets/theme.js` when present.
+Built-in runtime baselines live in `@layer blueprint-runtime` ahead of `@layer theme`, so Theme rules override runtime defaults and unlayered `src/style.css` overrides Theme rules without `!important`.
 Use those token names in `theme.json` and `THEME.md` so compiled Kinds receive every `--bp-*` override without falling back to default shell colors.
+If `src/slides.json` or `src/docs.json` names an installed user Theme and the project has no snapshot yet, `blueprint build` snapshots it into `.blueprint/theme/` and records it in `.blueprint.json`.
+Legacy token IDs (`dify-x`, `paper-mint`, `briefing`, `win98-web`) inject base color tokens only when no user Theme with that ID exists, and `blueprint build` prints a notice on stderr.
 For `page`, init exports browser assets to managed `assets/theme/` and records their SHA-256 digests in `.blueprint.json`.
 New themed pages link `assets/theme/theme.css` before editable `assets/custom.css` and load `assets/theme/theme.js` with `defer` when present.
 Palette variables and base defaults use `@layer theme`. Put Artifact-specific overrides in unlayered `assets/custom.css`.

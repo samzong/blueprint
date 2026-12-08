@@ -147,12 +147,15 @@ func (h *Handler) Build(ctx catalog.BuildContext) (string, error) {
 		return "", err
 	}
 
-	plan, activeThemeID, themeCSS, err := resolveBuildTheme(projectRoot, ctx, cfg)
+	plan, activeThemeID, themeCSS, themeJS, err := resolveBuildTheme(projectRoot, ctx, cfg)
 	if err != nil {
 		return "", err
 	}
 	if closingStylePattern.MatchString(themeCSS) {
 		return "", fmt.Errorf("theme CSS contains </style")
+	}
+	if closingScriptPattern.MatchString(themeJS) {
+		return "", fmt.Errorf("theme script contains </script")
 	}
 
 	entryFile := filepath.Join(projectRoot, "index.html")
@@ -184,7 +187,7 @@ func (h *Handler) Build(ctx catalog.BuildContext) (string, error) {
 	}
 	hashFiles := append(append([]string(nil), sourceFiles...), themeFiles...)
 
-	built, err := buildArchive(projectRoot, cfg, docs, hashFiles, customCSS, runtimeJS, activeThemeID, themeCSS)
+	built, err := buildArchive(projectRoot, cfg, docs, hashFiles, customCSS, runtimeJS, activeThemeID, themeCSS, themeJS)
 	if err != nil {
 		return "", err
 	}
@@ -397,7 +400,7 @@ func sha256Hex(b []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func buildArchive(projectRoot string, cfg archiveConfig, docs []ArchiveDocument, hashFiles []string, customCSS string, runtimeJS string, themeID string, themeCSS string) (builtArchive, error) {
+func buildArchive(projectRoot string, cfg archiveConfig, docs []ArchiveDocument, hashFiles []string, customCSS string, runtimeJS string, themeID string, themeCSS string, themeJS string) (builtArchive, error) {
 	sourceHash, err := htmlkit.ComputeSourceHash(projectRoot, hashFiles)
 	if err != nil {
 		return builtArchive{}, err
@@ -427,6 +430,9 @@ func buildArchive(projectRoot string, cfg archiveConfig, docs []ArchiveDocument,
 	}
 	styleBlock := "<style>\n" + strings.Join(styleParts, "\n") + "\n</style>"
 	scriptBlock := "<script>\nconst ARCHIVE = " + payloadJSON + ";\n" + runtimeJS + "\n</script>"
+	if strings.TrimSpace(themeJS) != "" {
+		scriptBlock += "\n<script>\n" + strings.TrimSpace(themeJS) + "\n</script>"
+	}
 
 	llmsIndex, llmsFull := buildAgentDocuments(cfg, docs)
 	llmsTxtBytes := []byte(llmsIndex)

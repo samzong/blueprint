@@ -325,3 +325,47 @@ func TestDocsUserThemesAndStageMarkdown(t *testing.T) {
 		t.Fatal("StageMarkdown missing rendered mermaid block")
 	}
 }
+
+func TestDocsCompilesThemeKitAssetsAndRejectsWrongKind(t *testing.T) {
+	cfgDir := t.TempDir()
+	t.Setenv("BLUEPRINT_CONFIG_DIR", cfgDir)
+	writeTestFile(t, cfgDir, "themes/docs-kit/THEME.md", "# Docs Kit\n\nReusable docs kit.\n")
+	writeTestFile(t, cfgDir, "themes/docs-kit/theme.json", `{"id":"docs-kit","version":"0.1.0","kind":"docs","palettes":{"light":{"surfaces":{"bg":"#f8fafc"},"text":{"fg":"#0f172a"},"marks":{"accent":"#0033ff"}}}}`)
+	writeTestFile(t, cfgDir, "themes/docs-kit/assets/icon.svg", `<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>`)
+	writeTestFile(t, cfgDir, "themes/docs-kit/assets/theme.css", `@layer theme { .docs-banner { background-image: url("./icon.svg"); } }`)
+	writeTestFile(t, cfgDir, "themes/docs-kit/assets/theme.js", `document.documentElement.dataset.docsKit = "ok";`)
+
+	writeTestFile(t, cfgDir, "themes/page-only/THEME.md", "# Page Only\n\nPage theme.\n")
+	writeTestFile(t, cfgDir, "themes/page-only/theme.json", `{"id":"page-only","version":"0.1.0","kind":"page"}`)
+
+	root := t.TempDir()
+	writeTestFile(t, root, "src/docs.json", `{"title":"Kit Docs","theme":"docs-kit"}`)
+	writeTestFile(t, root, "src/docs/README.md", "# Kit Docs\n\nBody.\n")
+
+	h := New()
+	entry, err := h.Build(catalog.BuildContext{Context: context.Background(), ProjectRoot: root})
+	if err != nil {
+		t.Fatalf("docs build with docs-kit failed: %v", err)
+	}
+	htmlBytes, err := os.ReadFile(entry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"@layer blueprint-runtime, theme;",
+		".docs-banner",
+		"data:image/svg+xml;base64,",
+		`document.documentElement.dataset.docsKit = "ok";`,
+	} {
+		if !strings.Contains(string(htmlBytes), want) {
+			t.Fatalf("built docs HTML missing %q", want)
+		}
+	}
+
+	wrongRoot := t.TempDir()
+	writeTestFile(t, wrongRoot, "src/docs.json", `{"title":"Wrong Kind","theme":"page-only"}`)
+	writeTestFile(t, wrongRoot, "src/docs/README.md", "# Wrong\n\nBody.\n")
+	if _, err := h.Build(catalog.BuildContext{Context: context.Background(), ProjectRoot: wrongRoot}); err == nil || !strings.Contains(err.Error(), "targets page, not docs") {
+		t.Fatalf("expected docs kind mismatch error, got %v", err)
+	}
+}

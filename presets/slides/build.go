@@ -165,12 +165,12 @@ func buildSlides(ctx catalog.BuildContext) (string, error) {
 		brand.Logos = append(brand.Logos, Logo{Src: cfg.BrandLogo})
 	}
 	d := Document{Config: cfg, Brand: brand}
-	var sourceCSS string
-	d.ThemeID, sourceCSS, d.ThemeMetadata, err = resolveTheme(ctx, cfg)
+	var sourceCSS, themeJS string
+	d.ThemeID, sourceCSS, themeJS, d.ThemeMetadata, err = resolveTheme(ctx, cfg)
 	if err != nil {
 		return "", err
 	}
-	d.CSS = []string{runtimeCSS(), baseCSS, sourceCSS}
+	d.CSS = []string{runtimeCSS(), sourceCSS}
 	if style, err := readFile(root, "src/style.css"); err == nil {
 		if !portableCSS(style) {
 			return "", fmt.Errorf("src/style.css: external URLs and imports are not portable")
@@ -238,6 +238,9 @@ func buildSlides(ctx catalog.BuildContext) (string, error) {
 		return "", fmt.Errorf("slides: locales must include the configured language %q", cfg.Lang)
 	}
 	d.Scripts = []string{readAsset("vendor/reveal/reveal.js"), readAsset("vendor/reveal/notes.js"), revealScript}
+	if themeJS != "" {
+		d.Scripts = append(d.Scripts, themeJS)
+	}
 	for i := range d.Brand.Logos {
 		markup := `<img src="` + html.EscapeString(d.Brand.Logos[i].Src) + `">`
 		inlined, refs, err := htmlkit.InlineLocalImages([]byte(markup), roots)

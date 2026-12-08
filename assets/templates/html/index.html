@@ -5,12 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>__PROJECT_TITLE__</title>
 <style>
+@layer theme {
 :where(:root) { __BASE_TOKENS__font-family: system-ui, sans-serif; color: var(--bp-fg); background: var(--bp-bg); }
 :where(body) { margin: 0; }
 :where(main) { max-width: 52rem; margin: 12vh auto; padding: 2rem; }
 :where(h1) { font-size: clamp(2rem, 6vw, 4rem); line-height: 1.08; letter-spacing: -.04em; }
 :where(p) { max-width: 38rem; line-height: 1.7; color: var(--bp-muted); }
 :where(a) { color: var(--bp-accent); text-underline-offset: .2em; }
+}
 </style>
 __THEME_HEAD__</head>
 <body>

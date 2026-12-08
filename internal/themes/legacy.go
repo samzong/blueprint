@@ -16,5 +16,5 @@ func LegacyTokenCSS(id string) (string, bool) {
 	default:
 		return "", false
 	}
-	return fmt.Sprintf(":where(:root) {\n  --bp-bg: %s;\n  --bp-fg: %s;\n  --bp-accent: %s;\n  --bp-font-sans: %s;\n}\n", background, foreground, accent, font), true
+	return fmt.Sprintf("@layer theme {\n:where(:root) {\n  --bp-bg: %s;\n  --bp-fg: %s;\n  --bp-accent: %s;\n  --bp-font-sans: %s;\n}\n}\n", background, foreground, accent, font), true
 }
