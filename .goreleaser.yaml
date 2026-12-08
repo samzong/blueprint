@@ -2,6 +2,9 @@ version: 2
 
 project_name: blueprint
 
+git:
+  prerelease_suffix: "-"
+
 builds:
   - id: blueprint
     main: ./cmd/blueprint
