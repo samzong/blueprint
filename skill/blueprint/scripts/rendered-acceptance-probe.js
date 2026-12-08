@@ -75,7 +75,9 @@
   const hasGeneratedContent = content => content && content !== "none" && content !== "normal" &&
     content !== '""' && content !== "''";
   const hasPaint = style => alpha(style.backgroundColor) > 0 || style.backgroundImage !== "none" ||
-    style.boxShadow !== "none" || ["Top", "Right", "Bottom", "Left"].some(side =>
+    style.boxShadow !== "none" || (style.borderImageSource && style.borderImageSource !== "none") ||
+    (parseFloat(style.outlineWidth) > 0 && style.outlineStyle !== "none" && alpha(style.outlineColor) > 0) ||
+    ["Top", "Right", "Bottom", "Left"].some(side =>
       parseFloat(style["border" + side + "Width"]) > 0 &&
       alpha(style["border" + side + "Color"]) > 0);
   const hidden = new WeakMap();
@@ -109,8 +111,11 @@
       !element.matches("img, svg, canvas, video, iframe, input, textarea, select") &&
       !Array.from(element.childNodes).some(node => node.nodeType === Node.TEXT_NODE && node.textContent.trim()) &&
       ["::before", "::after"].every(pseudo => {
-        const content = getComputedStyle(element, pseudo).content;
-        return !content || content === "none" || content === "normal";
+        const pseudoStyle = getComputedStyle(element, pseudo);
+        const content = pseudoStyle.content;
+        return !content || content === "none" || content === "normal" || pseudoStyle.display === "none" ||
+          (!hasGeneratedContent(content) && !hasPaint(pseudoStyle) && pseudoStyle.filter === "none" &&
+           (!pseudoStyle.backdropFilter || pseudoStyle.backdropFilter === "none"));
       });
   };
   const textAbove = (element, other, rect, bounds) => {
@@ -191,6 +196,9 @@
             pseudoStyle.float === "none" && !style.display.includes("grid") &&
             ["Top", "Right", "Bottom", "Left"].every(side => parseFloat(pseudoStyle["margin" + side]) >= 0);
           if ((!inNormalFlow && hasPaint(pseudoStyle)) || pseudoStyle.boxShadow !== "none" ||
+              (parseFloat(pseudoStyle.outlineWidth) > 0 && pseudoStyle.outlineStyle !== "none" &&
+               alpha(pseudoStyle.outlineColor) > 0) ||
+              (pseudoStyle.borderImageSource && pseudoStyle.borderImageSource !== "none") ||
               (pseudoStyle.backdropFilter && pseudoStyle.backdropFilter !== "none")) {
             reasons.add("pseudo-element background");
           }
