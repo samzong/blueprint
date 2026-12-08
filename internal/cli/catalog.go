@@ -134,7 +134,7 @@ func themeCommand(o Options) *cobra.Command {
 		return nil
 	}}
 	use.Flags().BoolVar(&clear, "clear", false, "Clear the default Theme")
-	cmd.AddCommand(list, check, use, themeInitCommand(o), themeSyncCommand(o))
+	cmd.AddCommand(list, check, use, themeInitCommand(o), themeSyncCommand(o), themePackCommand(o), themeInstallCommand(o))
 	return cmd
 }
 

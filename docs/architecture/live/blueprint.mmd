@@ -17,7 +17,7 @@ flowchart TB
 
     subgraph CLI["blueprint / bp Single Static Binary (Go, CGO_ENABLED=0)"]
         direction TB
-        Entry["CLI & Dual-Mode UX<br/>cmd/blueprint · bp [target] · init [new] · build · preview · check · export · deploy [--dry-run] · list · theme init/check/list/use/sync<br/>cobra + fang/v2 · bubbletea/v2 minimal TUI · sacred index.html ownership · disk-only preview & deploy"]:::cli
+        Entry["CLI & Dual-Mode UX<br/>cmd/blueprint · bp [target] · init [new] · build · preview · check · export · deploy [--dry-run] · list · theme init/check/list/use/sync/pack/install<br/>cobra + fang/v2 · bubbletea/v2 minimal TUI · sacred index.html ownership · disk-only preview & deploy"]:::cli
         Catalog["Kind Registry (internal/catalog)<br/>Handler interface: Init · Build · Check · SourceHash<br/>Closed Kinds: page · slides (Reveal.js) · docs (goldmark + Mermaid)"]:::cli
         Workspace["Workspace & Themes (internal/workspace · themes · palette)<br/>os.Root boundary · schemaVersion 1 (.blueprint.json kind + legacy preset read)<br/>Vite dist/ resolution · mount-safe pruned index · OKLab/CVD · THEME.md frontmatter + theme.json id/version<br/>Theme Kit browser asset allowlist · portable CSS · no host scripts"]:::cli
         HtmlSvg["Validation & Diagrams (internal/htmlkit · diagram · svgkit)<br/>tdewolff/parse/v2 CSS/URL · x/net/html · blueprint:stamp & blueprint:outputs<br/>.svg init adoption + standalone check/preview/export · wazero AOT resvg.wasm + CJK font check"]:::cli
@@ -41,7 +41,10 @@ flowchart TB
 
     ThemeKit["User Theme Kit<br/>THEME.md + optional theme.json id/version<br/>assets/** browser files"]:::catalog
     ThemeLayers["Page Theme layers<br/>.blueprint/theme/ snapshot + version<br/>assets/theme/ managed SHA-256 exports<br/>assets/custom.css project override"]:::artifact
-    ThemeKit -->|"init scaffolds locally · check validates"| Workspace
+    ThemeKit -->|"init scaffolds locally · check validates · install collects source"| Workspace
+    ThemePackage[".bptheme deterministic Zip<br/>THEME.md · theme.json · assets/**<br/>64 files · 10 MiB · strict paths and file modes"]:::catalog
+    Workspace -->|"pack validates · sorts · fixes timestamps"| ThemePackage
+    ThemePackage -->|"install validates · bounded reads · stages atomic replacement"| Workspace
     Workspace -->|"init copies · sync checks conflicts then replaces"| ThemeLayers
     ThemeLayers -->|"disk files · zero build"| Delivery
 
