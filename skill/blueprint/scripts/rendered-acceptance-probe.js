@@ -72,8 +72,61 @@
     }
     return "html > " + parts.join(" > ");
   };
+  const hasGeneratedContent = content => content && content !== "none" && content !== "normal" &&
+    content !== '""' && content !== "''";
+  const hasPaint = style => alpha(style.backgroundColor) > 0 || style.backgroundImage !== "none" ||
+    style.boxShadow !== "none" || ["Top", "Right", "Bottom", "Left"].some(side =>
+      parseFloat(style["border" + side + "Width"]) > 0 &&
+      alpha(style["border" + side + "Color"]) > 0);
+  const hidden = new WeakMap();
+  const stationaryHidden = element => {
+    if (!element) return false;
+    if (!hidden.has(element)) {
+      const style = styleOf(element);
+      hidden.set(element, (Number(style.opacity) === 0 && style.pointerEvents === "none") ||
+        stationaryHidden(element.parentElement));
+    }
+    return hidden.get(element);
+  };
+  const navigation = new WeakMap();
+  const fixedNavigation = element => {
+    if (!element) return null;
+    if (!navigation.has(element)) navigation.set(element,
+      element.matches('nav, [role="navigation"], .deck-rail, .mobile-deck-nav') &&
+      styleOf(element).position === "fixed" ? element : fixedNavigation(element.parentElement));
+    return navigation.get(element);
+  };
+  const inFlow = element => {
+    for (let current = element; current; current = current.parentElement) {
+      if (["absolute", "fixed", "sticky"].includes(styleOf(current).position)) return false;
+    }
+    return true;
+  };
+  const emptyNavigationShell = element => {
+    const style = styleOf(element);
+    return !hasPaint(style) && style.filter === "none" &&
+      (!style.backdropFilter || style.backdropFilter === "none") &&
+      !element.matches("img, svg, canvas, video, iframe, input, textarea, select") &&
+      !Array.from(element.childNodes).some(node => node.nodeType === Node.TEXT_NODE && node.textContent.trim()) &&
+      ["::before", "::after"].every(pseudo => {
+        const content = getComputedStyle(element, pseudo).content;
+        return !content || content === "none" || content === "normal";
+      });
+  };
+  const textAbove = (element, other, rect, bounds) => {
+    const left = Math.max(rect.left, bounds.left, 0), right = Math.min(rect.right, bounds.right, innerWidth);
+    const top = Math.max(rect.top, bounds.top, 0), bottom = Math.min(rect.bottom, bounds.bottom, innerHeight);
+    if (left >= right || top >= bottom) return false;
+    return [0.1, 0.5, 0.9].every(x => [0.1, 0.5, 0.9].every(y => {
+      const stack = document.elementsFromPoint(left + (right - left) * x, top + (bottom - top) * y);
+      const foreground = stack.findIndex(item => item === element || element.contains(item));
+      const background = stack.indexOf(other);
+      return foreground >= 0 && background > foreground;
+    }));
+  };
   const elements = Array.from(document.querySelectorAll("body *")).filter(visible);
-  const layouts = elements.map(element => ({ element, rects: box(element).rects }));
+  const contrastElements = elements.filter(element => !stationaryHidden(element));
+  const layouts = contrastElements.map(element => ({ element, rects: box(element).rects }));
   const pairs = new Map();
   const unresolved = new Map();
   const recordUnresolved = (element, sample, reasons) => {
@@ -131,14 +184,25 @@
         if (alpha(pseudoStyle.backgroundColor) > 0 || pseudoStyle.backgroundImage !== "none") reasons.add("pseudo-element background");
       }
       for (const pseudo of ["::before", "::after"]) {
-        const content = getComputedStyle(current, pseudo).content;
-        if (content && content !== "none" && content !== "normal") reasons.add("pseudo-element");
+        const pseudoStyle = getComputedStyle(current, pseudo);
+        if (hasGeneratedContent(pseudoStyle.content)) reasons.add("pseudo-element");
+        else if (pseudoStyle.content === '""' || pseudoStyle.content === "''") {
+          const inNormalFlow = pseudoStyle.position === "static" && pseudoStyle.transform === "none" &&
+            pseudoStyle.float === "none" && !style.display.includes("grid") &&
+            ["Top", "Right", "Bottom", "Left"].every(side => parseFloat(pseudoStyle["margin" + side]) >= 0);
+          if (!inNormalFlow && hasPaint(pseudoStyle)) reasons.add("pseudo-element background");
+        }
       }
     }
-    const overlaps = layouts.some(({ element: other, rects: boxes }) => other !== element &&
-      boxes.some(box => rects.some(rect => box.width > 0 && box.height > 0 &&
-        box.left < rect.right && box.right > rect.left && box.top < rect.bottom && box.bottom > rect.top)) &&
-      !other.contains(element));
+    const nav = fixedNavigation(element);
+    const overlaps = layouts.some(({ element: other, rects: boxes }) => {
+      if (other === element || other.contains(element)) return false;
+      const otherNav = fixedNavigation(other);
+      if (otherNav && otherNav !== nav && emptyNavigationShell(other)) return false;
+      return boxes.some(bounds => rects.some(rect => bounds.width > 0 && bounds.height > 0 &&
+        bounds.left < rect.right && bounds.right > rect.left && bounds.top < rect.bottom && bounds.bottom > rect.top &&
+        !(nav && !otherNav && inFlow(other) && textAbove(element, other, rect, bounds))));
+    });
     if (overlaps) reasons.add("overlapping element");
     if (!context) reasons.add("sRGB canvas unavailable");
     if (reasons.size) {
@@ -178,13 +242,13 @@
     const node = walker.currentNode;
     const element = node.parentElement;
     const sample = node.textContent.trim().replace(/\s+/g, " ").slice(0, 80);
-    if (!sample || !visible(element) || element.closest("script, style, noscript, template, svg, canvas, iframe, input, textarea, select")) continue;
+    if (!sample || !visible(element) || stationaryHidden(element) || element.closest("script, style, noscript, template, svg, canvas, iframe, input, textarea, select")) continue;
     const range = document.createRange();
     range.selectNodeContents(node);
     const rects = Array.from(range.getClientRects()).filter(rect => rect.width > 0 && rect.height > 0);
     if (rects.length) measure(element, sample, rects, styleOf(element).color);
   }
-  for (const element of elements) {
+  for (const element of contrastElements) {
     const style = styleOf(element);
     if (style.display === "list-item") {
       const marker = getComputedStyle(element, "::marker");
@@ -200,7 +264,7 @@
     }
     for (const pseudo of ["::before", "::after"]) {
       const content = getComputedStyle(element, pseudo).content;
-      if (content && content !== "none" && content !== "normal") {
+      if (hasGeneratedContent(content)) {
         recordUnresolved(element, content.slice(0, 80), ["generated pseudo-element text"]);
       }
     }
