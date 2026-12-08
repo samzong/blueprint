@@ -63,15 +63,17 @@ func ResolveThemePlan(projectRoot string, kind catalog.Kind, themeFlag string, n
 	}
 	theme, err := LoadTrustedTheme(id)
 	if err != nil {
-		if css, legacy := LegacyTokenCSS(id); legacy {
-			if fromDefault && kind != catalog.KindPage {
-				plan.SkippedDefaultID = id
+		if errors.Is(err, fs.ErrNotExist) {
+			if css, legacy := LegacyTokenCSS(id); legacy {
+				if fromDefault && kind != catalog.KindPage {
+					plan.SkippedDefaultID = id
+					return plan, nil
+				}
+				plan.AnnouncedThemeID = id
+				plan.TokenCSS = css
+				plan.RemoveSnapshot = true
 				return plan, nil
 			}
-			plan.AnnouncedThemeID = id
-			plan.TokenCSS = css
-			plan.RemoveSnapshot = true
-			return plan, nil
 		}
 		return nil, fmt.Errorf("%w; clear the default theme or pass --no-theme", err)
 	}

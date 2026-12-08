@@ -189,3 +189,121 @@ func TestSymlinkAssetsIgnoreFailsClosed(t *testing.T) {
 		t.Fatalf("expected symlink .assetsignore to fail closed on deploy --dry-run, got code=%d err=%q", code, errOut)
 	}
 }
+
+func TestLegacySlidesInlineCredentialsNoDeadlock(t *testing.T) {
+	root := isolated(t)
+	t.Setenv("CLOUDFLARE_API_TOKEN", "test-api-token")
+	dir := filepath.Join(root, "legacy-slides-protected")
+	put(t, dir, "src/slides.json", `{"title":"Deck","lang":"en"}`)
+	put(t, dir, "src/slides.html", `<section><h1>V1</h1></section>`)
+	succeed(t, root, "init", "--slides", dir)
+	succeed(t, root, "build", dir)
+
+	writeLegacyCredManifest := func() {
+		manifest, err := workspace.ReadManifest(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rawObj := map[string]any{
+			"schemaVersion": manifest.SchemaVersion,
+			"projectId":     manifest.ProjectID,
+			"name":          manifest.Name,
+			"entry":         manifest.Entry,
+			"createdWith":   "0.2.0",
+			"preset":        "slides",
+			"deployment": map[string]any{
+				"account":    "Test Account",
+				"provider":   "cloudflare-workers",
+				"url":        "https://slides-legacy.test-sub.workers.dev",
+				"workerName": "slides-legacy",
+				"credentials": map[string]string{
+					"username": "slides-user",
+					"password": "slides-password",
+				},
+			},
+		}
+		b, err := json.MarshalIndent(rawObj, "", "  ")
+		if err != nil {
+			t.Fatal(err)
+		}
+		put(t, dir, ".blueprint.json", string(b)+"\n")
+	}
+
+	writeLegacyCredManifest()
+	put(t, dir, "src/slides.html", `<section><h1>V2 Offline Build</h1></section>`)
+	succeed(t, root, "build", dir)
+	afterOfflineBuild, err := workspace.ReadManifest(dir)
+	if err != nil || afterOfflineBuild.Deployment == nil || afterOfflineBuild.Deployment.Credentials == nil {
+		t.Fatalf("offline build should preserve unmigrated inline credentials until deploy: %+v err=%v", afterOfflineBuild, err)
+	}
+
+	put(t, dir, "src/slides.html", `<section><h1>V3 Stale Deploy Migration</h1></section>`)
+	service := &cfService{}
+	server := httptest.NewServer(service)
+	defer server.Close()
+	targetURL, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := &http.Client{Transport: cfTransport{base: server.Client().Transport, target: targetURL}}
+	var out, errOut bytes.Buffer
+	code := Execute(context.Background(), []string{"deploy", dir}, Options{
+		CWD:        root,
+		In:         strings.NewReader(""),
+		Out:        &out,
+		Err:        &errOut,
+		APIBaseURL: server.URL + "/client/v4",
+		HTTPClient: client,
+	})
+	if code == 0 || !strings.Contains(errOut.String(), "stale build") {
+		t.Fatalf("expected stale build error after migrating credentials, got code=%d err=%q", code, errOut.String())
+	}
+	migrated, err := workspace.ReadManifest(dir)
+	if err != nil || migrated.Deployment == nil || migrated.Deployment.Protected == nil || !*migrated.Deployment.Protected || migrated.Deployment.Credentials != nil {
+		t.Fatalf("expected credentials migrated before stale build failure, got %+v err=%v", migrated, err)
+	}
+	succeed(t, root, "build", dir, "--no-theme")
+	out.Reset()
+	errOut.Reset()
+	code = Execute(context.Background(), []string{"deploy", dir}, Options{
+		CWD:        root,
+		In:         strings.NewReader(""),
+		Out:        &out,
+		Err:        &errOut,
+		APIBaseURL: server.URL + "/client/v4",
+		HTTPClient: client,
+	})
+	if code != 0 || service.username != "slides-user" || service.password != "slides-password" {
+		t.Fatalf("expected post-migration deploy to succeed with preserved Basic Auth, got code=%d user=%q pass=%q err=%q", code, service.username, service.password, errOut.String())
+	}
+}
+
+func TestBrokenUserThemeMatchingLegacyIDNotSwallowedAndInitRejectsLegacy(t *testing.T) {
+	root := isolated(t)
+	initDir := filepath.Join(root, "init-legacy")
+	if code, _, errOut := runCLI(t, root, "init", "--slides", initDir, "--theme", "dify-x"); code == 0 || !strings.Contains(errOut, "legacy token theme") {
+		t.Fatalf("expected init --theme dify-x to fail with clear guidance, got code=%d err=%q", code, errOut)
+	}
+
+	put(t, root, "config/themes/dify-x/STYLE.md", "# Broken Dify-X\n")
+	put(t, root, "config/themes/dify-x/theme.json", `{invalid json`)
+
+	slidesDir := filepath.Join(root, "broken-slides")
+	put(t, slidesDir, "src/slides.json", `{"title":"Deck","lang":"en","theme":"dify-x"}`)
+	put(t, slidesDir, "src/slides.html", `<section><h1>Test</h1></section>`)
+	succeed(t, root, "init", "--slides", slidesDir)
+	if code, _, _ := runCLI(t, root, "build", slidesDir); code == 0 {
+		t.Fatal("expected broken user theme dify-x in slides config to fail instead of falling back")
+	}
+	if code, _, _ := runCLI(t, root, "build", slidesDir, "--theme", "dify-x"); code == 0 {
+		t.Fatal("expected broken user theme dify-x via --theme to fail instead of falling back")
+	}
+
+	docsDir := filepath.Join(root, "broken-docs")
+	put(t, docsDir, "src/docs.json", `{"title":"Docs","lang":"en","theme":"dify-x"}`)
+	put(t, docsDir, "src/docs/README.md", "# Docs\n\nBody.\n")
+	succeed(t, root, "init", "--docs", docsDir)
+	if code, _, _ := runCLI(t, root, "build", docsDir); code == 0 {
+		t.Fatal("expected broken user theme dify-x in docs config to fail instead of falling back")
+	}
+}

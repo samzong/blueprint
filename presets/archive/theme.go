@@ -68,10 +68,13 @@ func resolveBuildTheme(projectRoot string, ctx catalog.BuildContext, cfg archive
 	if cfg.Theme != "" {
 		trusted, err := themes.LoadTrustedTheme(cfg.Theme)
 		if err != nil {
-			if css, ok := themes.LegacyTokenCSS(cfg.Theme); ok {
-				return plan, cfg.Theme, css, nil
+			if errors.Is(err, fs.ErrNotExist) {
+				if css, ok := themes.LegacyTokenCSS(cfg.Theme); ok {
+					return plan, cfg.Theme, css, nil
+				}
+				return nil, "", "", fmt.Errorf("docs config references unknown user theme %q; check \"blueprint theme list\" or remove \"theme\"", cfg.Theme)
 			}
-			return nil, "", "", fmt.Errorf("docs config references unknown user theme %q; check \"blueprint theme list\" or remove \"theme\"", cfg.Theme)
+			return nil, "", "", err
 		}
 		return plan, trusted.ID, themes.PaletteTokenCSS(trusted.Metadata.Palettes), nil
 	}

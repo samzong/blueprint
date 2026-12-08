@@ -45,8 +45,12 @@ func resolveTheme(ctx catalog.BuildContext, cfg Config) (string, string, string,
 	if ctx.ThemeID != "" {
 		if _, err := os.Lstat(snapshot); err != nil {
 			if errors.Is(err, os.ErrNotExist) {
-				if css, ok := themes.LegacyTokenCSS(ctx.ThemeID); ok {
-					return ctx.ThemeID, css, "", nil
+				if _, loadErr := themes.LoadTrustedTheme(ctx.ThemeID); errors.Is(loadErr, fs.ErrNotExist) {
+					if css, ok := themes.LegacyTokenCSS(ctx.ThemeID); ok {
+						return ctx.ThemeID, css, "", nil
+					}
+				} else if loadErr != nil {
+					return "", "", "", loadErr
 				}
 			}
 			return "", "", "", fmt.Errorf("theme %q requires a verified project snapshot", ctx.ThemeID)
@@ -66,10 +70,13 @@ func resolveTheme(ctx catalog.BuildContext, cfg Config) (string, string, string,
 	}
 	trusted, err := themes.LoadTrustedTheme(cfg.Theme)
 	if err != nil {
-		if css, ok := themes.LegacyTokenCSS(cfg.Theme); ok {
-			return cfg.Theme, css, "", nil
+		if errors.Is(err, fs.ErrNotExist) {
+			if css, ok := themes.LegacyTokenCSS(cfg.Theme); ok {
+				return cfg.Theme, css, "", nil
+			}
+			return "", "", "", fmt.Errorf("src/slides.json references unknown user theme %q; check \"blueprint theme list\" or remove \"theme\" from src/slides.json", cfg.Theme)
 		}
-		return "", "", "", fmt.Errorf("src/slides.json references unknown user theme %q; check \"blueprint theme list\" or remove \"theme\" from src/slides.json", cfg.Theme)
+		return "", "", "", err
 	}
 	metadata, _ := json.Marshal(trusted.Metadata)
 	return trusted.ID, themes.PaletteTokenCSS(trusted.Metadata.Palettes), string(metadata), nil

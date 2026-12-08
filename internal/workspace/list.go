@@ -156,7 +156,7 @@ func readProjectSummary(root *os.Root, fullPath string) ProjectSummary {
 	if deployment := manifest.Deployment; deployment != nil {
 		summary.Deployed = true
 		summary.URL = &deployment.URL
-		protected = deployment.Protected != nil && *deployment.Protected
+		protected = deployment.Credentials != nil || (deployment.Protected != nil && *deployment.Protected)
 	}
 	summary.Protected = &protected
 	if manifest.Theme != nil {

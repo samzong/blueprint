@@ -267,7 +267,7 @@ func RecordProject(projectRoot string, kind catalog.Kind, entry, createdWith str
 		return nil, fmt.Errorf("%s: kind is %s, not %s", ManifestFilename, manifest.Kind, kind)
 	}
 	if manifest != nil && manifest.Deployment != nil && manifest.Deployment.Credentials != nil {
-		return nil, fmt.Errorf("legacy deployment credentials must be migrated before updating the project")
+		return nil, fmt.Errorf("legacy deployment credentials must be migrated before updating the project (run \"blueprint deploy\")")
 	}
 	if manifest == nil {
 		id := RandomID()
