@@ -190,18 +190,31 @@
           const inNormalFlow = pseudoStyle.position === "static" && pseudoStyle.transform === "none" &&
             pseudoStyle.float === "none" && !style.display.includes("grid") &&
             ["Top", "Right", "Bottom", "Left"].every(side => parseFloat(pseudoStyle["margin" + side]) >= 0);
-          if (!inNormalFlow && hasPaint(pseudoStyle)) reasons.add("pseudo-element background");
+          if ((!inNormalFlow && hasPaint(pseudoStyle)) || pseudoStyle.boxShadow !== "none" ||
+              (pseudoStyle.backdropFilter && pseudoStyle.backdropFilter !== "none")) {
+            reasons.add("pseudo-element background");
+          }
         }
       }
     }
     const nav = fixedNavigation(element);
+    const opaqueNavigationBackground = nav && chain.slice(0, chain.indexOf(styleOf(nav)) + 1)
+      .some(style => alpha(style.backgroundColor) === 255);
     const overlaps = layouts.some(({ element: other, rects: boxes }) => {
       if (other === element || other.contains(element)) return false;
       const otherNav = fixedNavigation(other);
       if (otherNav && otherNav !== nav && emptyNavigationShell(other)) return false;
-      return boxes.some(bounds => rects.some(rect => bounds.width > 0 && bounds.height > 0 &&
-        bounds.left < rect.right && bounds.right > rect.left && bounds.top < rect.bottom && bounds.bottom > rect.top &&
-        !(nav && !otherNav && inFlow(other) && textAbove(element, other, rect, bounds))));
+      return boxes.some(bounds => rects.some(rect => {
+        if (bounds.width <= 0 || bounds.height <= 0 || bounds.left >= rect.right ||
+            bounds.right <= rect.left || bounds.top >= rect.bottom || bounds.bottom <= rect.top) return false;
+        if (nav && !otherNav && inFlow(other) && textAbove(element, other, rect, bounds)) {
+          const style = styleOf(other);
+          if (!opaqueNavigationBackground && (hasPaint(style) ||
+              (style.backdropFilter && style.backdropFilter !== "none"))) reasons.add("non-ancestor background");
+          return false;
+        }
+        return true;
+      }));
     });
     if (overlaps) reasons.add("overlapping element");
     if (!context) reasons.add("sRGB canvas unavailable");
