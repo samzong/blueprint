@@ -1,22 +1,15 @@
 # blueprint
 
-Blueprint turns a conversational brief into a portable static Artifact: one managed output project or standalone file.
-The single static Go binary (`blueprint` / `bp`, `CGO_ENABLED=0`) owns scaffolding, compilation, validation, SSE live preview, SVG/PNG export, and Cloudflare deployment.
-The embedded Agent Skill guides coding agents through Kind selection, open visual authoring, chart verification, and rendered acceptance.
+Blueprint turns a prompt or local source files into a static webpage, slide deck, documentation site, or SVG diagram.
+One static Go binary (`blueprint` or `bp`) handles project setup, builds, live preview, PNG export, and Cloudflare Workers publishing.
+You can drive Blueprint through an AI coding agent with the bundled Agent Skill or directly from your terminal.
+Outputs are plain static files that run without Node.js or external build tools.
 
-## Architecture highlights
+## Live examples
 
-- Single static binary: Go 1.27 binary with embedded templates, `Reveal.js`, `archive-runtime.js`, `resvg.wasm`, and the Agent Skill (`embed.FS`).
-- Closed three-Kind model: `page` (standalone HTML), `slides` (16:9 Reveal.js stage deck), and `docs` (searchable GFM + Mermaid documentation site), plus file-level `.svg` diagram validation, preview, and PNG/SVG export.
-- Sacred `index.html` ownership: `blueprint preview` and `blueprint deploy` serve and publish on-disk HTML as-is without recompiling over it; `blueprint build` refuses to overwrite any non-stamped or hand-edited `index.html` or modified `llms*.txt` sidecar.
-- Open-aesthetics CSS cascade: compiled Kinds ship only a zero-specificity `:where(...)` baseline using `--bp-*` custom properties so project `src/style.css` rules win without `!important`.
-- Built-in live preview: `blueprint preview` (or bare `bp <target>`) serves over `127.0.0.1` with `fsnotify` watching and SSE live reload (`/__blueprint/events`).
-- Pure-Go graphics and Markdown: `wazero` with disk-cached AOT `resvg.wasm` renders deterministic PNGs from SVG, and `goldmark` compiles GFM Markdown and rewrites internal `.md` links at build time.
-- Native Cloudflare upload: `blueprint deploy` stages assets with Cloudflare-native `.assetsignore` support, supports `--dry-run [--json]`, uploads directly to Cloudflare Workers Static Assets over HTTP/2 via `blueprint deploy login` (OAuth 2.0 PKCE) or `CLOUDFLARE_API_TOKEN`, and removes deployments with `blueprint deploy --rm`.
-
-## Showcase
-
-Open the live Artifact links below to explore selected outputs.
+Each link below opens a live output published to Cloudflare Workers.
+An agent created these outputs from conversational prompts and published them with `blueprint deploy`.
+Select any screenshot or title in the table to open the live site.
 
 | Narrative Page | Interactive Briefing | Documentation Site |
 | --- | --- | --- |
@@ -26,49 +19,58 @@ Open the live Artifact links below to explore selected outputs.
 
 ## Install
 
-With Homebrew:
+Install the `blueprint` binary with Homebrew on macOS or Linux:
 
 ```bash
 brew tap samzong/tap && brew trust samzong/tap && brew install blueprint
 ```
 
-With Go 1.27 or later:
+Or install from source with Go 1.27 or later:
 
 ```bash
 go install github.com/samzong/blueprint/cmd/blueprint@latest
 ```
 
-From GitHub Releases: download the `tar.gz` or `zip` archive for `darwin`, `linux`, or `windows` (`amd64` or `arm64`), verify it against `checksums.txt`, and place `blueprint` on your `PATH` (optionally symlinking `bp` to `blueprint`).
+You can also download a prebuilt archive for macOS, Linux, or Windows from [GitHub Releases](https://github.com/samzong/blueprint/releases).
+Compare the archive against `checksums.txt` and put `blueprint` on your `PATH`, with an optional `bp` symlink.
 
-Install the embedded Agent Skill for your coding agent:
+If you use a coding agent, install the bundled Agent Skill after installing the binary:
 
 ```bash
 blueprint skill install --yes
-blueprint --version
-blueprint --help
 ```
 
-The installer detects supported agents and protects unmanaged files from overwrite.
-If it cannot select an agent automatically, pass `--agent <id>`.
-Run `blueprint skill install --help` for scope, dry-run, and force flags.
+The installer detects supported agents on your machine and leaves unmanaged files untouched.
+If automatic detection finds multiple agents or none, pass `--agent <id>` or inspect `blueprint skill install --help`.
 
 ## Quick start
 
+You can create new projects through a coding agent or preview existing files directly.
+Keep temporary work inside `.local/` and add `.local/` to `.gitignore` inside Git repositories.
+Run `bp` with no arguments in an interactive terminal to browse local projects.
+
 ### With a coding agent
 
-After installation, paste one of these requests into your coding agent.
-The agent selects the Kind, writes the source files, and runs the CLI.
+Paste a plain-language request into your coding agent after installation.
+The agent chooses the output format, writes the files, runs `blueprint check`, and opens the preview.
+Try one of these prompts in your repository:
 
-- "Use Blueprint to turn the attached sales data into an HTML dashboard in `.local/sales-report`. Show trends and explain the main changes. Open the local preview."
-- "Use Blueprint to draw this repository's architecture diagram as `.local/system-map/diagram.svg`, validate it, and export a PNG."
-- "Use Blueprint to create a six-slide presentation about this project in `.local/project-talk`. Add speaker notes and open the preview."
-
-For an existing page, ask: "Preview `.local/sales-report` in my browser."
-After review, you can ask: "Deploy `.local/sales-report` with password protection."
+- "Use Blueprint to turn this sales CSV into an HTML dashboard in `.local/sales-report` and open the preview."
+- "Use Blueprint to draw the architecture of this repository as `.local/system-map/diagram.svg` and export a PNG."
+- "Use Blueprint to create a six-slide talk about this project in `.local/project-talk` with speaker notes."
+- "Publish `.local/sales-report` with Blueprint and protect it with a password."
 
 ### From the terminal
 
-`blueprint init` (alias `new`) creates or adopts an Artifact, `blueprint build` compiles `slides` or `docs` from `src/`, and bare `bp <target>` opens live preview directly for managed projects, HTML, Markdown, or `.svg` diagrams.
+Point `bp` at an existing HTML file, Markdown folder, SVG diagram, or Blueprint project to preview it:
+
+```bash
+bp report.html
+bp ./docs
+bp diagram.svg
+```
+
+To start a new HTML project from scratch, initialize, test, and preview a directory:
 
 ```bash
 blueprint init .local/demo
@@ -76,33 +78,32 @@ blueprint check .local/demo
 blueprint preview .local/demo --open
 ```
 
-Preview stays in the foreground until `SIGINT` or `SIGTERM` and reloads the browser over SSE when files change.
-`--open` launches the default browser.
-Keep `.local/` ignored in Git when you use it for Artifacts.
+The preview server listens on `127.0.0.1` and reloads your browser automatically when files change on disk.
+Press `Ctrl+C` to stop the server, or pass `--port <number>` to pick a fixed port.
 
-Compilable Kinds compile agent-authored files under `src/`:
+## What you can build
 
-| Kind | Init flag | Required sources | Optional sources |
-| --- | --- | --- | --- |
-| `slides` | `blueprint init --slides <dir>` | `src/slides.json`, `src/slides.html` (or configured locale HTML) | `src/style.css`, `src/locales/`, `src/assets/` |
-| `docs` | `blueprint init --docs <dir>` | `src/docs.json` (or legacy `src/archive.json`), `src/docs/**/*.md` | `src/style.css` |
+An Artifact is a project with a `.blueprint.json` manifest.
+A Kind is the format contract for an Artifact.
+Blueprint supports three Kinds (`page`, `slides`, and `docs`) plus standalone `.svg` diagram files.
 
-After writing sources under `src/`, run `blueprint build <dir>`, `blueprint check <dir>`, and `blueprint preview <dir> --open`.
+| Target | Init command | What you edit | Build step | Output on disk |
+| --- | --- | --- | --- | --- |
+| `page` | `blueprint init <dir>` | `index.html` and local assets | None | Static HTML page or multi-file folder |
+| `slides` | `blueprint init --slides <dir>` | `src/slides.json`, `src/slides.html`, optional `src/style.css`, `src/locales/`, `src/assets/` | `blueprint build <dir>` | Single-file 16:9 `Reveal.js` `index.html` |
+| `docs` | `blueprint init --docs <dir>` | `src/docs.json`, `src/docs/**/*.md`, optional `src/style.css` | `blueprint build <dir>` | Searchable `index.html`, `llms.txt`, and `llms-full.txt` |
+| `<file.svg>` | Optional `blueprint init <file.svg>` | `<file.svg>` | None | Standalone SVG and exported PNG via `blueprint export` |
 
-## Kinds and SVG diagrams
+For `slides` and `docs`, edit the files under `src/` and compile them into static HTML:
 
-A Kind defines the project contract.
-A Theme defines a reusable visual system within that contract.
-See [CONTEXT.md](CONTEXT.md) for canonical terminology and [docs/architecture/live/blueprint.mmd](docs/architecture/live/blueprint.mmd) for system boundaries.
+```bash
+blueprint init --docs .local/handbook
+blueprint build .local/handbook
+blueprint check .local/handbook
+blueprint preview .local/handbook --open
+```
 
-| Target | Delivery | Summary |
-| --- | --- | --- |
-| `page` | Static HTML (single-file or directory) | Agent-authored semantic HTML (dashboards, reports, explainers, scroll stories, interactive concepts) with optional user Theme or [HTML baseline](skill/blueprint/references/html-baseline.md) |
-| `slides` | Single HTML | `Reveal.js` `1920x1080` stage presentation with multi-locale switching, speaker notes, and unrestricted `src/style.css` |
-| `docs` | Static bundle (`index.html`, `llms.txt`, `llms-full.txt`) | Go-compiled `goldmark` GFM Markdown documentation site with search, rewritten internal `.md` links, lazy Mermaid diagrams, and ZIP export |
-| `<file.svg>` | Standalone SVG + PNG export | File-level diagram validation (`blueprint check`), isolated viewer (`blueprint preview`), and `wazero` `resvg` PNG/SVG export (`blueprint export`) |
-
-For any Blueprint SVG diagram (or legacy directory with `src/diagram.svg`):
+For standalone `.svg` diagrams, you do not need a project directory:
 
 ```bash
 blueprint check diagram.svg
@@ -110,124 +111,102 @@ blueprint preview diagram.svg --open
 blueprint export diagram.svg --format png
 ```
 
-### Universal user Themes (`THEME.md`)
+Blueprint serves and deploys the files on disk directly and never overwrites hand-edited HTML during preview.
+If you edit a compiled `index.html`, `llms.txt`, or `llms-full.txt` by hand, `blueprint build` refuses to overwrite it.
+Run `blueprint list` to find all managed Artifacts under the current directory or `--root <path>`.
 
-User Themes work across all three Kinds: `page`, `slides`, and `docs`.
-Themes support two scopes: project scope under `./.blueprint/themes/<id>/` in the current directory, and user scope under the active user Themes directory.
-Project-scoped Themes override user-scoped Themes with the same ID.
-The default user Themes directory is `$BLUEPRINT_CONFIG_DIR/themes/<id>/` (`~/.config/blueprint/themes/<id>/`).
-Change the user Themes directory with `blueprint theme dir <path>` (saved as `themesDir` in `config.json`), or override it per process with `$BLUEPRINT_THEMES_DIR`.
-Reset to the default location with `blueprint theme dir --clear`.
-Only `THEME.md` is required.
-A Theme Kit adds optional `theme.json` with `id`, SemVer `version`, `description`, `kind`, `mode`, `palettes`, and local `brand` metadata.
-Browser CSS, JavaScript, images, and fonts belong in `assets/**`. Metadata can fall back to YAML frontmatter in `THEME.md`.
-See [user Themes](skill/blueprint/references/user-themes.md) for the schema and contrast rules.
+## Publish to Cloudflare Workers
+
+Blueprint uploads static files directly to Cloudflare Workers Static Assets without `wrangler` or Node.js.
+If your Cloudflare account is new, register a `workers.dev` subdomain once in the [Cloudflare dashboard](https://dash.cloudflare.com/?to=/:account/workers-and-pages).
+Sign in through your browser, or set `CLOUDFLARE_API_TOKEN` with the `Workers Scripts: Edit` permission for CI:
 
 ```bash
-blueprint theme dir
-blueprint theme dir ~/my-themes
-blueprint theme init ./my-theme --kind page --mode both
-blueprint theme check ./my-theme --json
-blueprint theme pack ./my-theme -o my-theme.bptheme
-blueprint theme install my-theme.bptheme
-blueprint theme install my-theme.bptheme --project
-blueprint theme list --json
-blueprint theme check my-theme
-blueprint theme use my-theme
+blueprint deploy login
+blueprint deploy status
+```
+
+Inspect the staged files first with `--dry-run`, then publish an Artifact, HTML file, or static directory:
+
+```bash
+blueprint deploy .local/demo --dry-run
+blueprint deploy .local/demo --name my-report
+blueprint deploy ~/Downloads/report.html --no-track
+```
+
+Directory uploads honor `.assetsignore`, skip dotfiles and `node_modules`, reject symbolic links, and limit each file to 25 MiB.
+
+### Password protection and cleanup
+
+Pass `--protect` to put HTTP Basic Auth in front of a deployed site:
+
+```bash
+blueprint deploy .local/demo --protect
+blueprint deploy credentials .local/demo
+```
+
+Blueprint generates `viewer` credentials, uploads Worker secrets, and stores the password locally with `0600` permissions outside `.blueprint.json`.
+Later deploys of that project keep password protection automatically without printing the password again.
+Pass `--protect --rotate-credentials` to issue a new password, `--public` to remove authentication, or `--rm` to delete the Worker:
+
+```bash
+blueprint deploy .local/demo --protect --rotate-credentials
+blueprint deploy .local/demo --public
+blueprint deploy --rm .local/demo
+```
+
+## Reuse styles with Themes
+
+A Theme is a reusable visual style across Artifacts.
+One Theme directory contains `THEME.md` for design rules, plus optional `theme.json` metadata and `assets/` files for CSS, fonts, images, and scripts.
+Themes work across `page`, `slides`, and `docs`, and your own project CSS always overrides Theme styles.
+
+Create, install, and apply a Theme from the terminal:
+
+```bash
+blueprint theme init ./my-theme --mode both
+blueprint theme check ./my-theme
+blueprint theme install ./my-theme
 blueprint init .local/report --theme my-theme
-blueprint theme sync .local/report
-blueprint init .local/plain --no-theme
-blueprint theme use --clear
-blueprint theme dir --clear
 ```
 
-Applying a Theme snapshots controlled files into `<output>/.blueprint/theme/`, records its ID, version, and SHA-256 digest in `.blueprint.json`, and maps `theme.json` `palettes` into zero-specificity `--bp-*` custom properties across `slides` and `docs`.
-For pages, init exports managed `assets/theme/**`, links `theme.css` and optional deferred `theme.js`, and creates editable `assets/custom.css`.
-Reusable styles use `@layer theme`, so unlayered custom CSS wins without `!important`.
-`theme sync` rejects managed-file conflicts before writing and preserves `index.html` and `assets/custom.css` byte for byte.
-For `slides` and `docs`, run `blueprint build` after sync.
-`theme pack` writes deterministic `.bptheme` archives. `theme install` resolves internal IDs and requires `--force` to replace an installed Theme.
-
-The Skill reads installed descriptions first. It reuses a fitting compatible default or recommends a Theme and asks for confirmation.
-Scroll-snap pitches and briefing pages follow [pitch pages](skill/blueprint/references/pitch-page.md), with chapter navigation and display typography.
-Ordinary unthemed reports and dashboards follow the HTML baseline.
-
-Blueprint loads user Themes only from the user configuration directory via `--theme` or a compatible default Theme, never from untrusted project repositories.
-
-### Acceptance and chart screening
-
-`blueprint check` proves structure and source freshness, not visual quality or factual freshness.
-Before delivering `page`, the agent follows [rendered acceptance](skill/blueprint/references/rendered-acceptance.md).
-For charts, the agent follows [chart method](skill/blueprint/references/chart-method.md) and [chart verification](skill/blueprint/references/chart-verification.md) and runs numeric palette screening:
-
-```bash
-blueprint palette check '#243078,#c07818,#1890f0,#903018,#606090' --mode light --json
-```
-
-Use `--kind sequential|diverging|status|mark|text` and `--surface '#hex'` for the actual color role and surface.
-`FAIL` exits nonzero.
-
-## Preview and discover existing Artifacts
-
-`blueprint list` discovers managed projects in parallel under the current directory and shows deployment protection, active user Theme, and last update time.
-Existing `.blueprint.json` files (`schemaVersion: 1`) from earlier Blueprint versions remain readable and deployable with zero migration.
-Use `--root <path>` for another directory, `--deployed` for deployment records, and `--json` for machine-readable output.
-
-`blueprint preview <file.html> --open` isolates an unmanaged single file in a temporary directory so sibling files stay hidden unless you pass a safe `--root <dir>`.
-`--root` rejects broad directories such as `$HOME`, `/`, and `~/Downloads`.
-For managed Artifacts, `blueprint preview` and `blueprint deploy` serve and publish existing pre-0.4, custom, or hand-edited `index.html` files as-is without recompiling `src/` over them.
-
-## Deploy
-
-Sign in interactively with `blueprint deploy login` (check with `blueprint deploy status`, sign out with `blueprint deploy logout`), or set `CLOUDFLARE_API_TOKEN` with the `Workers Scripts: Edit` permission for CI and non-interactive shells.
-Inspect staged files offline first with `blueprint deploy <target> --dry-run --json`.
-Blueprint uploads static assets directly to Cloudflare Workers Static Assets over HTTP/2 using SHA-256 bucket deduplication, and removes published Workers with `blueprint deploy --rm [target]`.
-New Cloudflare accounts also need a one-time `workers.dev` subdomain registration in the [Cloudflare dashboard](https://dash.cloudflare.com/?to=/:account/workers-and-pages).
-
-After reviewing the preview, deploy an explicit target:
-
-```bash
-blueprint deploy .local/demo --dry-run --json
-blueprint deploy .local/demo --name repo-task
-blueprint deploy ~/Downloads/artifact.html
-blueprint deploy ./exported-site --no-track
-blueprint deploy --project demo
-```
-
-Managed projects publish their built output on disk, verify the HTTPS URL, and record the deployment in `.blueprint.json`.
-Self-contained single-file HTML entries stage only `index.html` (plus `llms.txt` / `llms-full.txt` for `docs`). Multi-file directory deployments honor `.assetsignore`, skip dotfiles, `node_modules`, and unreferenced `src/`, reject symbolic links, limit each asset to 25 MiB, and block broad paths.
-
-### Password protection
-
-Use `blueprint deploy <target> --protect` to enable HTTP basic authentication.
-Blueprint creates `viewer` credentials, stores Worker secrets, and saves credentials locally with permissions `0600` in `$BLUEPRINT_STATE_DIR/credentials.json` or `${XDG_STATE_HOME:-~/.local/state}/blueprint/credentials.json`, keyed by `${accountId}:${workerName}`.
-`.blueprint.json` records only `protected: true`.
-
-Redeploy inherits `deployment.protected: true` or stored credentials without printing the password again.
-Run `blueprint credentials <target>` (or `--name <worker>`) to inspect stored credentials offline.
-Pass `--protect --rotate-credentials` to issue a new password, or `--public` to remove HTTP basic authentication and delete stored credentials.
+Pass `--project` to `blueprint theme install` to store a Theme in `./.blueprint/themes/<id>/` for the current directory instead of your user directory.
+Run `blueprint theme use my-theme` to set a default Theme.
+Run `blueprint theme pack ./my-theme` to package a Theme into a `.bptheme` file.
+After you update a Theme, run `blueprint theme sync <dir>` to refresh Theme files without touching your edits.
+Read [user-themes.md](skill/blueprint/references/user-themes.md) for the `theme.json` schema, contrast rules, and `blueprint theme dir` storage configuration.
 
 ## Development
 
-Requires Go 1.27 or later:
+Building Blueprint from source requires Go 1.27 or later.
+Run the full local test suite and build the static binary with `make`:
+
+```bash
+make check
+```
+
+You can also run the Go commands directly without `make`:
 
 ```bash
 go vet ./...
 go test -race ./...
 CGO_ENABLED=0 go test ./...
-CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o ./blueprint ./cmd/blueprint
+CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o ./bin/blueprint ./cmd/blueprint
 ```
+
+Before contributing changes, read [CONTEXT.md](CONTEXT.md) for product contracts, [AGENTS.md](AGENTS.md) for repository rules, and [blueprint.mmd](docs/architecture/live/blueprint.mmd) for system boundaries.
+Blueprint is available under the [MIT License](LICENSE).
 
 ## Acknowledgements
 
-- [tetratelabs/wazero](https://github.com/tetratelabs/wazero) and [resvg](https://github.com/linebender/resvg) for zero-CGo SVG-to-PNG rendering
-- [yuin/goldmark](https://github.com/yuin/goldmark) for compile-time GFM Markdown rendering
-- [tdewolff/parse](https://github.com/tdewolff/parse) for zero-allocation CSS and URL lexing
-- [Charm](https://charm.land/) (`bubbletea/v2`, `fang/v2`, `huh/v2`, `lipgloss/v2`) for CLI and TUI UX
+Blueprint embeds its compilers, browser runtimes, and diagram renderer into a single zero-CGo Go binary.
+You do not need external runtimes on the host machine.
+The binary builds on these open-source projects and platforms:
+
+- [tetratelabs/wazero](https://github.com/tetratelabs/wazero) and [resvg](https://github.com/linebender/resvg) for WebAssembly SVG-to-PNG rendering
+- [yuin/goldmark](https://github.com/yuin/goldmark) for GitHub Flavored Markdown compilation
+- [tdewolff/parse](https://github.com/tdewolff/parse) for CSS and URL lexing
+- [Charm](https://charm.land/) (`bubbletea/v2`, `fang/v2`, `huh/v2`, `lipgloss/v2`) for terminal UI
 - [kitup](https://github.com/lathe-cli/kitup) for Agent Skill installation
-- [Reveal.js](https://revealjs.com/) for stage presentations
-- [Cloudflare Workers](https://developers.cloudflare.com/workers/) for static asset deployment
-
-## License
-
-[MIT](LICENSE)
+- [Reveal.js](https://revealjs.com/) for 16:9 stage presentations
+- [Cloudflare Workers](https://developers.cloudflare.com/workers/) for static asset hosting
