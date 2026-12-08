@@ -278,7 +278,7 @@ func TestRawDotSegmentsRejectProjectLinks(t *testing.T) {
 func TestInitWithProjectMetadata(t *testing.T) {
 	root := t.TempDir()
 	themeDir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(themeDir, "STYLE.md"), []byte("Use a quiet visual style."), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(themeDir, "THEME.md"), []byte("Use a quiet visual style."), 0644); err != nil {
 		t.Fatal(err)
 	}
 	theme := themes.EvaluateThemeDirectory(themeDir, "quiet")
@@ -301,7 +301,7 @@ func TestInitWithProjectMetadata(t *testing.T) {
 	if err := h.Check(catalog.CheckContext{ProjectRoot: root, EntryPath: res.EntryPath}); err != nil {
 		t.Fatal(err)
 	}
-	data, err := os.ReadFile(filepath.Join(root, ".blueprint/theme/STYLE.md"))
+	data, err := os.ReadFile(filepath.Join(root, ".blueprint/theme/THEME.md"))
 	if err != nil || string(data) != "Use a quiet visual style." {
 		t.Fatalf("changed theme snapshot: %s %v", data, err)
 	}

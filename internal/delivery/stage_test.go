@@ -173,7 +173,7 @@ func TestStageSingleFileAndAssetsIgnore(t *testing.T) {
 	writeFile("private/hidden.txt", "skip")
 	writeFile("src/slides.json", "{}")
 	writeFile(".blueprint.json", "{}")
-	writeFile(".blueprint/theme/STYLE.md", "style")
+	writeFile(".blueprint/theme/THEME.md", "style")
 	writeFile(".assetsignore", "*.tmp\nprivate/\nnotes/*\n!notes/public.md\n")
 
 	staged, err := StageDirectoryWithOptions(site, t.TempDir(), StageDirectoryOptions{

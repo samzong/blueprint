@@ -2,7 +2,7 @@
 
 This document has two parts.
 Part 1 defines runtime cascade and accessibility invariants that always apply across compiled Kinds (`slides` and `docs`).
-Part 2 defines starter palette and typography defaults that apply only when no active user Theme (`STYLE.md`) or explicit user visual direction overrides them.
+Part 2 defines starter palette and typography defaults that apply only when no active user Theme (`THEME.md`) or explicit user visual direction overrides them.
 
 ## Part 1: Runtime cascade and accessibility invariants
 
@@ -39,8 +39,8 @@ Every compiled Kind exposes `--bp-*` CSS custom property slots in a zero-specifi
 
 ## Part 2: Default unthemed starter palette and typography
 
-Apply this section only when no active user Theme (`STYLE.md`) and no explicit user visual direction sets fonts, colors, or container widths.
-When a user Theme is active, `<output>/.blueprint/theme/STYLE.md` owns palette, typography, spacing, and surface styling.
+Apply this section only when no active user Theme (`THEME.md`) and no explicit user visual direction sets fonts, colors, or container widths.
+When a user Theme is active, `<output>/.blueprint/theme/THEME.md` owns palette, typography, spacing, and surface styling.
 
 ### Starter typography and widths
 

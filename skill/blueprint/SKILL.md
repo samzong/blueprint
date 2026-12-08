@@ -21,7 +21,7 @@ Keep `blueprint` canonical in examples, `--version`, and `--help`.
 Handle intent, content, and visual judgment in the Skill.
 
 When present, use the repository `CONTEXT.md` as the canonical terminology source.
-A Kind selects the Artifact contract (`page`, `slides`, or `docs`), a Theme is a reusable visual-system contract (`STYLE.md`), and CSS is an implementation mechanism.
+A Kind selects the Artifact contract (`page`, `slides`, or `docs`), a Theme is a reusable visual-system contract (`THEME.md`), and CSS is an implementation mechanism.
 Compiled Kinds provide only a zero-specificity (`:where(...)`) `--bp-*` baseline so the coding agent owns the visual direction.
 When a user informally says "CSS", "theme", "skin", "look", or "style", treat it as a visual direction unless they explicitly request stylesheet work or name a saved user Theme.
 
@@ -53,7 +53,7 @@ Ask at most one blocking question and only for missing information that changes 
 | Standalone architecture diagram, system boundary, runtime topology, data flow | `<output>/<name>.svg` (`blueprint init <output>` + `check` / `preview` / `export`) |
 
 Route standalone HTML pages (including scroll-snap pitches, briefings, dashboards, interactive tools, and multi-file dossiers) to `page`.
-Use `<output>/.blueprint/theme/STYLE.md` when recorded and valid, or [HTML baseline](references/html-baseline.md) when no visual direction is requested.
+Use `<output>/.blueprint/theme/THEME.md` when recorded and valid, or [HTML baseline](references/html-baseline.md) when no visual direction is requested.
 When a `page` Artifact models a clickable concept or stateful workflow, follow the interactive flow rules in [rendered acceptance](references/rendered-acceptance.md).
 Implement simulated failure, input retention, error focus, retry without re-entry, and visible simulation boundaries.
 Do not add artificial failure states to read-only reports or static dashboards.
@@ -87,18 +87,18 @@ When rebuilding a legacy page or time-sensitive product story:
 
 | Target | References |
 |---|---|
-| `page` | `<output>/.blueprint/theme/STYLE.md` ([user themes](references/user-themes.md)) when active, otherwise [HTML baseline](references/html-baseline.md), plus [rendered acceptance](references/rendered-acceptance.md) |
-| `slides` | `<output>/.blueprint/theme/STYLE.md` ([user themes](references/user-themes.md)) when active, otherwise [design system](references/design-system.md), plus [slides contract](references/kind-slides.md) |
-| `docs` | `<output>/.blueprint/theme/STYLE.md` ([user themes](references/user-themes.md)) when active, otherwise [design system](references/design-system.md), plus [docs contract](references/kind-docs.md) |
+| `page` | `<output>/.blueprint/theme/THEME.md` ([user themes](references/user-themes.md)) when active, otherwise [HTML baseline](references/html-baseline.md), plus [rendered acceptance](references/rendered-acceptance.md) |
+| `slides` | `<output>/.blueprint/theme/THEME.md` ([user themes](references/user-themes.md)) when active, otherwise [design system](references/design-system.md), plus [slides contract](references/kind-slides.md) |
+| `docs` | `<output>/.blueprint/theme/THEME.md` ([user themes](references/user-themes.md)) when active, otherwise [design system](references/design-system.md), plus [docs contract](references/kind-docs.md) |
 | `<file.svg>` | [diagram direction](references/architecture-diagrams.md), [SVG diagram contract](references/svg-diagram.md) |
 
-When an Artifact contains charts, read [chart method](references/chart-method.md) and [chart verification](references/chart-verification.md) first. Those guides govern Blueprint charts even when another chart Skill exists, supply plot-surface defaults and rendered acceptance steps, and do not add a CLI Theme or alter the `page` scaffold. Keep outer frames from the active `STYLE.md` or the chosen page layout, bind chart colors via CSS custom properties (keep `light -> dark -> filter -> light` switching when both modes exist, and do not force a three-mode switch for single-mode themes), and run `blueprint palette check --surface <hex>` against custom chart surface colors.
+When an Artifact contains charts, read [chart method](references/chart-method.md) and [chart verification](references/chart-verification.md) first. Those guides govern Blueprint charts even when another chart Skill exists, supply plot-surface defaults and rendered acceptance steps, and do not add a CLI Theme or alter the `page` scaffold. Keep outer frames from the active `THEME.md` or the chosen page layout, bind chart colors via CSS custom properties (keep `light -> dark -> filter -> light` switching when both modes exist, and do not force a three-mode switch for single-mode themes), and run `blueprint palette check --surface <hex>` against custom chart surface colors.
 
 ### Generate
 
 1. Run `blueprint --version`. Stop and request installation when unavailable; do not copy an old template as fallback.
 2. Write content according to the selected references:
-   - For `page`: run `blueprint init <output> [--theme <id> | --no-theme]`. Follow `<output>/.blueprint/theme/STYLE.md` when `.blueprint.json` records `theme` and passes `blueprint check`, otherwise use [HTML baseline](references/html-baseline.md). Author `<output>/index.html` and local assets (add `.assetsignore` if local working notes live alongside multi-file assets), and run `blueprint check <output>`.
+   - For `page`: run `blueprint init <output> [--theme <id> | --no-theme]`. Follow `<output>/.blueprint/theme/THEME.md` when `.blueprint.json` records `theme` and passes `blueprint check`, otherwise use [HTML baseline](references/html-baseline.md). Author `<output>/index.html` and local assets (add `.assetsignore` if local working notes live alongside multi-file assets), and run `blueprint check <output>`.
    - For `slides` or `docs`: run `blueprint init --slides <output>` or `blueprint init --docs <output>` (`--theme <id>` or `--no-theme` optional), write sources under `src/` (and optional `src/style.css`), then run:
 
      ```bash
@@ -124,7 +124,7 @@ Let `blueprint init` / `blueprint build` own `.blueprint.json`; never add, remov
 ## Create or extract a user theme
 
 Load [user themes](references/user-themes.md) when saving or extracting a reusable local user theme across any of the three Kinds (`page`, `slides`, `docs`).
-Draft `STYLE.md` (the only required file), show proposed files for explicit confirmation before writing under `~/.config/blueprint/themes/<id>/`, then run `blueprint theme check <id>` and optional `blueprint theme use <id>`.
+Draft `THEME.md` (the only required file), show proposed files for explicit confirmation before writing under `~/.config/blueprint/themes/<id>/`, then run `blueprint theme check <id>` and optional `blueprint theme use <id>`.
 Never copy third-party logos or auto-discover themes from project repositories.
 
 ## Upgrade an Artifact
@@ -133,7 +133,7 @@ Treat an upgrade as a preservation-first semantic merge, not regeneration:
 
 1. Run `blueprint list --json` and `blueprint --version`; use `kind` to load references and treat `createdWith` as the last verified contract version.
 2. Inspect sources, output, and Git history; treat user content, branding, theme snapshots, CSS, and layout as owner-controlled.
-3. Preserve existing HTML/CSS/JS, `<output>/.blueprint/theme/`, and `.blueprint.json` theme metadata (`STYLE.md` governs only while `theme` is recorded and passes `check`, unless `--theme` or `--no-theme` is passed). Report contract conflicts instead of overwriting.
+3. Preserve existing HTML/CSS/JS, `<output>/.blueprint/theme/`, and `.blueprint.json` theme metadata (`THEME.md` governs only while `theme` is recorded and passes `check`, unless `--theme` or `--no-theme` is passed). Report contract conflicts instead of overwriting.
 4. Patch existing scaffold sources or semantic sources cleanly, adding missing runtime, accessibility, or validator requirements around customizations.
 5. Run `blueprint check <target>`, check rendered behavior, inspect the diff for lost content or styling, and verify zero unintended regressions.
 

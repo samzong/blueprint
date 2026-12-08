@@ -13,7 +13,7 @@ import (
 
 func TestListWorkbenchPickerSurfaceParity(t *testing.T) {
 	root := isolated(t)
-	put(t, root, "config/themes/brand/STYLE.md", "# Brand\nClean look.\n")
+	put(t, root, "config/themes/brand/THEME.md", "# Brand\nClean look.\n")
 	pageDir := fixture(t, root, "page")
 	succeed(t, root, "init", pageDir)
 

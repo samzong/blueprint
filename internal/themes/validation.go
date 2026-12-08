@@ -131,7 +131,7 @@ func readThemeFiles(root *os.Root, relative string) ([]ThemeFile, error) {
 			continue
 		}
 		limit := int64(0)
-		if name == "STYLE.md" || name == "theme.json" {
+		if name == "THEME.md" || name == "theme.json" {
 			limit = maxMetadataBytes
 		}
 		content, err := workspace.ReadRegularFile(root, name, limit)
@@ -258,9 +258,9 @@ func validateFiles(files []ThemeFile, id, directory string) (*ValidatedTheme, er
 		}
 		contents[file.RelativePath] = file.Content
 	}
-	style, exists := contents["STYLE.md"]
+	style, exists := contents["THEME.md"]
 	if !exists || len(style) > maxMetadataBytes || !utf8.Valid(style) || strings.TrimSpace(string(style)) == "" {
-		return nil, fmt.Errorf("STYLE.md must contain non-empty UTF-8 text, at most 256 KiB")
+		return nil, fmt.Errorf("THEME.md must contain non-empty UTF-8 text, at most 256 KiB")
 	}
 	theme := &ValidatedTheme{ID: id, Directory: directory, Files: files, SHA256: themeDigest(files), BrandAssets: []string{}}
 	if data, exists := contents["theme.json"]; exists {

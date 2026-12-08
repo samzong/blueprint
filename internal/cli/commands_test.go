@@ -140,7 +140,7 @@ func TestInitBuildCheckAndDiscovery(t *testing.T) {
 
 func TestTargetAndThemeBoundaries(t *testing.T) {
 	root := isolated(t)
-	put(t, root, "config/themes/calm/STYLE.md", "# Calm\nClear typography.\n")
+	put(t, root, "config/themes/calm/THEME.md", "# Calm\nClear typography.\n")
 	succeed(t, root, "theme", "check", "calm", "--json")
 	succeed(t, root, "theme", "use", "calm")
 	succeed(t, root, "theme", "list")
@@ -151,7 +151,7 @@ func TestTargetAndThemeBoundaries(t *testing.T) {
 	if err != nil || project.Manifest.Theme == nil {
 		t.Fatalf("snapshot missing: %v", err)
 	}
-	put(t, dir, ".blueprint/theme/STYLE.md", "Tampered")
+	put(t, dir, ".blueprint/theme/THEME.md", "Tampered")
 	if code, _, _ := runCLI(t, dir, "check"); code == 0 {
 		t.Fatal("tampered snapshot accepted")
 	}
@@ -160,7 +160,7 @@ func TestTargetAndThemeBoundaries(t *testing.T) {
 		t.Fatal("snapshot retained")
 	}
 	succeed(t, root, "theme", "use", "--clear")
-	put(t, root, "config/themes/broken/STYLE.md", "")
+	put(t, root, "config/themes/broken/THEME.md", "")
 	if code, out, _ := runCLI(t, root, "theme", "check", "broken", "--json"); code == 0 || !strings.Contains(out, `"pass": false`) {
 		t.Fatal("invalid Theme accepted")
 	}

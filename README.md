@@ -110,11 +110,11 @@ blueprint preview diagram.svg --open
 blueprint export diagram.svg --format png
 ```
 
-### Universal user Themes (`STYLE.md`)
+### Universal user Themes (`THEME.md`)
 
 User Themes work across all three Kinds: `page`, `slides`, and `docs`.
 Store user Themes under `$BLUEPRINT_CONFIG_DIR/themes/<id>/` (default `~/.config/blueprint/themes/<id>/`).
-Only `STYLE.md` is required.
+Only `THEME.md` is required.
 Optional `theme.json` declares `kind`, `mode`, `description`, `palettes`, and local `brand` metadata.
 See [user Themes](skill/blueprint/references/user-themes.md) for the schema and contrast rules.
 

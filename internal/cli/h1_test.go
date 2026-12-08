@@ -76,7 +76,7 @@ func TestH1BroadManagedDirectories(t *testing.T) {
 
 func TestH1InitBuildTransactions(t *testing.T) {
 	root := isolated(t)
-	put(t, root, "config/themes/calm/STYLE.md", "# Calm\nReadable type.\n")
+	put(t, root, "config/themes/calm/THEME.md", "# Calm\nReadable type.\n")
 	succeed(t, root, "theme", "use", "calm")
 	t.Run("adoption", func(t *testing.T) {
 		dir := filepath.Join(root, "adopt")
@@ -92,7 +92,7 @@ func TestH1InitBuildTransactions(t *testing.T) {
 		succeed(t, root, "init", "--slides", dir, "--theme", "calm")
 		succeed(t, root, "build", dir)
 		before := mustRead(t, filepath.Join(dir, ".blueprint.json"))
-		theme := mustRead(t, filepath.Join(dir, ".blueprint/theme/STYLE.md"))
+		theme := mustRead(t, filepath.Join(dir, ".blueprint/theme/THEME.md"))
 		put(t, dir, "src/slides.html", "<article>Invalid</article>")
 		if code, _, _ := runCLI(t, root, "build", dir, "--no-theme"); code == 0 {
 			t.Fatal("invalid source accepted")
@@ -100,7 +100,7 @@ func TestH1InitBuildTransactions(t *testing.T) {
 		if !bytes.Equal(before, mustRead(t, filepath.Join(dir, ".blueprint.json"))) {
 			t.Error("manifest changed on failure")
 		}
-		if raw, err := os.ReadFile(filepath.Join(dir, ".blueprint/theme/STYLE.md")); err != nil || !bytes.Equal(raw, theme) {
+		if raw, err := os.ReadFile(filepath.Join(dir, ".blueprint/theme/THEME.md")); err != nil || !bytes.Equal(raw, theme) {
 			t.Error("Theme lost on failure")
 		}
 	})
@@ -366,13 +366,13 @@ func TestH2OutputBoundaries(t *testing.T) {
 
 func TestH2ExternalOutputPreservesManagedTheme(t *testing.T) {
 	root := isolated(t)
-	put(t, root, "config/themes/calm/STYLE.md", "# Calm\nReadable type.\n")
-	put(t, root, "config/themes/other/STYLE.md", "# Other\nDifferent type.\n")
+	put(t, root, "config/themes/calm/THEME.md", "# Calm\nReadable type.\n")
+	put(t, root, "config/themes/other/THEME.md", "# Other\nDifferent type.\n")
 	dir := fixture(t, root, "slides")
 	succeed(t, root, "init", "--slides", dir, "--theme", "calm")
 	succeed(t, root, "build", dir)
 	before := mustRead(t, filepath.Join(dir, ".blueprint.json"))
-	theme := mustRead(t, filepath.Join(dir, ".blueprint/theme/STYLE.md"))
+	theme := mustRead(t, filepath.Join(dir, ".blueprint/theme/THEME.md"))
 	for i, flags := range [][]string{{"--no-theme"}, {"--theme", "other"}} {
 		outFile := filepath.Join(root, "external-"+string(rune('a'+i))+".html")
 		args := append([]string{"build", dir, "--output", outFile}, flags...)
@@ -380,7 +380,7 @@ func TestH2ExternalOutputPreservesManagedTheme(t *testing.T) {
 		if !bytes.Equal(before, mustRead(t, filepath.Join(dir, ".blueprint.json"))) {
 			t.Error("external output changed the manifest")
 		}
-		if raw, err := os.ReadFile(filepath.Join(dir, ".blueprint/theme/STYLE.md")); err != nil || !bytes.Equal(raw, theme) {
+		if raw, err := os.ReadFile(filepath.Join(dir, ".blueprint/theme/THEME.md")); err != nil || !bytes.Equal(raw, theme) {
 			t.Error("external output changed the Theme")
 		}
 	}
