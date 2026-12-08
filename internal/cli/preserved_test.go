@@ -223,12 +223,55 @@ func TestPreservedExistingIndexHTML(t *testing.T) {
 		if !strings.Contains(errOut.String(), "serving existing custom.html as-is") {
 			t.Fatalf("expected custom entry basename in preview note, got %q", errOut.String())
 		}
+		o, err := (Options{CWD: root}).defaults()
+		if err != nil {
+			t.Fatal(err)
+		}
+		target, err := o.selectTarget(context.Background(), actionDeploy, []string{dir}, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		stageDir := t.TempDir()
+		if _, err := stageTarget(context.Background(), target, stageDir); err != nil {
+			t.Fatal(err)
+		}
+		if got := string(mustRead(t, filepath.Join(stageDir, "index.html"))); got != customHTML {
+			t.Fatal("staged custom-entry archive missing root index.html alias")
+		}
+	})
+
+	t.Run("default-create-cannot-shadow-custom-entry-and-cleans-output-dir", func(t *testing.T) {
+		root := isolated(t)
+		dir := fixture(t, root, "slides")
+		customHTML := `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Custom</title></head><body><h1>Keep Custom</h1></body></html>`
+		put(t, dir, "custom.html", customHTML)
+		if _, err := workspace.RecordProject(dir, catalog.PresetSlides, filepath.Join(dir, "custom.html"), "0.3.0", workspace.RecordOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		beforeManifest := mustRead(t, filepath.Join(dir, ".blueprint.json"))
+		if code, _, errOut := runCLI(t, root, "create", "slides", dir); code == 0 || !strings.Contains(errOut, "refusing to overwrite existing custom.html") {
+			t.Fatalf("default create shadowed preserved custom.html: code=%d err=%q", code, errOut)
+		}
+		if _, err := os.Stat(filepath.Join(dir, "index.html")); !os.IsNotExist(err) {
+			t.Fatal("refused default create wrote index.html")
+		}
+		if !bytes.Equal(beforeManifest, mustRead(t, filepath.Join(dir, ".blueprint.json"))) {
+			t.Fatal("refused default create modified manifest")
+		}
+		nestedOut := filepath.Join(dir, "newsub", "rebuilt.html")
+		if code, _, errOut := runCLI(t, root, "create", "slides", dir, "--output", nestedOut); code == 0 || !strings.Contains(errOut, "refusing to overwrite existing custom.html") {
+			t.Fatalf("nested in-project --output shadowed preserved custom.html: code=%d err=%q", code, errOut)
+		}
+		if _, err := os.Lstat(filepath.Join(dir, "newsub")); !os.IsNotExist(err) {
+			t.Fatal("refused --output left orphan newsub directory")
+		}
 	})
 
 	t.Run("intermediate-symlink-entry-rejected", func(t *testing.T) {
 		root := isolated(t)
 		outside := t.TempDir()
-		put(t, outside, "b/index.html", `<!doctype html><html><head><title>Secret</title></head><body>Outside</body></html>`)
+		stamped := htmlkit.InjectBuildStamp([]byte(`<!doctype html><html><head><title>Secret</title></head><body>Outside</body></html>`), "slides", "abc123")
+		put(t, outside, "b/index.html", string(stamped))
 		dir := fixture(t, root, "slides")
 		if err := os.Symlink(outside, filepath.Join(dir, "a")); err != nil {
 			t.Fatal(err)
@@ -246,6 +289,15 @@ func TestPreservedExistingIndexHTML(t *testing.T) {
 		}
 		if code, _, _ := runCLI(t, root, "check", dir); code == 0 {
 			t.Fatal("check followed intermediate symlink in manifest.Entry")
+		}
+		if code, _, errOut := runCLI(t, root, "create", "slides", dir, "--output", filepath.Join(dir, "rebuilt.html")); code == 0 || strings.Contains(errOut, "refusing to overwrite") {
+			t.Fatalf("create --output followed intermediate symlink in manifest.Entry: code=%d err=%q", code, errOut)
+		}
+		if _, err := os.Stat(filepath.Join(dir, "rebuilt.html")); !os.IsNotExist(err) {
+			t.Fatal("create wrote rebuilt.html despite intermediate symlink in manifest.Entry")
+		}
+		if code, _, errOut := runCLI(t, root, "create", "slides", dir); code == 0 || strings.Contains(errOut, "refusing to overwrite") {
+			t.Fatalf("create followed intermediate symlink in manifest.Entry: code=%d err=%q", code, errOut)
 		}
 		o, err := (Options{CWD: root}).defaults()
 		if err != nil {

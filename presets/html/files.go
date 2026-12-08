@@ -121,7 +121,7 @@ func ReadEntry(project, entry string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	parent, _, err := openDirectory(project, rawDir, false)
+	parent, _, _, err := openDirectory(project, rawDir, false)
 	if err != nil {
 		return nil, err
 	}
@@ -196,33 +196,38 @@ func WriteOutput(project, output string, data []byte) (string, error) {
 }
 
 func OutputDirectory(project, rawPath string) (*os.Root, string, error) {
+	root, resolved, _, err := openDirectory(project, rawPath, true)
+	return root, resolved, err
+}
+
+func OutputDirectoryTracked(project, rawPath string) (*os.Root, string, string, error) {
 	return openDirectory(project, rawPath, true)
 }
 
-func openDirectory(project, rawPath string, create bool) (*os.Root, string, error) {
+func openDirectory(project, rawPath string, create bool) (*os.Root, string, string, error) {
 	if filepath.Separator == '\\' {
 		rawPath = strings.ReplaceAll(rawPath, "/", string(filepath.Separator))
 	}
 	projectRoot, err := workspace.OpenSafeRoot(project)
 	if err != nil {
-		return nil, "", err
+		return nil, "", "", err
 	}
 	defer projectRoot.Close()
 	projectInfo, err := projectRoot.Stat(".")
 	if err != nil {
-		return nil, "", err
+		return nil, "", "", err
 	}
 	absProject, err := filepath.Abs(project)
 	if err != nil {
-		return nil, "", err
+		return nil, "", "", err
 	}
 	if rawPath == "" {
-		return nil, "", fmt.Errorf("output directory must not be empty")
+		return nil, "", "", fmt.Errorf("output directory must not be empty")
 	}
 	if !filepath.IsAbs(rawPath) {
 		wd, err := os.Getwd()
 		if err != nil {
-			return nil, "", err
+			return nil, "", "", err
 		}
 		rawPath = wd + string(filepath.Separator) + rawPath
 	}
@@ -235,7 +240,7 @@ func openDirectory(project, rawPath string, create bool) (*os.Root, string, erro
 		}
 		info, err := os.Lstat(current)
 		if err != nil {
-			return nil, "", err
+			return nil, "", "", err
 		}
 		if os.SameFile(projectInfo, info) {
 			if len(queue) > 0 && queue[0] == ".." {
@@ -245,18 +250,18 @@ func openDirectory(project, rawPath string, create bool) (*os.Root, string, erro
 			}
 			for _, segment := range queue {
 				if segment == ".." {
-					return nil, "", fmt.Errorf("output must not traverse project directories")
+					return nil, "", "", fmt.Errorf("output must not traverse project directories")
 				}
 			}
 			root, err := projectRoot.OpenRoot(".")
 			if err != nil {
-				return nil, "", err
+				return nil, "", "", err
 			}
 			return makeDirectories(root, absProject, queue, create)
 		}
 		if len(queue) == 0 {
 			root, err := workspace.OpenSafeRoot(current)
-			return root, current, err
+			return root, current, "", err
 		}
 		seg := queue[0]
 		queue = queue[1:]
@@ -268,30 +273,30 @@ func openDirectory(project, rawPath string, create bool) (*os.Root, string, erro
 		nextInfo, err := os.Lstat(nextPath)
 		if os.IsNotExist(err) {
 			if !create {
-				return nil, "", err
+				return nil, "", "", err
 			}
 			for _, segment := range queue {
 				if segment == ".." {
-					return nil, "", fmt.Errorf("output must not traverse missing directories")
+					return nil, "", "", fmt.Errorf("output must not traverse missing directories")
 				}
 			}
 			root, err := workspace.OpenSafeRoot(current)
 			if err != nil {
-				return nil, "", err
+				return nil, "", "", err
 			}
 			return makeDirectories(root, current, append([]string{seg}, queue...), create)
 		}
 		if err != nil {
-			return nil, "", err
+			return nil, "", "", err
 		}
 		if nextInfo.Mode()&os.ModeSymlink != 0 {
 			hops++
 			if hops > 40 {
-				return nil, "", fmt.Errorf("output directory exceeds 40 symbolic links")
+				return nil, "", "", fmt.Errorf("output directory exceeds 40 symbolic links")
 			}
 			linkTarget, err := os.Readlink(nextPath)
 			if err != nil {
-				return nil, "", err
+				return nil, "", "", err
 			}
 			if filepath.Separator == '\\' {
 				linkTarget = strings.TrimPrefix(linkTarget, `\\?\`)
@@ -307,33 +312,37 @@ func openDirectory(project, rawPath string, create bool) (*os.Root, string, erro
 			continue
 		}
 		if !nextInfo.IsDir() {
-			return nil, "", fmt.Errorf("%s: expected a directory", nextPath)
+			return nil, "", "", fmt.Errorf("%s: expected a directory", nextPath)
 		}
 		current = nextPath
 	}
 }
 
-func makeDirectories(root *os.Root, path string, segments []string, create bool) (*os.Root, string, error) {
+func makeDirectories(root *os.Root, path string, segments []string, create bool) (*os.Root, string, string, error) {
 	cleanSegs := []string{path}
+	createdDir := ""
 	for _, part := range segments {
 		if part == "" || part == "." {
 			continue
 		}
 		if create {
-			if err := root.Mkdir(part, 0755); err != nil && !os.IsExist(err) {
+			err := root.Mkdir(part, 0755)
+			if err == nil && createdDir == "" {
+				createdDir = filepath.Join(append(append([]string(nil), cleanSegs...), part)...)
+			} else if err != nil && !os.IsExist(err) {
 				root.Close()
-				return nil, "", err
+				return nil, "", createdDir, err
 			}
 		}
 		next, err := workspace.OpenDirectory(root, part)
 		root.Close()
 		if err != nil {
-			return nil, "", err
+			return nil, "", createdDir, err
 		}
 		root = next
 		cleanSegs = append(cleanSegs, part)
 	}
-	return root, filepath.Join(cleanSegs...), nil
+	return root, filepath.Join(cleanSegs...), createdDir, nil
 }
 
 func PrepareStageDirectory(project, dst string) (*os.Root, string, error) {

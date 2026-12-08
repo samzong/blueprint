@@ -97,6 +97,18 @@ func stagePreservedProject(t *target, raw []byte, dst string) (catalog.SiteOutpu
 	if _, err := os.Lstat(stagedEntry); err != nil {
 		return catalog.SiteOutput{}, fmt.Errorf("%s: preserved entry missing after staging: %w", t.Entry, err)
 	}
+	if entryRel != "index.html" && filepath.Dir(entryRel) == "." {
+		if _, err := os.Lstat(filepath.Join(dst, "index.html")); errors.Is(err, os.ErrNotExist) {
+			outRoot, err := workspace.OpenSafeRoot(dst)
+			if err != nil {
+				return catalog.SiteOutput{}, err
+			}
+			defer outRoot.Close()
+			if err := workspace.AtomicWrite(outRoot, "index.html", raw, 0o644); err != nil {
+				return catalog.SiteOutput{}, err
+			}
+		}
+	}
 	return catalog.SiteOutput{RootDir: dst, EntryFile: stagedEntry, SingleFile: false}, nil
 }
 
@@ -183,6 +195,21 @@ func checkLegacyPreservedProject(t *target, raw []byte) error {
 	return nil
 }
 
+func guardProjectCompiledEntry(projectRoot, relSlash string, preset catalog.PresetID) error {
+	raw, err := readProjectRegularFile(projectRoot, relSlash, delivery.MaxStaticAssetBytes)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	stamp := htmlkit.InspectBuildStamp(raw)
+	if stamp.Present && stamp.Intact && stamp.Preset == string(preset) {
+		return nil
+	}
+	return fmt.Errorf("refusing to overwrite existing %s (not an unmodified %s compiler output); preview or deploy it directly, write to an external --output <file>, or pass --force to overwrite", path.Base(filepath.ToSlash(relSlash)), preset)
+}
+
 func guardExistingCompiledOutput(targetEntry string, preset catalog.PresetID) error {
 	info, err := os.Lstat(targetEntry)
 	if err != nil {
@@ -194,7 +221,12 @@ func guardExistingCompiledOutput(targetEntry string, preset catalog.PresetID) er
 	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
 		return fmt.Errorf("%s: output must be a regular file without symbolic links", filepath.Base(targetEntry))
 	}
-	raw, err := readTargetHTML(targetEntry)
+	root, err := workspace.OpenSafeRoot(filepath.Dir(targetEntry))
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	raw, err := workspace.ReadRegularFile(root, filepath.Base(targetEntry), delivery.MaxStaticAssetBytes)
 	if err != nil {
 		return err
 	}
