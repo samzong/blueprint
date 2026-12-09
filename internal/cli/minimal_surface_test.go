@@ -18,7 +18,7 @@ func TestMinimalHelpSurfaceAndCanonicalAliases(t *testing.T) {
 		}
 		prev = idx
 	}
-	for _, hidden := range []string{"  browser", "  palette", "  credentials", "  undeploy", "  skill", "  completion"} {
+	for _, hidden := range []string{"  palette", "  credentials", "  undeploy", "  skill", "  completion"} {
 		if strings.Contains(help, hidden) {
 			t.Fatalf("root --help should hide secondary command %q:\n%s", strings.TrimSpace(hidden), help)
 		}

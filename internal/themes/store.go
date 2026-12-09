@@ -19,7 +19,6 @@ type ThemeDefaults struct {
 
 type UserConfig struct {
 	ThemesDir string         `json:"themesDir,omitempty"`
-	Browser   string         `json:"browser,omitempty"`
 	Defaults  *ThemeDefaults `json:"defaults,omitempty"`
 }
 
@@ -55,29 +54,6 @@ type ThemeListEntry struct {
 type ThemeCheckReport struct {
 	Pass   bool              `json:"pass"`
 	Themes []ThemeCheckEntry `json:"themes"`
-}
-
-func ConfigRootDirFromEnv(getenv func(string) string) string {
-	if getenv == nil {
-		return ConfigRootDir()
-	}
-	if dir := strings.TrimSpace(getenv("BLUEPRINT_CONFIG_DIR")); dir != "" {
-		absolute, _ := filepath.Abs(dir)
-		return absolute
-	}
-	dir := strings.TrimSpace(getenv("XDG_CONFIG_HOME"))
-	if dir == "" {
-		home := strings.TrimSpace(getenv("HOME"))
-		if home == "" && runtime.GOOS == "windows" {
-			home = strings.TrimSpace(getenv("USERPROFILE"))
-		}
-		if home == "" {
-			return ""
-		}
-		dir = filepath.Join(home, ".config")
-	}
-	absolute, _ := filepath.Abs(dir)
-	return filepath.Join(absolute, "blueprint")
 }
 
 func ConfigRootDir() string {
@@ -264,22 +240,15 @@ func resolveConfigThemesDir(raw string) (string, error) {
 	return clean, nil
 }
 
-func openConfigDir(configDir string, create bool) (*os.Root, error) {
-	if strings.TrimSpace(configDir) == "" {
-		return nil, fs.ErrNotExist
-	}
-	root, err := workspace.OpenSafeRoot(configDir)
+func openConfig(create bool) (*os.Root, error) {
+	root, err := workspace.OpenSafeRoot(ConfigRootDir())
 	if errors.Is(err, fs.ErrNotExist) && create {
-		if err := os.MkdirAll(configDir, 0755); err != nil {
+		if err := os.MkdirAll(ConfigRootDir(), 0755); err != nil {
 			return nil, err
 		}
-		return workspace.OpenSafeRoot(configDir)
+		return workspace.OpenSafeRoot(ConfigRootDir())
 	}
 	return root, err
-}
-
-func openConfig(create bool) (*os.Root, error) {
-	return openConfigDir(ConfigRootDir(), create)
 }
 
 func ReadUserConfig() (*UserConfig, error) {
@@ -288,11 +257,7 @@ func ReadUserConfig() (*UserConfig, error) {
 }
 
 func readUserConfig(validateThemesDir bool) (*UserConfig, bool, error) {
-	return readUserConfigFromDir(ConfigRootDir(), validateThemesDir)
-}
-
-func readUserConfigFromDir(configDir string, validateThemesDir bool) (*UserConfig, bool, error) {
-	root, err := openConfigDir(configDir, false)
+	root, err := openConfig(false)
 	if errors.Is(err, fs.ErrNotExist) {
 		return &UserConfig{}, false, nil
 	}
@@ -316,7 +281,7 @@ func readUserConfigFromDir(configDir string, validateThemesDir bool) (*UserConfi
 		return nil, false, err
 	}
 	for key := range fields {
-		if key != "themesDir" && key != "defaults" && key != "browser" {
+		if key != "themesDir" && key != "defaults" {
 			return nil, false, fmt.Errorf("config.json: unknown field %q", key)
 		}
 	}
@@ -327,14 +292,6 @@ func readUserConfigFromDir(configDir string, validateThemesDir bool) (*UserConfi
 		}
 		if _, err := resolveConfigThemesDir(config.ThemesDir); err != nil {
 			return nil, true, err
-		}
-	}
-	if rawBrowser, hasBrowser := fields["browser"]; hasBrowser {
-		if strings.TrimSpace(string(rawBrowser)) == "null" || strings.TrimSpace(config.Browser) == "" {
-			return nil, hasThemesDir, fmt.Errorf("config.json: browser must be a non-empty string")
-		}
-		if strings.ContainsAny(config.Browser, "\x00\r\n") {
-			return nil, hasThemesDir, fmt.Errorf("config.json: browser contains invalid characters")
 		}
 	}
 	if raw, exists := fields["defaults"]; exists {
@@ -445,43 +402,6 @@ func ClearThemesDir() error {
 		return err
 	}
 	config.ThemesDir = ""
-	return writeUserConfig(config)
-}
-
-func ConfiguredBrowserFromEnv(getenv func(string) string) (string, error) {
-	configDir := ConfigRootDirFromEnv(getenv)
-	if configDir == "" {
-		return "", nil
-	}
-	config, _, err := readUserConfigFromDir(configDir, false)
-	if err != nil {
-		return "", err
-	}
-	return strings.TrimSpace(config.Browser), nil
-}
-
-func SetConfiguredBrowser(resolvedPath string) error {
-	trimmed := strings.TrimSpace(resolvedPath)
-	if trimmed == "" {
-		return fmt.Errorf("browser path must not be empty")
-	}
-	if strings.ContainsAny(trimmed, "\x00\r\n") {
-		return fmt.Errorf("browser path contains invalid characters")
-	}
-	config, _, err := readUserConfig(false)
-	if err != nil {
-		return err
-	}
-	config.Browser = trimmed
-	return writeUserConfig(config)
-}
-
-func ClearConfiguredBrowser() error {
-	config, _, err := readUserConfig(false)
-	if err != nil || config.Browser == "" {
-		return err
-	}
-	config.Browser = ""
 	return writeUserConfig(config)
 }
 
