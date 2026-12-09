@@ -59,7 +59,7 @@ func scaffold(project, preset, themeID string) error {
 		if err != nil {
 			return err
 		}
-		themeHead = "<style>@layer runtime, theme;\n@layer theme {:where(:root){" + baseTokens + "}" + themes.PaletteTokenCSS(theme.Metadata.Palettes) + "}</style>\n"
+		themeHead = "<style>@layer theme {:where(:root){" + baseTokens + "}" + themes.PaletteTokenCSS(theme.Metadata.Palettes) + "}</style>\n"
 		baseTokens = ""
 		for _, file := range theme.Files {
 			if file.RelativePath == "assets/theme.css" {

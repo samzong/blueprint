@@ -33,6 +33,11 @@ func TestInitAndAdopt(t *testing.T) {
 	if !bytes.Contains(original, []byte(":where(:root)")) || bytes.Contains(original, []byte("__PROJECT_")) {
 		t.Fatal("starter contract failed")
 	}
+	layerOrder := bytes.Index(original, []byte("@layer runtime, theme;"))
+	themeBlock := bytes.Index(original, []byte("@layer theme {"))
+	if layerOrder < 0 || themeBlock < 0 || layerOrder >= themeBlock {
+		t.Fatalf("expected @layer runtime, theme; before @layer theme {, got:\n%s", original)
+	}
 	res2, err := Init(context.Background(), root, "")
 	if err != nil {
 		t.Fatal(err)

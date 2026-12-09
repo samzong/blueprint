@@ -183,7 +183,7 @@ Use this workflow for an existing local `.html` file, Markdown file/directory, `
 Deploy only after the user has reviewed the preview and explicitly requested publication:
 
 - Inspect staged files first: `blueprint deploy <target> --dry-run --json`
-- Managed project: `blueprint deploy <output> --name <worker-name>` (never compiles HTML on the fly; self-contained HTML stages `index.html` only, multi-file projects honor `.assetsignore` and skip unreferenced `src/`)
+- Managed project: `blueprint deploy <output> --name <worker-name>` (never compiles HTML on the fly; self-contained HTML stages `index.html` only, multi-file projects honor `.assetsignore`)
 - Unmanaged single HTML file: `blueprint deploy <file.html>`
 - Unmanaged Markdown file or directory: `blueprint deploy <dir>` (renders Markdown on the fly into an ephemeral staging tree without writing `.blueprint.json`)
 - Unmanaged directory with `index.html`: `blueprint deploy <dir>` (pass `--no-track` to omit `.blueprint.json`, or `--allow-repo` when `.git` is present)
