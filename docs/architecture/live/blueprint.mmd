@@ -1,61 +1,56 @@
-%% blueprint v0.4 — Single-Binary Go Microkernel + Open-Aesthetics Skill Architecture
-%% Single source of truth for this repository's system boundary.
-%% UPDATE THIS FILE in the same change whenever the architecture changes.
-%% See README.md in this directory.
+---
+config:
+  flowchart:
+    nodeSpacing: 16
+    rankSpacing: 40
+    padding: 8
+    subGraphTitleMargin:
+      top: 6
+      bottom: 14
+    curve: linear
+---
+%% @owner Skill: embed.go, skill/blueprint
+%% @owner CLI: cmd/blueprint, internal/cli, internal/tui
+%% @owner ThemesMod: internal/workspace, internal/themes
+%% @owner Catalog: internal/catalog, internal/htmlkit, internal/diagram, internal/svgkit, internal/llmskit
+%% @owner Delivery: internal/delivery
 flowchart TB
-    classDef actor fill:#1f2937,stroke:#94a3b8,stroke-width:1px,color:#e5e7eb
-    classDef skill fill:#241b3a,stroke:#a78bfa,stroke-width:1px,color:#ede9fe
-    classDef cli fill:#0b3b4a,stroke:#22d3ee,stroke-width:1px,color:#e0f2fe
-    classDef catalog fill:#3b2f0b,stroke:#fbbf24,stroke-width:1px,color:#fef3c7
-    classDef artifact fill:#14532d,stroke:#4ade80,stroke-width:1px,color:#dcfce7
-    classDef external fill:#2f1d12,stroke:#fb923c,stroke-width:1px,color:#ffedd5
+  User["User"]:::actor
+  Agent["Host coding agent"]:::actor
 
-    User["User"]:::actor
-    Agent["Host coding agent"]:::actor
+  subgraph Binary["blueprint single binary (Go)"]
+    Skill["Embedded Skill<br/>authoring & acceptance"]:::policy
+    CLI["CLI & TUI<br/>command dispatch"]:::execution
+    ThemesMod["Workspace & Themes<br/>.blueprint.json · sync"]:::execution
+    Catalog["Kind & Validation<br/>page · slides · docs · SVG"]:::execution
+    Delivery["Delivery engine<br/>SSE preview · upload"]:::execution
+  end
 
-    Skill["Embedded Agent Skill (embed.FS)<br/>Theme list + description selection · Kind routing<br/>report baseline / pitch-page · THEME.md extraction<br/>chart method · rendered acceptance · kitup/go-cobra lifecycle"]:::skill
+  ThemeStore["Scoped Themes<br/>project > user · .bptheme"]:::state
+  Artifact["Artifact / File<br/>sacred index.html"]:::state
+  Preview["Local Preview<br/>127.0.0.1"]:::external
+  Cloudflare["Cloudflare<br/>Static Assets"]:::external
 
-    subgraph CLI["blueprint / bp Single Static Binary (Go, CGO_ENABLED=0)"]
-        direction TB
-        Entry["CLI & Dual-Mode UX<br/>cmd/blueprint · bp [target] · init [new] · build · preview · check · export · deploy [--dry-run] · list · theme init/check/list/use/dir/sync/pack/install [--project]<br/>cobra + fang/v2 · bubbletea/v2 minimal TUI · sacred index.html ownership · disk-only preview & deploy"]:::cli
-        Catalog["Kind Registry (internal/catalog)<br/>Handler interface: Init · Build · Check · SourceHash<br/>Closed Kinds: page (+ llms.txt companion) · slides (Reveal.js + llms.txt/llms-full.txt) · docs (goldmark + Mermaid + llms.txt)"]:::cli
-        Workspace["Workspace & Themes (internal/workspace · themes · palette)<br/>os.Root boundary · schemaVersion 1 (.blueprint.json kind + legacy preset read)<br/>Vite dist/ resolution · mount-safe pruned index · OKLab/CVD · THEME.md frontmatter + theme.json id/version<br/>Theme Kit browser asset allowlist · portable CSS · no host scripts"]:::cli
-        HtmlSvg["Validation, LLMs & Diagrams (internal/htmlkit · llmskit · diagram · svgkit)<br/>tdewolff/parse/v2 CSS/URL · x/net/html · blueprint:stamp & blueprint:outputs<br/>Dual-native llms.txt extraction (HTML · SVG topology · slides + notes) · export --format svg|png|llms<br/>.svg init adoption + standalone check/preview (Copy for AI)/export · wazero AOT resvg.wasm + CJK font check"]:::cli
-        Delivery["Delivery Engine (internal/delivery)<br/>127.0.0.1 HTTP + fsnotify + SSE live reload + in-memory preview annotations<br/>.assetsignore staging · HTTP/2 Cloudflare Direct Upload · Delete · OAuth 2.0 PKCE"]:::cli
-        Embed["Embedded Assets (embed.go)<br/>skill/blueprint · assets/templates/html (index.html + llms.txt) · reveal.js · archive-runtime.js · preview-annotate.*"]:::catalog
+  User --> Agent
+  User --> CLI
+  Agent --> Skill
+  Skill -.-> CLI
+  Agent -->|authors| Artifact
+  CLI --> ThemesMod
+  CLI --> Catalog
+  CLI --> Delivery
+  ThemesMod <--> ThemeStore
+  ThemesMod -->|manifest & theme| Artifact
+  Catalog -->|compile & check| Artifact
+  Delivery -->|reads disk| Artifact
+  Delivery --> Preview
+  Delivery -->|publish| Cloudflare
 
-        Entry --> Catalog
-        Entry --> Workspace
-        Entry --> Delivery
-        Entry --> HtmlSvg
-        Catalog --> Workspace
-        Catalog --> HtmlSvg
-        Catalog --> Embed
-        Delivery --> Workspace
-        Delivery --> Embed
-    end
+  classDef actor fill:#1f2937,stroke:#94a3b8,color:#f8fafc,stroke-width:1.5px;
+  classDef policy fill:#241b3a,stroke:#a78bfa,color:#ede9fe,stroke-width:1.5px;
+  classDef execution fill:#0b3b4a,stroke:#22d3ee,color:#e0f2fe,stroke-width:1.5px;
+  classDef state fill:#14532d,stroke:#4ade80,color:#dcfce7,stroke-width:1.5px;
+  classDef external fill:#2f1d12,stroke:#fb923c,color:#ffedd5,stroke-width:1.5px;
 
-    ThemeStore["Scoped theme stores (project overrides user)<br/>project: ./.blueprint/themes · user: $BLUEPRINT_THEMES_DIR / config.json themesDir / ~/.config/blueprint/themes<br/>{id}/THEME.md · theme.json id/version/description · assets/**"]:::external
-    Artifact["Managed Artifact or Standalone File<br/>page (HTML or .svg entry) / slides / docs (.blueprint.json · optional .blueprint/theme/ · .assetsignore)<br/>or standalone .html / .md / .svg"]:::artifact
-    Preview["Local Preview & Browser<br/>127.0.0.1 HTTP + SSE live reload + in-memory annotation copy"]:::external
-    Cloudflare["Cloudflare Workers Static Assets<br/>HTTP/2 direct upload (<=25 MiB) · optional Basic Auth gate"]:::external
-
-    ThemeKit["User Theme Kit<br/>THEME.md + optional theme.json id/version<br/>assets/** browser files"]:::catalog
-    ThemeLayers["Theme layers<br/>.blueprint/theme/ snapshot + version<br/>page: assets/theme/ managed SHA-256 exports · assets/custom.css unlayered override<br/>slides & docs: @layer blueprint-runtime, theme · inlined theme.css/assets/theme.js · src/style.css override"]:::artifact
-    ThemeKit -->|"init scaffolds locally · check validates · install collects source"| Workspace
-    ThemePackage[".bptheme deterministic Zip<br/>THEME.md · theme.json · assets/**<br/>64 files · 10 MiB · strict paths and file modes"]:::catalog
-    Workspace -->|"pack validates · sorts · fixes timestamps"| ThemePackage
-    ThemePackage -->|"install validates · bounded reads · stages atomic replacement"| Workspace
-    Workspace -->|"init copies · sync checks conflicts then replaces"| ThemeLayers
-    ThemeLayers -->|"disk files · zero build"| Delivery
-
-    User --> Agent
-    User -->|"invokes"| Entry
-    Agent --> Skill
-    Skill -->|"list Themes first · choose compatible fit · invoke lifecycle"| Entry
-    Skill -->|"writes sources & open aesthetics"| Artifact
-    Workspace <-->|"reads trusted THEME.md"| ThemeStore
-    Catalog <-->|"scaffolds · compiles · validates"| Artifact
-    HtmlSvg <-->|"checks · previews · exports .svg"| Artifact
-    Delivery -->|"serves & hot-reloads"| Preview
-    Delivery <-->|"OAuth 2.0 PKCE / SHA-256 delta upload / delete / verified URL"| Cloudflare
+  style Binary fill:#0f172a,stroke:#64748b,color:#f1f5f9,stroke-width:1.5px
+  linkStyle default stroke:#94a3b8,stroke-width:1.5px

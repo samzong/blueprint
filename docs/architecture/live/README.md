@@ -1,39 +1,30 @@
 # Live architecture diagram
 
-`blueprint.mmd` is the **single source of truth** for this repository's system
-boundary: Skill ownership, CLI surface, Preset/Theme catalog, Artifact
-manifest, preview, export, and deploy.
+`blueprint.mmd` is the canonical system-boundary map for this repository. Code and `CONTEXT.md` remain authoritative for CLI flags, schemas, limits, and runtime behavior.
 
-There is no separate publish step. Updating the file on the default branch is
-the publish.
+There is no separate publish step. Updating `blueprint.mmd` on the default branch publishes the map.
 
-## The rule
+## Update rules
 
-**Every change that alters the architecture MUST update `blueprint.mmd` in the
-same change.** A change that moves boxes or arrows but leaves the diagram stale
-is **incomplete**.
+Update `blueprint.mmd` in the same change only when durable ownership, persistence, trust, or delivery boundaries change:
 
-Update the diagram when any of these change:
+- Skill versus CLI ownership;
+- Kind catalog, compiler, validator, or runtime ownership;
+- Theme store, manifest, or Artifact disk ownership;
+- preview, export, or deploy delivery boundaries.
 
-- supported Preset or Theme contract boundaries
-- CLI command surface (`create`, `check`, `preview`, `export`, `deploy`, `list`, `palette check`, `skill`)
-- Skill ↔ CLI ownership (what the Skill decides vs what the CLI owns)
-- compiler, scaffold, validator, or chrome/runtime ownership
-- `.blueprint.json` schema or deployment record shape
-- preview, export, or deploy path
+Do not update `blueprint.mmd` for:
 
-Do **not** update the diagram for:
+- CLI flag changes, subcommand additions within an existing owner, or third-party library swaps;
+- numeric validation limits, tuning constants, or template text;
+- internal refactors, tests, copy, or Artifact visual direction that keep the same boundaries.
 
-- Artifact content, copy, or one-off visual direction
-- Preset template text that does not change the contract
-- tests or scripts with no external contract change
+## Readability budget
 
-## Editing
+Keep `blueprint.mmd` as plain Mermaid `flowchart TB` that stays readable at GitHub's `894 px` width without zooming:
 
-Plain [Mermaid](https://mermaid.js.org/) `flowchart` text — diffable in review.
-Keep it at **architecture** altitude: boxes and ownership arrows, not file-level
-implementation. Preserve the `classDef` styles. Preview at
-<https://mermaid.live>.
-
-Terminology for labels must match `CONTEXT.md`. The diagram owns system
-boundary; `CONTEXT.md` owns product terms.
+- Replace or regroup existing nodes before adding new ones.
+- Keep L0 within `12` nodes, `16` edges, natural width `<= 1100 px`, and height `<= 1400 px`.
+- Keep at most `3` rendered lines per node and short labels on at most half of all edges.
+- Style every subgraph explicitly and do not hardcode `theme: base` or `themeCSS` in frontmatter.
+- Keep `%% @owner <NodeId>: <paths>` comments aligned with real repository paths and match product terms to `CONTEXT.md`.
