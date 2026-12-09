@@ -399,10 +399,17 @@
 
   const collapsedLandmarks = [];
   if (config.checkCollapsedLandmarks) {
+    const hasHiddenAncestor = el => {
+      for (let cur = el; cur; cur = cur.parentElement) {
+        if (cur.parentElement && cur.parentElement.tagName === "DETAILS" && !cur.parentElement.open && cur.tagName !== "SUMMARY") return true;
+        const st = styleOf(cur);
+        if (st.display === "none" || st.visibility === "hidden") return true;
+      }
+      return false;
+    };
     for (const el of document.querySelectorAll("header, main, nav, footer, article, section")) {
       if (el.closest("template")) continue;
-      const st = styleOf(el);
-      if (st.display === "none" || st.visibility === "hidden" || isScreenReaderOnly(el)) continue;
+      if (hasHiddenAncestor(el) || isScreenReaderOnly(el)) continue;
       const hasContent = cleanText(el).length > 0 || el.querySelector("img, svg, canvas, table, input, button") !== null;
       if (!hasContent) continue;
       const b = box(el).bounds;

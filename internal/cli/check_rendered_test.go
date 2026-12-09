@@ -127,3 +127,27 @@ func TestPrepareRenderedTargetRejectsUnsafeParentDirForStandaloneAssets(t *testi
 		t.Fatalf("expected unsafe temp root parent directory to be rejected for standalone HTML with local assets")
 	}
 }
+
+func TestCheckStaticFailureEmitsJSONReport(t *testing.T) {
+	root := isolated(t)
+	dir := filepath.Join(root, "broken-slides")
+	put(t, dir, "src/slides.json", `{"title":"Broken","lang":"en"}`)
+	put(t, dir, "src/slides.html", `<section><h1>Slide</h1><p>Content</p></section>`)
+	succeed(t, root, "init", "--slides", dir)
+	succeed(t, root, "build", dir)
+	if err := os.Remove(filepath.Join(dir, "llms.txt")); err != nil {
+		t.Fatal(err)
+	}
+
+	code, out, _ := runCLI(t, root, "check", dir, "--json")
+	if code == 0 {
+		t.Fatalf("expected non-zero exit when slides llms.txt is missing, stdout=%s", out)
+	}
+	var rep checkReport
+	if err := json.Unmarshal([]byte(out), &rep); err != nil {
+		t.Fatalf("expected valid JSON report on static check failure: %v\nstdout=%s", err, out)
+	}
+	if rep.Pass || rep.Status != "static-error" || rep.Rendered != "skipped" || len(rep.Diagnostics) != 1 || rep.Diagnostics[0].Code != "static-check-failed" {
+		t.Fatalf("unexpected static failure checkReport: %+v", rep)
+	}
+}
