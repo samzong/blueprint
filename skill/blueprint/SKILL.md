@@ -104,7 +104,7 @@ When an Artifact contains charts, read [chart method](references/chart-method.md
 
 1. Run `blueprint --version`. Stop and request installation when unavailable; do not copy an old template as fallback.
 2. Write content according to the selected references:
-   - For `page`: run `blueprint init <output> [--theme <id> | --no-theme]`. Follow `<output>/.blueprint/theme/THEME.md` when `.blueprint.json` records `theme` and passes `blueprint check`, otherwise use the selected page reference above. Keep `assets/theme/**` read-only and put overrides in `assets/custom.css`. Author `<output>/index.html` and local assets (add `.assetsignore` if local working notes live alongside multi-file assets), and run `blueprint check <output>`.
+   - For `page`: run `blueprint init <output> [--theme <id> | --no-theme]`. Follow `<output>/.blueprint/theme/THEME.md` when `.blueprint.json` records `theme` and passes `blueprint check`, otherwise use the selected page reference above. Keep `assets/theme/**` read-only and put overrides in `assets/custom.css`. Author `<output>/index.html` and local assets (add `.assetsignore` if local working notes live alongside multi-file assets), keep `<output>/llms.txt` synchronized with the page (or run `blueprint export <output> --format llms`), and run `blueprint check <output>`.
    - For `slides` or `docs`: run `blueprint init --slides <output>` or `blueprint init --docs <output>` (`--theme <id>` or `--no-theme` optional), write sources under `src/` (and optional `src/style.css`), then run:
 
      ```bash
@@ -154,7 +154,7 @@ Treat an upgrade as a preservation-first semantic merge, not regeneration:
 - Compile `slides`/`docs`: `blueprint build <target> [--output <path>] [--theme <id>|--no-theme]`
 - Discover: `blueprint list [--root <path>] [--deployed] [--json]`
 - Preview in browser: `blueprint preview <target> [--open] [--port <port>]` (or bare `bp <target>`)
-- Export SVG diagram: `blueprint export <file.svg|dir> --format svg|png [--output <path>]`
+- Export SVG diagram or `llms.txt` companion: `blueprint export <target> --format svg|png|llms [--output <path>]`
 - Themes: `blueprint theme list|check|dir`, `init <id|dir>`, `use <id|--clear>`, `sync [target]`, `pack [dir]`, `install <src> [--project] [--force]`
 - Stored credentials (offline): `blueprint credentials <target> [--project <name>] [--name <worker>] [--json]`
 

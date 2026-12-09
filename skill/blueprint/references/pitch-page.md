@@ -47,3 +47,4 @@ Respect reduced motion in smooth scrolling and animation.
 Run [rendered acceptance](rendered-acceptance.md) at `1280x900` and `375x812`.
 Inspect the first, middle, and final chapters, focused tips, navigation offsets, fullscreen, and autoplay when present.
 Make sure that every chapter remains readable and reachable with autoplay stopped.
+Keep `llms.txt` aligned with chapter theses and evidence (or run `blueprint export <output> --format llms`) when `<link rel="alternate" type="text/markdown" href="./llms.txt">` is declared.

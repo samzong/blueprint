@@ -3,6 +3,7 @@ package diagram
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"encoding/xml"
 	"errors"
 	"fmt"
@@ -18,6 +19,7 @@ import (
 	"strings"
 
 	"github.com/samzong/blueprint/internal/htmlkit"
+	"github.com/samzong/blueprint/internal/llmskit"
 	"github.com/samzong/blueprint/internal/svgkit"
 	"github.com/samzong/blueprint/internal/workspace"
 	xnethtml "golang.org/x/net/html"
@@ -125,7 +127,13 @@ func FindDirectorySVG(dir string) (string, error) {
 }
 
 func RenderPreviewHTML(src Source) []byte {
-	const viewerCSS = `*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:#e9ebef;color:#171a21;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Helvetica,Arial,sans-serif}.diagram-shell{min-height:100vh;padding:24px}.diagram-toolbar{width:min(100%,1900px);margin:0 auto 14px;display:flex;align-items:center;justify-content:space-between;gap:16px}.diagram-meta{display:flex;align-items:center;gap:10px;min-width:0;font-size:13px;color:#4a515c}.diagram-meta strong{overflow:hidden;color:#171a21;text-overflow:ellipsis;white-space:nowrap}.diagram-actions{display:flex;gap:8px}.diagram-actions button{appearance:none;border:1px solid #aeb4be;border-radius:7px;background:#fff;color:#171a21;font:600 13px/1 inherit;padding:10px 13px;cursor:pointer}.diagram-actions button:hover{border-color:#2347eb;color:#2347eb}.diagram-canvas{width:min(100%,1900px);margin:0 auto;background:#fff;box-shadow:0 18px 60px rgba(15,23,42,.12)}.diagram-canvas svg{display:block;width:100%;height:auto}@media(max-width:720px){.diagram-shell{padding:12px}.diagram-toolbar{align-items:flex-start;flex-direction:column}.diagram-actions{width:100%}.diagram-actions button{flex:1}}`
+	const viewerCSS = `*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:#e9ebef;color:#171a21;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Helvetica,Arial,sans-serif}.diagram-shell{min-height:100vh;padding:24px}.diagram-toolbar{width:min(100%,1900px);margin:0 auto 14px;display:flex;align-items:center;justify-content:space-between;gap:16px}.diagram-meta{display:flex;align-items:center;gap:10px;min-width:0;font-size:13px;color:#4a515c}.diagram-meta strong{overflow:hidden;color:#171a21;text-overflow:ellipsis;white-space:nowrap}.diagram-actions{display:flex;gap:8px;flex-wrap:wrap}.diagram-actions button{appearance:none;border:1px solid #aeb4be;border-radius:7px;background:#fff;color:#171a21;font:600 13px/1 inherit;padding:10px 13px;cursor:pointer}.diagram-actions button:hover{border-color:#2347eb;color:#2347eb}.diagram-canvas{width:min(100%,1900px);margin:0 auto;background:#fff;box-shadow:0 18px 60px rgba(15,23,42,.12)}.diagram-canvas svg{display:block;width:100%;height:auto}@media(max-width:720px){.diagram-shell{padding:12px}.diagram-toolbar{align-items:flex-start;flex-direction:column}.diagram-actions{width:100%}.diagram-actions button{flex:1}}`
+	llmsMD, err := llmskit.FromSVG(src.Title, []byte(src.SVG))
+	if err != nil || strings.TrimSpace(llmsMD) == "" {
+		llmsMD = "# " + src.Title + "\n"
+	}
+	llmsJSONBytes, _ := json.Marshal(llmsMD)
+	llmsJSON := strings.ReplaceAll(strings.ReplaceAll(string(llmsJSONBytes), "\u2028", `\u2028`), "\u2029", `\u2029`)
 	var b strings.Builder
 	b.WriteString("<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"UTF-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n<link rel=\"icon\" href=\"data:,\">\n<title>")
 	b.WriteString(html.EscapeString(src.Title))
@@ -135,10 +143,10 @@ func RenderPreviewHTML(src Source) []byte {
 	b.WriteString(html.EscapeString(src.Title))
 	b.WriteString("</strong><span>")
 	b.WriteString(fmt.Sprintf("%d × %d", src.Width, src.Height))
-	b.WriteString("</span></div>\n    <div class=\"diagram-actions\"><button type=\"button\" data-download=\"svg\">Download SVG</button><button type=\"button\" data-download=\"png\">Download PNG</button></div>\n  </div>\n  <div class=\"diagram-canvas\">")
+	b.WriteString("</span></div>\n    <div class=\"diagram-actions\"><button type=\"button\" data-copy=\"llms\">Copy for AI</button><button type=\"button\" data-download=\"svg\">Download SVG</button><button type=\"button\" data-download=\"png\">Download PNG</button></div>\n  </div>\n  <div class=\"diagram-canvas\">")
 	b.WriteString(src.SVG)
 	b.WriteString("</div>\n</main>\n<script>\n")
-	b.WriteString(fmt.Sprintf(`const diagram=document.querySelector("[%s]");const source=()=>new XMLSerializer().serializeToString(diagram);const save=(blob,name)=>{const link=document.createElement("a");link.href=URL.createObjectURL(blob);link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(link.href),0)};document.querySelector('[data-download="svg"]').addEventListener("click",()=>save(new Blob([source()],{type:"image/svg+xml"}),"diagram.svg"));document.querySelector('[data-download="png"]').addEventListener("click",()=>{const image=new Image();const url=URL.createObjectURL(new Blob([source()],{type:"image/svg+xml"}));image.onload=()=>{const canvas=document.createElement("canvas");canvas.width=%d;canvas.height=%d;canvas.getContext("2d").drawImage(image,0,0);canvas.toBlob(blob=>{URL.revokeObjectURL(url);if(blob)save(blob,"diagram.png")},"image/png")};image.src=url});`, sourceMarker, src.Width, src.Height))
+	b.WriteString(fmt.Sprintf(`const diagram=document.querySelector("[%s]");const llmsMarkdown=%s;const source=()=>new XMLSerializer().serializeToString(diagram);const save=(blob,name)=>{const link=document.createElement("a");link.href=URL.createObjectURL(blob);link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(link.href),0)};const copyBtn=document.querySelector('[data-copy="llms"]');if(copyBtn){copyBtn.addEventListener("click",async()=>{let ok=false;if(navigator.clipboard&&navigator.clipboard.writeText){try{await navigator.clipboard.writeText(llmsMarkdown);ok=true}catch{}}if(!ok){const ta=document.createElement("textarea");ta.value=llmsMarkdown;ta.setAttribute("readonly","");ta.style.cssText="position:fixed;left:-9999px;top:0;opacity:0";document.body.appendChild(ta);ta.focus({preventScroll:true});ta.select();try{ok=document.execCommand("copy")}catch{}ta.remove()}copyBtn.textContent=ok?"Copied!":"Copy failed";setTimeout(()=>{copyBtn.textContent="Copy for AI"},1500)})}document.querySelector('[data-download="svg"]').addEventListener("click",()=>save(new Blob([source()],{type:"image/svg+xml"}),"diagram.svg"));document.querySelector('[data-download="png"]').addEventListener("click",()=>{const image=new Image();const url=URL.createObjectURL(new Blob([source()],{type:"image/svg+xml"}));image.onload=()=>{const canvas=document.createElement("canvas");canvas.width=%d;canvas.height=%d;canvas.getContext("2d").drawImage(image,0,0);canvas.toBlob(blob=>{URL.revokeObjectURL(url);if(blob)save(blob,"diagram.png")},"image/png")};image.src=url});`, sourceMarker, llmsJSON, src.Width, src.Height))
 	b.WriteString("\n</script>\n</body>\n</html>\n")
 	return []byte(b.String())
 }

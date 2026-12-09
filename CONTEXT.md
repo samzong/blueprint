@@ -18,11 +18,11 @@ Blueprint treats on-disk `index.html` as sacred:
 ### Kind
 
 The closed project contract:
-- `page`: Standalone HTML page (single-file or multi-file with local assets) or adopted Blueprint `<name>.svg` diagram Artifact (`entry: "<name>.svg"`). No build step; the author or agent edits `index.html` or `<name>.svg` directly.
-- `slides`: 16:9 stage presentation deck compiled from `src/slides.json` and `src/*.html` into a self-contained Reveal.js `index.html`.
-- `docs`: Searchable Markdown documentation site compiled from `src/docs.json` (or legacy `src/archive.json`) and `src/docs/**/*.md` into `index.html`, `llms.txt`, and `llms-full.txt`, with Go-side GFM rendering, relative `.md` link rewriting, and progressive Mermaid rendering.
+- `page`: Standalone HTML page (single-file or multi-file with local assets) or adopted Blueprint `<name>.svg` diagram Artifact (`entry: "<name>.svg"`). No build step; the author or agent edits `index.html` or `<name>.svg` directly. Newly scaffolded pages include `<link rel="alternate" type="text/markdown" href="./llms.txt">` and a starter `llms.txt` companion; `blueprint check` validates linked or present `llms.txt` / `llms-full.txt` files and `preview` / `deploy` stage existing companions alongside `index.html` (honoring `.assetsignore`).
+- `slides`: 16:9 stage presentation deck compiled from `src/slides.json` and `src/*.html` into a self-contained Reveal.js `index.html` plus companion `llms.txt` and `llms-full.txt` (including speaker notes and `<link rel="alternate" type="text/markdown">` discovery links) for default `index.html` builds.
+- `docs`: Searchable Markdown documentation site compiled from `src/docs.json` (or legacy `src/archive.json`) and `src/docs/**/*.md` into `index.html`, `llms.txt`, and `llms-full.txt` (with `<link rel="alternate" type="text/markdown">` discovery links), Go-side GFM rendering, relative `.md` link rewriting, and progressive Mermaid rendering.
 
-Standalone `.svg` diagrams work both as managed `page` Artifacts (`blueprint init <dir|file.svg>`, recorded in `.blueprint.json` so `blueprint list` and `deploy` track them without writing disk `index.html`) and as zero-manifest file-level targets (`blueprint check <file.svg>`, `blueprint preview <file.svg>`, `blueprint export <file.svg> --format png|svg`).
+Standalone `.svg` diagrams work both as managed `page` Artifacts (`blueprint init <dir|file.svg>`, recorded in `.blueprint.json` so `blueprint list` and `deploy` track them without writing disk `index.html`) and as zero-manifest file-level targets (`blueprint check <file.svg>`, `blueprint preview <file.svg>` with a `Copy for AI` button, `blueprint export <file.svg> --format png|svg|llms`). `blueprint export [target] --format llms [--output <path>]` also exports Markdown `llms.txt` companions for any `page`, `slides`, `docs`, standalone HTML, Markdown, or `.svg` target.
 
 ### Theme
 
@@ -66,7 +66,7 @@ Kind-owned navigation and stage scaling (`Reveal.js` for `slides`), Markdown ind
 
 - Core Kind registry and interfaces: `internal/catalog/`
 - Workspace safety (`os.Root`), manifest, index pruning, and user Themes: `internal/workspace/`, `internal/themes/`
-- HTML/CSS/SVG validation, stamps, and diagram rendering/export: `internal/htmlkit/`, `internal/diagram/`, `internal/svgkit/`
+- HTML/CSS/SVG validation, stamps, dual-native `llms.txt` extraction, and diagram rendering/export: `internal/htmlkit/`, `internal/llmskit/`, `internal/diagram/`, `internal/svgkit/`
 - Live SSE preview, `.assetsignore` staging, and Cloudflare direct upload: `internal/delivery/`
 - CLI and TTY workbench: `cmd/blueprint/`, `internal/cli/`, `internal/tui/`
 - Embedded Skill and browser runtimes: `embed.go`, `skill/blueprint/`, `assets/`

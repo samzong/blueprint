@@ -91,10 +91,10 @@ Blueprint supports three Kinds (`page`, `slides`, and `docs`) plus standalone `.
 
 | Target | Init command | What you edit | Build step | Output on disk |
 | --- | --- | --- | --- | --- |
-| `page` | `blueprint init <dir>` | `index.html` and local assets | None | Static HTML page or multi-file folder |
-| `slides` | `blueprint init --slides <dir>` | `src/slides.json`, `src/slides.html`, optional `src/style.css`, `src/locales/`, `src/assets/` | `blueprint build <dir>` | Single-file 16:9 `Reveal.js` `index.html` |
+| `page` | `blueprint init <dir>` | `index.html`, `llms.txt`, and local assets | None | Static HTML page, companion `llms.txt`, or multi-file folder |
+| `slides` | `blueprint init --slides <dir>` | `src/slides.json`, `src/slides.html`, optional `src/style.css`, `src/locales/`, `src/assets/` | `blueprint build <dir>` | Self-contained 16:9 `Reveal.js` `index.html`, `llms.txt`, and `llms-full.txt` |
 | `docs` | `blueprint init --docs <dir>` | `src/docs.json`, `src/docs/**/*.md`, optional `src/style.css` | `blueprint build <dir>` | Searchable `index.html`, `llms.txt`, and `llms-full.txt` |
-| `<file.svg>` | Optional `blueprint init <file.svg>` | `<file.svg>` | None | Standalone SVG and exported PNG via `blueprint export` |
+| `<file.svg>` | Optional `blueprint init <file.svg>` | `<file.svg>` | None | Standalone SVG, `Copy for AI` viewer, and exported PNG / `llms.txt` via `blueprint export` |
 
 For `slides` and `docs`, edit the files under `src/` and compile them into static HTML:
 
@@ -111,7 +111,11 @@ For standalone `.svg` diagrams, you do not need a project directory:
 blueprint check diagram.svg
 blueprint preview diagram.svg --open
 blueprint export diagram.svg --format png
+blueprint export diagram.svg --format llms
 ```
+
+Every Blueprint Artifact can ship pure-static Markdown companions (`llms.txt` and `llms-full.txt`) alongside HTML with `<link rel="alternate" type="text/markdown">` discovery tags so both human readers and AI agents can consume the same site without extra infrastructure.
+Run `blueprint export <target> --format llms` to generate or refresh a `llms.txt` companion for any `page`, `slides`, `docs`, HTML, Markdown, or `.svg` target.
 
 Blueprint serves and deploys the files on disk directly and never overwrites hand-edited HTML during preview.
 If you edit a compiled `index.html`, `llms.txt`, or `llms-full.txt` by hand, `blueprint build` refuses to overwrite it.

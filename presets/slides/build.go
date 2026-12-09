@@ -2,20 +2,25 @@ package slides
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/samzong/blueprint/internal/catalog"
 	"github.com/samzong/blueprint/internal/htmlkit"
+	"github.com/samzong/blueprint/internal/llmskit"
 	"github.com/samzong/blueprint/internal/workspace"
 	xnethtml "golang.org/x/net/html"
 )
 
-func renderDocument(d Document) []byte {
+func renderDocument(d Document, includeCompanions bool) []byte {
 	var b bytes.Buffer
 	b.WriteString("<!DOCTYPE html>\n<html lang=\"")
 	b.WriteString(html.EscapeString(d.Config.Lang))
@@ -32,6 +37,9 @@ func renderDocument(d Document) []byte {
 	b.WriteString(">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>")
 	b.WriteString(html.EscapeString(d.Config.Title))
 	b.WriteString("</title>\n")
+	if includeCompanions {
+		b.WriteString("<link rel=\"alternate\" type=\"text/markdown\" title=\"LLMs Summary\" href=\"./llms.txt\">\n<link rel=\"alternate\" type=\"text/markdown\" title=\"LLMs Full\" href=\"./llms-full.txt\">\n")
+	}
 	if d.ThemeMetadata != "" {
 		b.WriteString("<meta name=\"blueprint:theme\" content=\"")
 		b.WriteString(html.EscapeString(d.ThemeMetadata))
@@ -269,13 +277,14 @@ func buildSlides(ctx catalog.BuildContext) (string, error) {
 	}
 	deps, _ := json.Marshal(extra)
 	d.Dependencies = string(deps)
-	rendered := renderDocument(d)
-	if err := validateHTML(rendered); err != nil {
-		return "", err
-	}
 	output := ctx.OutputPath
 	if output == "" {
 		output = "index.html"
+	}
+	emitCompanions := strings.EqualFold(filepath.Base(output), "index.html")
+	rendered := renderDocument(d, emitCompanions)
+	if err := validateHTML(rendered); err != nil {
+		return "", err
 	}
 	if !filepath.IsAbs(output) {
 		if !filepath.IsLocal(output) {
@@ -314,10 +323,93 @@ func buildSlides(ctx catalog.BuildContext) (string, error) {
 		return "", err
 	}
 	defer parent.Close()
-	if err := workspace.AtomicWrite(parent, filepath.Base(output), htmlkit.InjectBuildStamp(rendered, string(catalog.KindSlides), d.Hash), 0644); err != nil {
+	if !emitCompanions {
+		stamped := htmlkit.InjectBuildStamp(rendered, string(catalog.KindSlides), d.Hash)
+		if err := workspace.AtomicWrite(parent, filepath.Base(output), stamped, 0644); err != nil {
+			return "", err
+		}
+		return output, nil
+	}
+	if err := validateWriteTargets(ctx.ProjectRoot, files, output); err != nil {
+		return "", err
+	}
+	deckLocales := make([]llmskit.SlidesLocale, 0, len(d.Locales))
+	for _, loc := range d.Locales {
+		deckLocales = append(deckLocales, llmskit.SlidesLocale{
+			Lang:  loc.Lang,
+			Label: loc.Label,
+			Title: loc.Title,
+			HTML:  loc.Content,
+		})
+	}
+	llmsIndex, llmsFull, err := llmskit.FromSlides(llmskit.SlidesDeck{
+		Title:        d.Config.Title,
+		Lang:         d.Config.Lang,
+		Date:         d.Config.Date,
+		Footer:       d.Config.Footer,
+		BrandLabel:   d.Brand.Label,
+		BrandTagline: d.Config.BrandTagline,
+		BrandURL:     d.Config.BrandURL,
+		Locales:      deckLocales,
+	})
+	if err != nil {
+		return "", err
+	}
+	llmsTxtBytes := []byte(llmsIndex)
+	llmsFullBytes := []byte(llmsFull)
+	withOutputs := htmlkit.InjectOutputsMeta(rendered, map[string]string{
+		"llms.txt":      sha256Hex(llmsTxtBytes),
+		"llms-full.txt": sha256Hex(llmsFullBytes),
+	})
+	stamped := htmlkit.InjectBuildStamp(withOutputs, string(catalog.KindSlides), d.Hash)
+	if err := workspace.AtomicWrite(parent, filepath.Base(output), stamped, 0644); err != nil {
+		return "", err
+	}
+	if err := workspace.AtomicWrite(parent, "llms.txt", llmsTxtBytes, 0644); err != nil {
+		return "", err
+	}
+	if err := workspace.AtomicWrite(parent, "llms-full.txt", llmsFullBytes, 0644); err != nil {
 		return "", err
 	}
 	return output, nil
+}
+
+func sha256Hex(b []byte) string {
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+func validateWriteTargets(projectRoot string, sourceFiles []string, entryFile string) error {
+	outDir := filepath.Dir(entryFile)
+	rootReal, err := filepath.EvalSymlinks(projectRoot)
+	if err != nil {
+		return err
+	}
+	targets := []string{
+		entryFile,
+		filepath.Join(outDir, "llms.txt"),
+		filepath.Join(outDir, "llms-full.txt"),
+	}
+	for _, target := range targets {
+		if info, lerr := os.Lstat(target); lerr == nil {
+			if info.Mode()&os.ModeSymlink != 0 {
+				return fmt.Errorf("output must not be a symbolic link: %s", target)
+			}
+			resolvedTarget, rerr := filepath.EvalSymlinks(target)
+			if rerr != nil {
+				return rerr
+			}
+			for _, src := range sourceFiles {
+				srcResolved, serr := filepath.EvalSymlinks(filepath.Join(rootReal, filepath.FromSlash(src)))
+				if serr == nil && resolvedTarget == srcResolved {
+					return fmt.Errorf("output must not overwrite source file %s", src)
+				}
+			}
+		} else if !errors.Is(lerr, fs.ErrNotExist) {
+			return lerr
+		}
+	}
+	return nil
 }
 
 func outputDirectory(root *os.Root, name string) (*os.Root, error) {

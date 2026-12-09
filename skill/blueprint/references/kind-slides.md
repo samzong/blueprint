@@ -116,6 +116,7 @@ blueprint check <project>
 blueprint preview <project> --open
 ```
 
-`blueprint build` refuses to overwrite any existing `index.html` without an intact `blueprint:stamp` for `slides`.
+`blueprint build` compiles default `index.html` builds with `<link rel="alternate" type="text/markdown">` discovery links plus `llms.txt` (deck outline) and `llms-full.txt` (all slide content and speaker notes).
+`blueprint build` refuses to overwrite any existing `index.html` without an intact `blueprint:stamp` for `slides`, or any existing `llms.txt` / `llms-full.txt` whose hash is missing from or differs from `blueprint:outputs`.
 Preview only the generated root `index.html`.
 Test arrow navigation, `F` fullscreen toggling, overview, fragments, speaker view, every configured language, brand contrast on dark slides, images, and `?print-pdf` before delivery.

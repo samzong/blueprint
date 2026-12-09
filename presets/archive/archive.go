@@ -20,6 +20,7 @@ import (
 	"github.com/samzong/blueprint"
 	"github.com/samzong/blueprint/internal/catalog"
 	"github.com/samzong/blueprint/internal/htmlkit"
+	"github.com/samzong/blueprint/internal/llmskit"
 	"github.com/samzong/blueprint/internal/themes"
 	"github.com/samzong/blueprint/internal/workspace"
 	"golang.org/x/net/html"
@@ -256,8 +257,8 @@ func (h *Handler) Check(ctx catalog.CheckContext) error {
 			if err != nil {
 				return fmt.Errorf("%s: missing or unreadable %s: %w", entryName, companion, err)
 			}
-			if len(bytes.TrimSpace(data)) == 0 {
-				return fmt.Errorf("%s: %s must not be empty", entryName, companion)
+			if err := llmskit.ValidateCompanion(companion, data); err != nil {
+				return fmt.Errorf("%s: %w", entryName, err)
 			}
 		}
 	}
@@ -321,7 +322,7 @@ func renderArchiveHTML(data templateData) []byte {
 	}
 	b.WriteString(">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>")
 	b.WriteString(stdhtml.EscapeString(data.Title))
-	b.WriteString("</title>\n")
+	b.WriteString("</title>\n<link rel=\"alternate\" type=\"text/markdown\" title=\"LLMs Summary\" href=\"./llms.txt\">\n<link rel=\"alternate\" type=\"text/markdown\" title=\"LLMs Full\" href=\"./llms-full.txt\">\n")
 	b.WriteString(data.StyleBlock)
 	b.WriteString("\n</head>\n<body>\n<div class=\"shell\">\n<aside>\n<header class=\"brand\">\n<h1>")
 	b.WriteString(stdhtml.EscapeString(data.Title))

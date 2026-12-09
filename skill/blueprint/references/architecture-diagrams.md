@@ -34,7 +34,7 @@ Adapt either pattern to the system. Do not turn them into named user options or 
 
 1. Inspect the project and state the diagram's one-sentence thesis internally.
 2. Sketch the major visual regions and reading order before adding detail.
-3. Write the complete SVG directly, including type hierarchy, shapes, connectors, and small icons.
+3. Write the complete SVG directly, including type hierarchy, shapes, connectors, and small icons. Add optional `data-bp-node="<id>"` and `data-bp-edge="<from>-><to>"` (or `data-bp-from` / `data-bp-to` + `data-bp-label`) attributes on major nodes and connectors so `blueprint export --format llms` and the preview viewer's `Copy for AI` button preserve exact directed topology for downstream agents.
 4. For a dedicated Artifact directory (such as `.local/<slug>`), run `blueprint init <output>` to record `.blueprint.json` so `bp list` and `bp` discover it, then run `blueprint check <output>` and `blueprint export <output> --format png`. For a loose `.svg` inside a shared folder (such as `docs/`), run `blueprint check <file.svg>` and `blueprint export <file.svg> --format png` directly.
 5. Inspect the exported PNG at full size and thumbnail size (or `blueprint preview <output|file.svg> --open`), and revise visible imbalance, collision, repetition, weak hierarchy, misleading routes, and clipped text.
 6. Give the user the managed Artifact directory (or standalone `.svg` / exported PNG) after the composition is accepted.

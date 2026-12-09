@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -16,6 +15,7 @@ import (
 	"github.com/samzong/blueprint/internal/delivery"
 	"github.com/samzong/blueprint/internal/diagram"
 	"github.com/samzong/blueprint/internal/htmlkit"
+	"github.com/samzong/blueprint/internal/llmskit"
 	"github.com/samzong/blueprint/internal/workspace"
 )
 
@@ -101,7 +101,7 @@ func guardOwnedBuildOutput(outputPath string, kind catalog.Kind) error {
 	if exists && !owned {
 		return fmt.Errorf("refusing to overwrite existing %s (not an unmodified %s build output); remove it or write to another --output path", filepath.Base(outputPath), kind)
 	}
-	if kind != catalog.KindDocs {
+	if kind != catalog.KindDocs && !(kind == catalog.KindSlides && strings.EqualFold(filepath.Base(outputPath), "index.html")) {
 		return nil
 	}
 	outDir := filepath.Dir(outputPath)
@@ -176,7 +176,11 @@ func stageManagedProject(ctx context.Context, t *target, dst string, requireFres
 		if err := workspace.AtomicWrite(outRoot, "index.html", diagram.RenderPreviewHTML(src), 0o644); err != nil {
 			return catalog.SiteOutput{}, err
 		}
-		return catalog.SiteOutput{RootDir: dst, EntryFile: filepath.Join(dst, "index.html"), SingleFile: true}, nil
+		stagedCompanions, err := stageCompanionFiles(siteRoot, outRoot)
+		if err != nil {
+			return catalog.SiteOutput{}, err
+		}
+		return catalog.SiteOutput{RootDir: dst, EntryFile: filepath.Join(dst, "index.html"), SingleFile: !stagedCompanions}, nil
 	}
 	if requireFresh && owned && t.Handler != nil && t.Handler.Spec().Compilable {
 		currentHash, hashErr := t.Handler.SourceHash(t.Project.Root)
@@ -196,30 +200,11 @@ func stageManagedProject(ctx context.Context, t *target, dst string, requireFres
 		if err := workspace.AtomicWrite(outRoot, "index.html", raw, 0o644); err != nil {
 			return catalog.SiteOutput{}, err
 		}
-		singleFile := true
-		if t.Project.Manifest.Kind == catalog.KindDocs {
-			ignore, err := delivery.LoadAssetsIgnoreFile(siteRoot)
-			if err != nil {
-				return catalog.SiteOutput{}, err
-			}
-			for _, companion := range []string{"llms.txt", "llms-full.txt"} {
-				if ignore != nil && ignore.Match(companion, false) {
-					continue
-				}
-				data, rerr := readProjectRegularFile(siteRoot, companion, delivery.MaxStaticAssetBytes)
-				if errors.Is(rerr, os.ErrNotExist) {
-					continue
-				}
-				if rerr != nil {
-					return catalog.SiteOutput{}, rerr
-				}
-				if err := workspace.AtomicWrite(outRoot, companion, data, 0o644); err != nil {
-					return catalog.SiteOutput{}, err
-				}
-				singleFile = false
-			}
+		stagedCompanions, err := stageCompanionFiles(siteRoot, outRoot)
+		if err != nil {
+			return catalog.SiteOutput{}, err
 		}
-		return catalog.SiteOutput{RootDir: dst, EntryFile: filepath.Join(dst, "index.html"), SingleFile: singleFile}, nil
+		return catalog.SiteOutput{RootDir: dst, EntryFile: filepath.Join(dst, "index.html"), SingleFile: !stagedCompanions}, nil
 	}
 
 	localRefs, err := htmlkit.CheckExternalHTML(entryAbs, raw, true)
@@ -262,6 +247,31 @@ func referencesSrcDir(refs []string) bool {
 	return false
 }
 
+func stageCompanionFiles(siteRoot string, outRoot *os.Root) (bool, error) {
+	ignore, err := delivery.LoadAssetsIgnoreFile(siteRoot)
+	if err != nil {
+		return false, err
+	}
+	stagedAny := false
+	for _, companion := range []string{"llms.txt", "llms-full.txt"} {
+		if ignore != nil && ignore.Match(companion, false) {
+			continue
+		}
+		data, rerr := readProjectRegularFile(siteRoot, companion, delivery.MaxStaticAssetBytes)
+		if errors.Is(rerr, os.ErrNotExist) {
+			continue
+		}
+		if rerr != nil {
+			return false, rerr
+		}
+		if err := workspace.AtomicWrite(outRoot, companion, data, 0o644); err != nil {
+			return false, err
+		}
+		stagedAny = true
+	}
+	return stagedAny, nil
+}
+
 func checkPreservedProject(t *target, siteRoot, entryAbs string, raw []byte) error {
 	if err := htmlkit.CheckDocumentBasics(entryAbs, raw); err != nil {
 		return err
@@ -269,18 +279,45 @@ func checkPreservedProject(t *target, siteRoot, entryAbs string, raw []byte) err
 	if _, err := htmlkit.CheckExternalHTML(entryAbs, raw, true); err != nil {
 		return err
 	}
-	if t.Project.Manifest.Kind == catalog.KindDocs {
-		for _, companion := range []string{"llms.txt", "llms-full.txt"} {
-			data, err := readProjectRegularFile(siteRoot, companion, delivery.MaxStaticAssetBytes)
-			if errors.Is(err, os.ErrNotExist) {
-				continue
-			}
-			if err != nil {
-				return fmt.Errorf("%s: unreadable %s: %w", entryAbs, companion, err)
-			}
-			if len(bytes.TrimSpace(data)) == 0 {
-				return fmt.Errorf("%s: %s must not be empty", entryAbs, companion)
-			}
+	return checkHTMLCompanions(entryAbs, raw, siteRoot)
+}
+
+func checkHTMLCompanions(entryAbs string, raw []byte, siteRoot string) error {
+	checked := map[string]bool{}
+	for _, href := range llmskit.AlternateMarkdownHrefs(raw) {
+		rel, isLocal, err := llmskit.ResolveLocalCompanionPath(href)
+		if err != nil {
+			return fmt.Errorf("%s: invalid markdown companion link %q: %w", entryAbs, href, err)
+		}
+		if !isLocal {
+			continue
+		}
+		checked[rel] = true
+		data, rerr := readProjectRegularFile(siteRoot, rel, delivery.MaxStaticAssetBytes)
+		if rerr != nil {
+			return fmt.Errorf("%s: missing or unreadable linked markdown companion %q: %w", entryAbs, href, rerr)
+		}
+		if verr := llmskit.ValidateCompanion(href, data); verr != nil {
+			return fmt.Errorf("%s: %w", entryAbs, verr)
+		}
+	}
+	return checkPresentCompanions(entryAbs, siteRoot, checked)
+}
+
+func checkPresentCompanions(entryAbs, siteRoot string, alreadyChecked map[string]bool) error {
+	for _, companion := range []string{"llms.txt", "llms-full.txt"} {
+		if alreadyChecked[companion] {
+			continue
+		}
+		data, err := readProjectRegularFile(siteRoot, companion, delivery.MaxStaticAssetBytes)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("%s: unreadable %s: %w", entryAbs, companion, err)
+		}
+		if verr := llmskit.ValidateCompanion(companion, data); verr != nil {
+			return fmt.Errorf("%s: %w", entryAbs, verr)
 		}
 	}
 	return nil

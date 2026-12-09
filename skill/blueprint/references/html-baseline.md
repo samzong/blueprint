@@ -50,3 +50,4 @@ Prevent common layout and copy failure modes:
 - Use native HTML buttons, links, inputs, and disclosure elements with visible `:focus-visible` outlines.
 - Keep interactive controls keyboard-operable with at least `44px` touch targets on narrow viewports (`375px`).
 - If no local icon asset exists, include `<link rel="icon" href="data:,">` in `<head>` to prevent preview 404 requests.
+- Keep `<link rel="alternate" type="text/markdown" title="LLMs Summary" href="./llms.txt">` paired with an up-to-date `llms.txt` (authored directly or generated via `blueprint export <output> --format llms`) so coding agents can read the page in Markdown without scraping HTML.
