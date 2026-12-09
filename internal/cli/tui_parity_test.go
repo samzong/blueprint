@@ -1,12 +1,14 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/samzong/blueprint/internal/themes"
 	"github.com/samzong/blueprint/internal/tui"
 	"github.com/samzong/blueprint/internal/workspace"
 )
@@ -95,5 +97,110 @@ func TestListWorkbenchPickerSurfaceParity(t *testing.T) {
 	}
 	if _, err := o.selectTarget(context.Background(), actionPreview, nil, ""); err == nil || !strings.Contains(err.Error(), "no Artifact selected") {
 		t.Fatalf("expected non-interactive error, got %v", err)
+	}
+}
+
+func TestThemeListDualModeSurface(t *testing.T) {
+	root := isolated(t)
+
+	emptyPlain := succeed(t, root, "theme", "list")
+	for _, want := range []string{"THEME", "KIND", "MODE", "VERSION", "DESCRIPTION"} {
+		if !strings.Contains(emptyPlain, want) {
+			t.Fatalf("empty plain theme list missing column %q:\n%s", want, emptyPlain)
+		}
+	}
+
+	var emptyTTYOut, emptyTTYErr bytes.Buffer
+	emptyCmd := NewRoot(Options{CWD: root, In: strings.NewReader(""), Out: &emptyTTYOut, Err: &emptyTTYErr, Interactive: true})
+	emptyCmd.SetArgs([]string{"theme", "list"})
+	if err := emptyCmd.ExecuteContext(context.Background()); err != nil {
+		t.Fatalf("interactive empty theme list failed: %v", err)
+	}
+	emptyTTY := ansi.Strip(emptyTTYOut.String())
+	if !strings.Contains(emptyTTY, "THEMES  (0)") || !strings.Contains(emptyTTY, "No Themes installed.") {
+		t.Fatalf("unexpected interactive empty theme list:\n%s", emptyTTY)
+	}
+
+	longDesc := "Multi-chapter workshop, organizational boundary, and strategy alignment briefing pages with full-bleed cobalt covers, crisp paper analytical chapters, and stage pipelines."
+	put(t, root, "config/themes/briefing/THEME.md", "# Briefing\n\nCrisp paper analytical chapters.\n")
+	put(t, root, "config/themes/briefing/theme.json", `{
+  "id": "briefing",
+  "version": "0.3.0",
+  "description": "`+longDesc+`",
+  "kind": "page",
+  "mode": "light",
+  "palettes": {
+    "light": {
+      "surfaces": { "bg": "#ffffff" },
+      "text": { "fg": "#111111" },
+      "marks": { "accent": "#003399" }
+    }
+  }
+}
+`)
+	put(t, root, ".blueprint/themes/repo-brand/THEME.md", "---\nversion: 1.2.0\ndescription: |\n  First line\n  Second line\n---\n\n# Repo Brand\n\nInternal guidelines.\n")
+	put(t, root, "config/themes/minimal-md/THEME.md", "# Minimal\n\nClean editorial prose.\n")
+	put(t, root, "config/themes/broken/THEME.md", "")
+
+	succeed(t, root, "theme", "use", "briefing")
+
+	plainOut := succeed(t, root, "theme", "list")
+	for _, want := range []string{
+		"THEME", "KIND", "MODE", "VERSION", "DESCRIPTION",
+		"briefing (default)", "page", "light", "0.3.0", longDesc,
+		"repo-brand (project)", "all", "1.2.0", "First line Second line",
+		"minimal-md",
+		"broken", "invalid", "error:",
+	} {
+		if !strings.Contains(plainOut, want) {
+			t.Fatalf("plain theme list missing %q:\n%s", want, plainOut)
+		}
+	}
+	if strings.Contains(plainOut, "First lineSecond line") {
+		t.Fatalf("plain theme list glued multiline description words:\n%s", plainOut)
+	}
+
+	var plainWriterOut, plainWriterErr bytes.Buffer
+	noColorCmd := NewRoot(Options{CWD: root, In: strings.NewReader(""), Out: plainWriter{&plainWriterOut}, Err: &plainWriterErr, Interactive: true})
+	noColorCmd.SetArgs([]string{"theme", "list"})
+	if err := noColorCmd.ExecuteContext(context.Background()); err != nil {
+		t.Fatalf("plainWriter theme list failed: %v", err)
+	}
+	if !strings.Contains(plainWriterOut.String(), "THEME") || !strings.Contains(plainWriterOut.String(), longDesc) {
+		t.Fatalf("plainWriter interactive theme list should emit untruncated tabwriter table:\n%s", plainWriterOut.String())
+	}
+
+	var ttyOut, ttyErr bytes.Buffer
+	ttyCmd := NewRoot(Options{CWD: root, In: strings.NewReader(""), Out: &ttyOut, Err: &ttyErr, Interactive: true})
+	ttyCmd.SetArgs([]string{"theme", "list"})
+	if err := ttyCmd.ExecuteContext(context.Background()); err != nil {
+		t.Fatalf("interactive theme list failed: %v", err)
+	}
+	ttyPlain := ansi.Strip(ttyOut.String())
+	for _, want := range []string{
+		"THEMES  (4)",
+		"● briefing (default)",
+		"· repo-brand (project)",
+		"· minimal-md",
+		"✕ broken",
+		"First line Second line",
+	} {
+		if !strings.Contains(ttyPlain, want) {
+			t.Fatalf("interactive theme list missing %q:\n%s", want, ttyPlain)
+		}
+	}
+
+	entries, err := themes.ListThemes(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	narrow := ansi.Strip(tui.RenderThemeTable(tui.ThemeRows(entries), 72))
+	if !strings.Contains(narrow, "…") {
+		t.Fatalf("expected truncated description at width 72:\n%s", narrow)
+	}
+	for _, line := range strings.Split(narrow, "\n") {
+		if w := ansi.StringWidth(line); w > 72 {
+			t.Fatalf("line width %d exceeds terminal width 72: %q", w, line)
+		}
 	}
 }
