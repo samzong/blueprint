@@ -8,7 +8,7 @@ This procedure does not select a Theme or change the `page` scaffold.
 ## Prepare the browser
 
 1. Run `blueprint check <output>` after authoring the final content.
-2. Launch `blueprint preview <output>` in the background and use the exact entry URL that it prints. The built-in `127.0.0.1` server watches files via `fsnotify` and pushes SSE reload events on `/__blueprint/events`.
+2. Launch `blueprint preview <output>` in the background and use the exact entry URL that it prints. The built-in `127.0.0.1` server watches files via `fsnotify`, pushes SSE reload events on `/__blueprint/events`, and injects the preview annotation overlay (`/__blueprint/annotate.js`) in a closed shadow root outside `<body>` (`[data-blueprint-preview-ui]`), which both acceptance probes exclude.
 3. Follow the host environment's browser instructions and use the browser automation that it provides.
 4. Keep the browser session available for screenshot inspection, corrections, and reruns.
 

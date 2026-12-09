@@ -178,3 +178,29 @@ func TestPreviewStandaloneSVGIsolation(t *testing.T) {
 		t.Fatal("SVG preview modified sibling index.html")
 	}
 }
+
+func TestPreviewAnnotateOverlayIsolatedFromDiskAndDeploy(t *testing.T) {
+	root := isolated(t)
+	dir := filepath.Join(root, "demo")
+	succeed(t, root, "init", dir, "--no-theme")
+	origDisk := string(mustRead(t, filepath.Join(dir, "index.html")))
+
+	u, _ := previewFixture(t, root, dir)
+	status, body := fetchPreview(t, u)
+	if status != 200 || !strings.Contains(body, `src="/__blueprint/annotate.js"`) || !strings.Contains(body, `data-bp-target="demo/index.html"`) {
+		t.Fatalf("expected preview annotate script tag with target label, status=%d body=%s", status, body)
+	}
+	scriptURL := strings.TrimSuffix(u, "index.html") + "__blueprint/annotate.js"
+	scriptStatus, scriptBody := fetchPreview(t, scriptURL)
+	if scriptStatus != 200 || !strings.Contains(scriptBody, "data-blueprint-preview-ui") {
+		t.Fatalf("expected annotate.js asset, status=%d", scriptStatus)
+	}
+	afterDisk := string(mustRead(t, filepath.Join(dir, "index.html")))
+	if afterDisk != origDisk || strings.Contains(afterDisk, "/__blueprint/annotate.js") {
+		t.Fatal("preview mutated on-disk index.html")
+	}
+	dryRunOut := succeed(t, root, "deploy", dir, "--dry-run", "--json")
+	if strings.Contains(dryRunOut, "annotate") {
+		t.Fatalf("deploy dry-run must not stage preview annotator: %s", dryRunOut)
+	}
+}

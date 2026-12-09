@@ -11,7 +11,7 @@ Blueprint turns a conversational brief into a portable static Artifact through a
 One managed output project created or adopted through Blueprint. Its `.blueprint.json` (`schemaVersion: 1`) records identity, entry point, `kind` (`page`, `slides`, or `docs`), last verified CLI version, optional Theme snapshot, and latest verified deployment. Existing manifests with legacy `"preset"` values (`html`, `architecture`, `pitch`, `briefing`, `dossier`, `prototype-lite`, `prototype-full`, `progress`, `slides`, `archive`) normalize to `page`, `slides`, or `docs` in memory with zero migration required.
 
 Blueprint treats on-disk `index.html` as sacred:
-- `blueprint preview` and `blueprint deploy` serve and publish existing on-disk HTML directly and never shadow it with temporary recompilation.
+- `blueprint preview` and `blueprint deploy` serve and publish existing on-disk HTML directly and never shadow it with temporary recompilation. Preview injects live reload (`/__blueprint/events`) and a closed-shadow annotation overlay (`/__blueprint/annotate.js`) in memory only; neither writes to disk or appears in `blueprint deploy` output.
 - `blueprint deploy` never compiles on the fly; it publishes the built output on disk (including `dist/index.html` for legacy Vite-bundled projects whose root `index.html` is a `/src/main.*` module stub) and honors Cloudflare-native `.assetsignore`.
 - `blueprint build` refuses to overwrite any `index.html` that does not carry an intact `blueprint:stamp` for that Kind, and refuses to overwrite existing `llms.txt` / `llms-full.txt` sidecars when `blueprint:outputs` is absent or hashes differ.
 

@@ -161,7 +161,7 @@ Treat an upgrade as a preservation-first semantic merge, not regeneration:
 Themed pages use read-only `assets/theme/**` in `@layer theme` and unlayered `assets/custom.css` overrides without `!important`.
 Managed edits block sync. Optional `theme.js` loads with `defer`.
 
-Preview uses the built-in `127.0.0.1` HTTP server with `fsnotify` watching and SSE live reload (`/__blueprint/events`).
+Preview uses the built-in `127.0.0.1` HTTP server with `fsnotify` watching, SSE live reload (`/__blueprint/events`), and an in-memory annotation toolbar (`/__blueprint/annotate.js`) in a closed shadow root outside `<body>` so reviewers can pin feedback and copy structured Markdown prompts without changing disk or deployed files.
 `--root <dir>` rejects broad directories such as `$HOME`, `/`, and `~/Downloads`.
 Preview stays in the foreground until `SIGINT` or `SIGTERM`. During acceptance, launch it in the background and stop that process afterward.
 

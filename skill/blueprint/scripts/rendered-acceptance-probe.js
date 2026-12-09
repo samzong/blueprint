@@ -32,12 +32,13 @@
     type: element.getAttribute("type"),
     text: text(element).slice(0, 120),
   });
+  const isPreviewUI = element => Boolean(element && element.closest && element.closest("[data-blueprint-preview-ui]"));
   const unnamedControls = Array.from(document.querySelectorAll(
     'button, a[href], input[type="button"], input[type="submit"], input[type="reset"], [role="button"], [role="link"]'
-  )).filter(visible).filter(element => !name(element)).map(describe);
+  )).filter(element => !isPreviewUI(element)).filter(visible).filter(element => !name(element)).map(describe);
   const unlabeledInputs = Array.from(document.querySelectorAll(
     'input:not([type="hidden"]):not([type="button"]):not([type="submit"]):not([type="reset"]), select, textarea'
-  )).filter(visible).filter(element => {
+  )).filter(element => !isPreviewUI(element)).filter(visible).filter(element => {
     const labelledBy = (element.getAttribute("aria-labelledby") || "").split(/\s+/)
       .some(id => text(document.getElementById(id) || document.createElement("span")));
     return !labelledBy && !element.getAttribute("aria-label")?.trim() &&
@@ -151,7 +152,7 @@
       return foreground >= 0 && background > foreground;
     }));
   };
-  const elements = Array.from(document.querySelectorAll("body *")).filter(visible);
+  const elements = Array.from(document.querySelectorAll("body *")).filter(element => !isPreviewUI(element)).filter(visible);
   const contrastElements = elements.filter(element => !stationaryHidden(element));
   const layouts = contrastElements.map(element => ({ element, rects: box(element).rects }));
   const pairs = new Map();
@@ -307,7 +308,7 @@
   const idWalker = document.createTreeWalker(document.documentElement, NodeFilter.SHOW_ELEMENT);
   while (idWalker.nextNode()) {
     const el = idWalker.currentNode;
-    if (el.closest("template")) continue;
+    if (el.closest("template, [data-blueprint-preview-ui]")) continue;
     const id = el.getAttribute("id")?.trim();
     if (id) {
       if (seenIds.has(id)) duplicateIdSet.add(id);

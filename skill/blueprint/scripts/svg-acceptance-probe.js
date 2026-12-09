@@ -68,7 +68,7 @@
     inner.top >= outer.top - 1.5 && inner.bottom <= outer.bottom + 1.5;
   const intersects = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
     Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
-  const svgChecks = Array.from(document.querySelectorAll("svg")).filter(visible).map(svg => {
+  const svgChecks = Array.from(document.querySelectorAll("svg")).filter(svg => !svg.closest("[data-blueprint-preview-ui]")).filter(visible).map(svg => {
     const svgBounds = box(svg).bounds;
     const ancestorStyles = [];
     const svgReasons = new Set();

@@ -161,7 +161,7 @@ func (o Options) preview(ctx context.Context, t *target, additional string, port
 		}
 	}
 	var errorMu sync.Mutex
-	opts := delivery.PreviewOptions{Port: port, OpenBrowser: false, AdditionalRoot: additional, OnError: func(err error) {
+	opts := delivery.PreviewOptions{Port: port, OpenBrowser: false, AdditionalRoot: additional, TargetLabel: tui.DisplayPath(o.CWD, t.Entry), OnError: func(err error) {
 		errorMu.Lock()
 		defer errorMu.Unlock()
 		fmt.Fprintln(o.Err, "Preview:", tui.Text(err.Error(), true))
