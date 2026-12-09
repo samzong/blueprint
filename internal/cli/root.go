@@ -201,6 +201,7 @@ func NewRoot(options Options) *cobra.Command {
 		themeCommand(o),
 		undeployCommand(o),
 		hiddenCreds,
+		browserCommand(o),
 		paletteCommand(),
 	)
 	bundle, bundleErr := fs.Sub(blueprint.EmbeddedSkillFS, "skill/blueprint")

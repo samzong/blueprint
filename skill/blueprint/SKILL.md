@@ -152,6 +152,7 @@ Treat an upgrade as a preservation-first semantic merge, not regeneration:
 
 - Validate (static): `blueprint check <target> [--json]`
 - Validate (rendered CDP gate): `blueprint check <target> --rendered [--json] [--timeout <duration>]`
+- Rendered browser config: `blueprint browser [path] [--clear] [--json]`
 - Compile `slides`/`docs`: `blueprint build <target> [--output <path>] [--theme <id>|--no-theme]`
 - Discover: `blueprint list [--root <path>] [--deployed] [--json]`
 - Preview in browser: `blueprint preview <target> [--open] [--port <port>]` (or bare `bp <target>`)

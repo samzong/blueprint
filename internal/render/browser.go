@@ -9,14 +9,34 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/samzong/blueprint/internal/themes"
 )
 
 var ErrBrowserUnavailable = errors.New("headless Chromium browser unavailable")
+
+type BrowserSource string
+
+const (
+	BrowserSourceEnv    BrowserSource = "env"
+	BrowserSourceConfig BrowserSource = "config"
+	BrowserSourceAuto   BrowserSource = "auto"
+	BrowserSourceNone   BrowserSource = "none"
+)
+
+type BrowserInfo struct {
+	Available  bool          `json:"available"`
+	Browser    string        `json:"browser,omitempty"`
+	Source     BrowserSource `json:"source"`
+	Configured string        `json:"configured,omitempty"`
+	Error      string        `json:"error,omitempty"`
+}
 
 var forbiddenBrowserNames = map[string]struct{}{
 	"open":     {},
@@ -30,42 +50,180 @@ var forbiddenBrowserNames = map[string]struct{}{
 	"zsh":      {},
 }
 
+var forbiddenAutomationCLIs = map[string]struct{}{
+	"ego-browser":   {},
+	"agent-browser": {},
+	"playwright":    {},
+	"puppeteer":     {},
+}
+
+var plistExecutablePattern = regexp.MustCompile(`<key>\s*CFBundleExecutable\s*</key>\s*<string>\s*([^<]+?)\s*</string>`)
+
 func DiscoverBrowser(getenv func(string) string) (string, error) {
+	info := ResolveBrowserInfo(getenv)
+	if !info.Available {
+		return "", fmt.Errorf("%w: %s", ErrBrowserUnavailable, info.Error)
+	}
+	return info.Browser, nil
+}
+
+func ResolveBrowserInfo(getenv func(string) string) BrowserInfo {
+	allowHostHome := getenv == nil
 	if getenv == nil {
 		getenv = os.Getenv
 	}
+	configured, cfgErr := themes.ConfiguredBrowserFromEnv(nilIfHostHome(getenv, allowHostHome))
+	info := BrowserInfo{
+		Source:     BrowserSourceNone,
+		Configured: configured,
+	}
 	if strings.TrimSpace(getenv("BLUEPRINT_NO_BROWSER")) == "1" {
-		return "", fmt.Errorf("%w: disabled by BLUEPRINT_NO_BROWSER", ErrBrowserUnavailable)
+		info.Error = "disabled by BLUEPRINT_NO_BROWSER"
+		return info
 	}
 	if override := strings.TrimSpace(getenv("BLUEPRINT_BROWSER")); override != "" {
-		resolved, err := validateExplicitBrowser(override)
+		resolved, err := validateExplicitBrowser(override, "", getenv, allowHostHome)
 		if err != nil {
-			return "", fmt.Errorf("%w: invalid BLUEPRINT_BROWSER %q: %v", ErrBrowserUnavailable, override, err)
+			info.Source = BrowserSourceEnv
+			info.Error = fmt.Sprintf("invalid BLUEPRINT_BROWSER %q: %v", override, err)
+			return info
 		}
-		return resolved, nil
+		info.Available = true
+		info.Browser = resolved
+		info.Source = BrowserSourceEnv
+		return info
 	}
-	for _, candidate := range platformBrowserCandidates(getenv) {
+	if cfgErr != nil {
+		info.Source = BrowserSourceConfig
+		info.Error = fmt.Sprintf("invalid browser configuration: %v", cfgErr)
+		return info
+	}
+	if configured != "" {
+		resolved, err := validateExplicitBrowser(configured, "", getenv, allowHostHome)
+		if err != nil {
+			info.Source = BrowserSourceConfig
+			info.Error = fmt.Sprintf("invalid configured browser %q: %v; update with \"blueprint browser <path>\" or reset with \"blueprint browser --clear\"", configured, err)
+			return info
+		}
+		info.Available = true
+		info.Browser = resolved
+		info.Source = BrowserSourceConfig
+		return info
+	}
+	for _, candidate := range platformBrowserCandidates(getenv, allowHostHome) {
 		if candidate == "" {
 			continue
 		}
 		if isExecutableFile(candidate) {
-			return candidate, nil
+			info.Available = true
+			info.Browser = candidate
+			info.Source = BrowserSourceAuto
+			return info
 		}
 	}
 	for _, name := range platformBrowserCommands() {
 		if path, err := exec.LookPath(name); err == nil && isExecutableFile(path) {
-			return path, nil
+			info.Available = true
+			info.Browser = path
+			info.Source = BrowserSourceAuto
+			return info
 		}
 	}
-	return "", fmt.Errorf("%w: no Chrome, Chromium, or Edge binary found", ErrBrowserUnavailable)
+	info.Error = "no Chromium-based browser binary found; install Chrome, Chromium, Edge, Brave, Arc, or Ego Lite, or configure one with \"blueprint browser <path>\""
+	return info
 }
 
-func validateExplicitBrowser(raw string) (string, error) {
-	if strings.ContainsAny(raw, "\x00\r\n") {
+func ValidateBrowserPath(raw, cwd string) (string, error) {
+	return validateExplicitBrowser(raw, cwd, os.Getenv, true)
+}
+
+func nilIfHostHome(getenv func(string) string, allowHostHome bool) func(string) string {
+	if allowHostHome {
+		return nil
+	}
+	return getenv
+}
+
+func rejectForbiddenExecutableName(name string) error {
+	base := strings.ToLower(strings.TrimSuffix(filepath.Base(name), ".exe"))
+	if _, banned := forbiddenBrowserNames[base]; banned {
+		return fmt.Errorf("system opener %q is not a CDP browser", base)
+	}
+	if _, cli := forbiddenAutomationCLIs[base]; cli {
+		return fmt.Errorf("automation CLI %q is not a Chromium browser executable; specify the browser app or binary instead", base)
+	}
+	return nil
+}
+
+func expandBrowserPath(raw, cwd string, getenv func(string) string, allowHostHome bool) (string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return "", errors.New("browser path must not be empty")
+	}
+	if strings.ContainsAny(trimmed, "\x00\r\n") {
 		return "", errors.New("path contains invalid characters")
 	}
-	path := raw
+	if trimmed == "~" || strings.HasPrefix(trimmed, "~/") || (runtime.GOOS == "windows" && strings.HasPrefix(trimmed, `~\`)) {
+		home := strings.TrimSpace(getenv("HOME"))
+		if home == "" && runtime.GOOS == "windows" {
+			home = strings.TrimSpace(getenv("USERPROFILE"))
+		}
+		if home == "" && allowHostHome {
+			if h, err := os.UserHomeDir(); err == nil {
+				home = strings.TrimSpace(h)
+			}
+		}
+		if home == "" {
+			return "", errors.New("cannot resolve home directory")
+		}
+		if trimmed == "~" {
+			return filepath.Clean(home), nil
+		}
+		return filepath.Join(home, trimmed[2:]), nil
+	}
+	if strings.HasPrefix(trimmed, "~") {
+		return "", fmt.Errorf("cannot expand user prefix %q", trimmed)
+	}
+	if !filepath.IsAbs(trimmed) && (strings.ContainsRune(trimmed, filepath.Separator) || strings.ContainsRune(trimmed, '/')) && cwd != "" {
+		return filepath.Join(cwd, trimmed), nil
+	}
+	return trimmed, nil
+}
+
+func resolveAppBundleExecutable(appDir string) (string, error) {
+	macosDir := filepath.Join(appDir, "Contents", "MacOS")
+	appName := strings.TrimSuffix(filepath.Base(appDir), filepath.Ext(appDir))
+	direct := filepath.Join(macosDir, appName)
+	if isExecutableFile(direct) {
+		return direct, nil
+	}
+	plistPath := filepath.Join(appDir, "Contents", "Info.plist")
+	info, err := os.Stat(plistPath)
+	if err == nil && !info.IsDir() && info.Size() <= 256*1024 {
+		if data, readErr := os.ReadFile(plistPath); readErr == nil {
+			if match := plistExecutablePattern.FindSubmatch(data); len(match) == 2 {
+				execName := strings.TrimSpace(string(match[1]))
+				if execName != "" && !strings.ContainsAny(execName, `/\`) && execName != "." && execName != ".." {
+					candidate := filepath.Join(macosDir, execName)
+					if isExecutableFile(candidate) {
+						return candidate, nil
+					}
+				}
+			}
+		}
+	}
+	return "", fmt.Errorf("macOS app bundle %q does not contain a runnable executable under Contents/MacOS", appDir)
+}
+
+func validateExplicitBrowser(raw, cwd string, getenv func(string) string, allowHostHome bool) (string, error) {
+	path, err := expandBrowserPath(raw, cwd, getenv, allowHostHome)
+	if err != nil {
+		return "", err
+	}
 	if !filepath.IsAbs(path) && !strings.ContainsRune(path, filepath.Separator) && !strings.ContainsRune(path, '/') {
+		if err := rejectForbiddenExecutableName(path); err != nil {
+			return "", err
+		}
 		looked, err := exec.LookPath(path)
 		if err != nil {
 			return "", err
@@ -76,9 +234,15 @@ func validateExplicitBrowser(raw string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	base := strings.ToLower(strings.TrimSuffix(filepath.Base(abs), ".exe"))
-	if _, banned := forbiddenBrowserNames[base]; banned {
-		return "", fmt.Errorf("system opener %q is not a CDP browser", base)
+	if info, statErr := os.Stat(abs); statErr == nil && info.IsDir() && strings.EqualFold(filepath.Ext(abs), ".app") {
+		unwrapped, bundleErr := resolveAppBundleExecutable(abs)
+		if bundleErr != nil {
+			return "", bundleErr
+		}
+		abs = unwrapped
+	}
+	if err := rejectForbiddenExecutableName(abs); err != nil {
+		return "", err
 	}
 	if !isExecutableFile(abs) {
 		return "", errors.New("file does not exist or is not executable")
@@ -86,21 +250,35 @@ func validateExplicitBrowser(raw string) (string, error) {
 	return abs, nil
 }
 
-func platformBrowserCandidates(getenv func(string) string) []string {
+func platformBrowserCandidates(getenv func(string) string, allowHostHome bool) []string {
 	switch runtime.GOOS {
 	case "darwin":
-		paths := []string{
-			"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-			"/Applications/Chromium.app/Contents/MacOS/Chromium",
-			"/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
-			"/Applications/Google Chrome Canary.app/Contents/MacOS/Google Chrome Canary",
+		relApps := []string{
+			"Google Chrome.app/Contents/MacOS/Google Chrome",
+			"Chromium.app/Contents/MacOS/Chromium",
+			"Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+			"Brave Browser.app/Contents/MacOS/Brave Browser",
+			"Arc.app/Contents/MacOS/Arc",
+			"Helium.app/Contents/MacOS/Helium",
+			"Vivaldi.app/Contents/MacOS/Vivaldi",
+			"Dia.app/Contents/MacOS/Dia",
+			"Google Chrome Canary.app/Contents/MacOS/Google Chrome Canary",
+			"ego lite.app/Contents/MacOS/ego lite",
 		}
-		if home := strings.TrimSpace(getenv("HOME")); home != "" {
-			paths = append(paths,
-				filepath.Join(home, "Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
-				filepath.Join(home, "Applications/Chromium.app/Contents/MacOS/Chromium"),
-				filepath.Join(home, "Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"),
-			)
+		paths := make([]string, 0, len(relApps)*2)
+		for _, rel := range relApps {
+			paths = append(paths, filepath.Join("/Applications", rel))
+		}
+		home := strings.TrimSpace(getenv("HOME"))
+		if home == "" && allowHostHome {
+			if h, err := os.UserHomeDir(); err == nil {
+				home = strings.TrimSpace(h)
+			}
+		}
+		if home != "" {
+			for _, rel := range relApps {
+				paths = append(paths, filepath.Join(home, "Applications", rel))
+			}
 		}
 		return paths
 	case "linux":
@@ -111,8 +289,13 @@ func platformBrowserCandidates(getenv func(string) string) []string {
 			"/usr/bin/chromium-browser",
 			"/usr/bin/microsoft-edge",
 			"/usr/bin/microsoft-edge-stable",
+			"/usr/bin/brave-browser",
+			"/usr/bin/brave-browser-stable",
+			"/usr/bin/vivaldi",
+			"/usr/bin/vivaldi-stable",
 			"/usr/local/bin/google-chrome",
 			"/usr/local/bin/chromium",
+			"/usr/local/bin/brave-browser",
 		}
 	case "windows":
 		var roots []string
@@ -125,6 +308,9 @@ func platformBrowserCandidates(getenv func(string) string) []string {
 			`Google\Chrome\Application\chrome.exe`,
 			`Microsoft\Edge\Application\msedge.exe`,
 			`Chromium\Application\chrome.exe`,
+			`BraveSoftware\Brave-Browser\Application\brave.exe`,
+			`Vivaldi\Application\vivaldi.exe`,
+			`Citro Labs\ego lite\Application\ego lite.exe`,
 		}
 		var out []string
 		for _, root := range roots {
@@ -141,7 +327,7 @@ func platformBrowserCandidates(getenv func(string) string) []string {
 func platformBrowserCommands() []string {
 	switch runtime.GOOS {
 	case "windows":
-		return []string{"chrome.exe", "msedge.exe", "chromium.exe"}
+		return []string{"chrome.exe", "msedge.exe", "chromium.exe", "brave.exe", "vivaldi.exe"}
 	default:
 		return []string{
 			"google-chrome",
@@ -150,6 +336,10 @@ func platformBrowserCommands() []string {
 			"chromium-browser",
 			"microsoft-edge",
 			"microsoft-edge-stable",
+			"brave-browser",
+			"brave-browser-stable",
+			"vivaldi",
+			"vivaldi-stable",
 		}
 	}
 }
