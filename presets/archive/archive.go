@@ -320,7 +320,7 @@ func renderArchiveHTML(data templateData) []byte {
 		b.WriteString(stdhtml.EscapeString(data.ThemeID))
 		b.WriteString("\"")
 	}
-	b.WriteString(">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>")
+	b.WriteString(">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<link rel=\"icon\" href=\"data:,\">\n<title>")
 	b.WriteString(stdhtml.EscapeString(data.Title))
 	b.WriteString("</title>\n<link rel=\"alternate\" type=\"text/markdown\" title=\"LLMs Summary\" href=\"./llms.txt\">\n<link rel=\"alternate\" type=\"text/markdown\" title=\"LLMs Full\" href=\"./llms-full.txt\">\n")
 	b.WriteString(data.StyleBlock)
@@ -336,7 +336,9 @@ func renderArchiveHTML(data templateData) []byte {
 	}
 	b.WriteString("</header>\n<div class=\"filter\">\n<button class=\"download-button\" id=\"download\" type=\"button\">")
 	b.WriteString(stdhtml.EscapeString(data.Labels.Download))
-	b.WriteString("</button>\n<input id=\"filter\" type=\"search\" placeholder=\"")
+	b.WriteString("</button>\n<input id=\"filter\" type=\"search\" aria-label=\"")
+	b.WriteString(stdhtml.EscapeString(data.Labels.Search))
+	b.WriteString("\" placeholder=\"")
 	b.WriteString(stdhtml.EscapeString(data.Labels.Search))
 	b.WriteString("\" autocomplete=\"off\">\n</div>\n<details class=\"agent\" id=\"agent\" open>\n<summary class=\"agent-title\">Agent</summary>\n<div class=\"agent-controls\">\n<button class=\"agent-button\" id=\"copy-doc\" type=\"button\">")
 	b.WriteString(stdhtml.EscapeString(data.Labels.CopyDoc))

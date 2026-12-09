@@ -26,7 +26,7 @@ Standalone `.svg` diagrams work both as managed `page` Artifacts (`blueprint ini
 
 ### Theme
 
-A reusable visual-system contract stored in two scopes: project scope (`./.blueprint/themes/<id>/` in the current directory) and user scope (`<themes-dir>/<id>/`). Project-scoped Themes override user-scoped Themes with the same ID and fail closed if invalid. The default user Themes directory is `$BLUEPRINT_CONFIG_DIR/themes/` (or `~/.config/blueprint/themes/`). Set a custom user path with `blueprint theme dir <path>` (stored as `themesDir` in `$BLUEPRINT_CONFIG_DIR/config.json`) or override it per process with `$BLUEPRINT_THEMES_DIR`. Reset to the default with `blueprint theme dir --clear`. `THEME.md` is required. Optional `theme.json` records `id`, SemVer `version`, `description`, `kind`, `mode`, `brand`, and `palettes`. Installed metadata IDs must match the directory ID. Local source directories use the declared ID, with the directory name as a fallback. Missing descriptions and versions fall back to optional YAML frontmatter in `THEME.md`. The Markdown body must remain nonempty. Explicit empty or invalid versions fail validation.
+A reusable visual-system contract stored in two scopes: project scope (`./.blueprint/themes/<id>/` in the current directory) and user scope (`<themes-dir>/<id>/`). Project-scoped Themes override user-scoped Themes with the same ID and fail closed if invalid. The default user Themes directory is `$BLUEPRINT_CONFIG_DIR/themes/` (or `~/.config/blueprint/themes/`). Set a custom user path with `blueprint theme dir <path>` (stored as `themesDir` in `$BLUEPRINT_CONFIG_DIR/config.json`) or override it per process with `$BLUEPRINT_THEMES_DIR`. Reset to the default with `blueprint theme dir --clear`. `THEME.md` is required. Optional `theme.json` records `id`, SemVer `version`, `description`, `kind`, `mode`, `brand`, and `palettes`. Installed metadata IDs must match the directory ID. Local source directories use the declared ID, with the directory name as a fallback. Missing descriptions and versions fall back to optional YAML frontmatter in `THEME.md`. `THEME.md` frontmatter also accepts an optional JSON `invariants` block (`typography`, `desktopGaps`, `narrowGaps`, `forbiddenSelectors`, `requiredSelectors`) validated by `blueprint theme check` and enforced by `blueprint check --rendered`, keeping `theme.json` compatible with older CLI versions. The Markdown body must remain nonempty. Explicit empty or invalid versions fail validation.
 
 `blueprint theme init <id|dir> [--kind page|slides|docs] [--mode light|dark|both]` creates a local Theme Kit in an empty directory. It writes `THEME.md`, `theme.json` at version `0.1.0`, and `assets/theme.css` inside `@layer theme`. A bare ID creates `./<id>`, never an installed Theme. `blueprint theme check [id|dir]` accepts local directories and discovers both project-scoped (`.blueprint/themes/<id>`) and user-scoped Themes. For bare IDs, project scope takes precedence over user scope, and both take precedence over a local directory. With no argument, it validates all discovered project and user Themes. Both `theme list --json` and `theme check --json` expose `scope` (`project` or `user`), descriptions, and versions.
 
@@ -60,14 +60,19 @@ An implementation mechanism. Compiler-provided runtime shells stay minimal and z
 
 ### Chrome and runtime
 
-Kind-owned navigation and stage scaling (`Reveal.js` for `slides`), Markdown indexing/search (`goldmark` + `archive-runtime.js` for `docs`), and standalone SVG validation/export (`resvg.wasm` via `wazero`). Chrome owns behavior, not brand identity.
+Kind-owned navigation and stage scaling (`Reveal.js` for `slides`), Markdown indexing, ranked full-text and heading search (`goldmark` + `archive-runtime.js` for `docs`), and standalone SVG validation/export (`resvg.wasm` via `wazero`). Chrome owns behavior, not brand identity.
+
+### Rendered validation gate
+
+`blueprint check [target]` validates static structure, stamps, snapshots, and build freshness without launching a browser (`rendered: "skipped"` in JSON). `blueprint check [target] --rendered [--json]` runs a pure-Go (`CGO_ENABLED=0`) Chrome DevTools Protocol gate over a local Chrome, Chromium, or Edge binary (or an explicit `BLUEPRINT_BROWSER` executable) served from an isolated non-SSE `127.0.0.1` server. The gate blocks unsafe local, private-network, and `file://` probes, evaluates isolated-world DOM and SVG probes across `1280x900` and `375x812` (plus `prefers-color-scheme: dark` when supported) or `1920x1080` across every slide and locale for `slides`, computes contrast in-process with `internal/palette`, and enforces active `THEME.md` frontmatter `invariants`. If no browser or sandbox is available, `--rendered` reports `rendered: "unverified"` and exits non-zero.
 
 ## Sources of truth
 
 - Core Kind registry and interfaces: `internal/catalog/`
 - Workspace safety (`os.Root`), manifest, index pruning, and user Themes: `internal/workspace/`, `internal/themes/`
 - HTML/CSS/SVG validation, stamps, dual-native `llms.txt` extraction, and diagram rendering/export: `internal/htmlkit/`, `internal/llmskit/`, `internal/diagram/`, `internal/svgkit/`
-- Live SSE preview, `.assetsignore` staging, and Cloudflare direct upload: `internal/delivery/`
+- Pure-Go CDP rendered validation gate and embedded DOM/SVG probes: `internal/render/`
+- Live SSE preview, isolated check server, `.assetsignore` staging, and Cloudflare direct upload: `internal/delivery/`
 - CLI and TTY workbench: `cmd/blueprint/`, `internal/cli/`, `internal/tui/`
 - Embedded Skill and browser runtimes: `embed.go`, `skill/blueprint/`, `assets/`
 - System boundary diagram: `docs/architecture/live/blueprint.mmd`

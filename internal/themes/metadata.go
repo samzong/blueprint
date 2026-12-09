@@ -52,6 +52,13 @@ func ParseMetadata(themeJSON, markdown []byte) (ThemeMetadata, error) {
 	if metadata.Version != "" && !workspace.IsValidSemVer(metadata.Version) {
 		return metadata, fmt.Errorf("theme version must follow SemVer 2.0.0")
 	}
+	if rawInv, exists := frontmatter["invariants"]; exists {
+		inv, err := parseThemeInvariants(rawInv)
+		if err != nil {
+			return metadata, fmt.Errorf("THEME.md: %w", err)
+		}
+		metadata.Invariants = inv
+	}
 	return metadata, nil
 }
 
@@ -78,13 +85,32 @@ func themeFrontmatter(markdown string) (map[string]string, string, error) {
 		if !ok || strings.TrimSpace(key) != key {
 			continue
 		}
-		if key != "id" && key != "version" && key != "description" {
+		if key != "id" && key != "version" && key != "description" && key != "invariants" {
 			continue
 		}
 		if _, duplicate := fields[key]; duplicate {
 			return nil, "", fmt.Errorf("THEME.md: duplicate frontmatter field %s", key)
 		}
 		value = strings.TrimSpace(value)
+		if key == "invariants" {
+			if value == "|" || value == "|-" || value == ">" || value == ">-" || value == "" {
+				var block []string
+				for i+1 < end && (strings.HasPrefix(lines[i+1], " ") || strings.HasPrefix(lines[i+1], "\t") || lines[i+1] == "") {
+					i++
+					block = append(block, lines[i])
+				}
+				value = strings.TrimSpace(strings.Join(block, "\n"))
+			} else if strings.HasPrefix(value, "{") && !strings.HasSuffix(value, "}") {
+				block := []string{value}
+				for i+1 < end && (strings.HasPrefix(lines[i+1], " ") || strings.HasPrefix(lines[i+1], "\t") || strings.HasPrefix(strings.TrimSpace(lines[i+1]), "}")) {
+					i++
+					block = append(block, lines[i])
+				}
+				value = strings.TrimSpace(strings.Join(block, "\n"))
+			}
+			fields[key] = value
+			continue
+		}
 		if value == "|" || value == ">" || value == "|-" || value == ">-" {
 			var block []string
 			for i+1 < end && (strings.HasPrefix(lines[i+1], " ") || lines[i+1] == "") {

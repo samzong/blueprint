@@ -1,11 +1,9 @@
-/** @param {string} id @returns {HTMLElement} */
 function requireElement(id) {
   const element = document.getElementById(id);
   if (!element) throw new Error(`archive: missing #${id}`);
   return element;
 }
 
-/** @param {string} id @returns {HTMLInputElement} */
 function requireInput(id) {
   const element = document.getElementById(id);
   if (!(element instanceof HTMLInputElement)) throw new Error(`archive: missing #${id}`);
@@ -31,8 +29,22 @@ const narrowScreen = window.matchMedia("(max-width: 820px)");
 const crcTable = new Uint32Array(256);
 const collapsedGroups = new Set();
 const docTree = buildTree(documents);
-let activePath = docPathFromLocation();
-/** @type {MermaidModule | null} */
+const searchIndex = documents.map((archiveDocument, order) => ({
+  document: archiveDocument,
+  order,
+  titleLower: (archiveDocument.title || "").toLowerCase(),
+  pathLower: (archiveDocument.path || "").toLowerCase(),
+  contentPlain: (archiveDocument.content || "").replace(/\s+/g, " ").trim(),
+  contentLower: (archiveDocument.content || "").replace(/\s+/g, " ").trim().toLowerCase(),
+  headings: (archiveDocument.headings || []).map((heading) => ({
+    id: heading.id || "",
+    level: heading.level || 2,
+    text: heading.text || "",
+    textLower: (heading.text || "").toLowerCase(),
+  })),
+}));
+
+let activePath = documents[0].path;
 let mermaidModule = null;
 
 for (let n = 0; n < crcTable.length; n += 1) {
@@ -43,13 +55,11 @@ for (let n = 0; n < crcTable.length; n += 1) {
   crcTable[n] = c >>> 0;
 }
 
-/** @param {string} documentPath @returns {string} */
 function slugFromDocPath(documentPath) {
   if (documentPath === "README.md") return "";
   return documentPath.replace(/\/README\.md$/i, "").replace(/\.md$/i, "");
 }
 
-/** @param {string} slug @returns {string} */
 function docPathFromSlug(slug) {
   const normalized = slug.replace(/^\/+|\/+$/g, "").replace(/\.md$/i, "");
   if (!normalized) return documents[0].path;
@@ -59,36 +69,48 @@ function docPathFromSlug(slug) {
   return documentsByPath.has(readme) ? readme : "";
 }
 
-/** @returns {string} */
-function docPathFromLocation() {
-  try {
-    const slug = decodeURIComponent(location.hash.replace(/^#\/?/, "").split("#")[0]);
-    return docPathFromSlug(slug) || documents[0].path;
-  } catch {
-    return documents[0].path;
+function parseLocationHash() {
+  const raw = location.hash || "";
+  if (!raw || raw === "#" || raw === "#/") {
+    return { path: documents[0].path, anchor: "" };
   }
+  if (raw.startsWith("#/")) {
+    const rest = raw.slice(2);
+    const anchorIdx = rest.indexOf("#");
+    const rawSlug = anchorIdx >= 0 ? rest.slice(0, anchorIdx) : rest;
+    const rawAnchor = anchorIdx >= 0 ? rest.slice(anchorIdx + 1) : "";
+    try {
+      const slug = decodeURIComponent(rawSlug);
+      const anchor = rawAnchor ? decodeURIComponent(rawAnchor) : "";
+      return { path: docPathFromSlug(slug) || documents[0].path, anchor };
+    } catch {
+      return { path: documents[0].path, anchor: "" };
+    }
+  }
+  const bare = raw.slice(1);
+  try {
+    const decoded = decodeURIComponent(bare);
+    if (decoded && document.getElementById(decoded)) {
+      return { path: activePath, anchor: decoded };
+    }
+    const matched = docPathFromSlug(decoded);
+    if (matched) return { path: matched, anchor: "" };
+  } catch {}
+  return { path: activePath, anchor: "" };
 }
 
-/** @param {string} documentPath @param {boolean} replace */
-function updateLocation(documentPath, replace) {
-  if (replace && location.hash.startsWith("#/") && docPathFromLocation() === documentPath) return;
+function formatHash(documentPath, anchor) {
   const slug = slugFromDocPath(documentPath);
-  const next = slug ? `#/${encodeURIComponent(slug).replaceAll("%2F", "/")}` : "#/";
+  const base = slug ? `#/${encodeURIComponent(slug).replaceAll("%2F", "/")}` : "#/";
+  return anchor ? `${base}#${encodeURIComponent(anchor)}` : base;
+}
+
+function updateLocation(documentPath, anchor, replace) {
+  const next = formatHash(documentPath, anchor);
   if (location.hash === next) return;
   history[replace ? "replaceState" : "pushState"]({}, "", next);
 }
 
-/** @param {string} value @returns {string} */
-function escapeHtml(value) {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-}
-
-/** @param {Uint8Array} bytes @returns {number} */
 function crc32(bytes) {
   let crc = 0xffffffff;
   for (const byte of bytes) {
@@ -97,17 +119,14 @@ function crc32(bytes) {
   return (crc ^ 0xffffffff) >>> 0;
 }
 
-/** @param {DataView} view @param {number} offset @param {number} value */
 function writeUint16(view, offset, value) {
   view.setUint16(offset, value, true);
 }
 
-/** @param {DataView} view @param {number} offset @param {number} value */
 function writeUint32(view, offset, value) {
   view.setUint32(offset, value, true);
 }
 
-/** @param {{ content: string; name: string }[]} files @returns {Blob} */
 function makeZip(files) {
   const encoder = new TextEncoder();
   const localParts = [];
@@ -215,13 +234,75 @@ async function renderMermaidDiagrams() {
   }
 }
 
-function renderNav() {
-  const query = filterEl.value.trim().toLowerCase();
-  const nodes = query ? pruneTree(docTree, query) : docTree;
-  const filtering = query !== "";
-  docsEl.replaceChildren();
+function appendHighlightedText(parent, text, queryLower) {
+  if (!text) return;
+  if (!queryLower) {
+    parent.append(document.createTextNode(text));
+    return;
+  }
+  const lower = text.toLowerCase();
+  let cursor = 0;
+  let hits = 0;
+  while (cursor < text.length && hits < 4) {
+    const idx = lower.indexOf(queryLower, cursor);
+    if (idx < 0) break;
+    if (idx > cursor) parent.append(document.createTextNode(text.slice(cursor, idx)));
+    const mark = document.createElement("mark");
+    mark.className = "search-hit";
+    mark.textContent = text.slice(idx, idx + queryLower.length);
+    parent.append(mark);
+    cursor = idx + queryLower.length;
+    hits += 1;
+  }
+  if (cursor < text.length) parent.append(document.createTextNode(text.slice(cursor)));
+}
 
-  if (nodes.length === 0) {
+function buildContextSnippet(entry, queryLower) {
+  const idx = entry.contentLower.indexOf(queryLower);
+  if (idx < 0) return entry.document.snippet || "";
+  const start = Math.max(0, idx - 48);
+  const end = Math.min(entry.contentPlain.length, idx + queryLower.length + 96);
+  const prefix = start > 0 ? "..." : "";
+  const suffix = end < entry.contentPlain.length ? "..." : "";
+  return `${prefix}${entry.contentPlain.slice(start, end).trim()}${suffix}`;
+}
+
+function searchDocuments(queryLower) {
+  const results = [];
+  for (const entry of searchIndex) {
+    let score = 0;
+    if (entry.titleLower === queryLower) score += 100;
+    else if (entry.titleLower.startsWith(queryLower)) score += 60;
+    else if (entry.titleLower.includes(queryLower)) score += 40;
+
+    const matchedHeadings = [];
+    for (const heading of entry.headings) {
+      if (heading.textLower.includes(queryLower)) {
+        score += 30;
+        if (matchedHeadings.length < 3) matchedHeadings.push(heading);
+      }
+    }
+
+    if (entry.pathLower.includes(queryLower)) score += 20;
+    if (entry.contentLower.includes(queryLower)) score += 10;
+
+    if (score > 0) {
+      results.push({
+        entry,
+        score,
+        matchedHeadings,
+        snippet: buildContextSnippet(entry, queryLower),
+      });
+    }
+  }
+  results.sort((a, b) => (b.score !== a.score ? b.score - a.score : a.entry.order - b.entry.order));
+  return results;
+}
+
+function renderSearchResults(results, queryLower) {
+  docsEl.replaceChildren();
+  countEl.textContent = `${results.length} / ${documents.length}`;
+  if (results.length === 0) {
     const empty = document.createElement("div");
     empty.className = "empty";
     empty.textContent = ARCHIVE.labels.empty;
@@ -229,14 +310,67 @@ function renderNav() {
     return;
   }
 
-  renderTree(nodes, docsEl, filtering);
+  for (const item of results) {
+    const archiveDocument = item.entry.document;
+    const card = document.createElement("div");
+    card.className = "search-result";
+
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "doc-button";
+    button.setAttribute("aria-current", archiveDocument.path === activePath ? "true" : "false");
+    button.title = archiveDocument.path;
+    const titleSpan = document.createElement("span");
+    appendHighlightedText(titleSpan, archiveDocument.title, queryLower);
+    button.append(titleSpan);
+    if (archiveDocument.path.includes("/")) {
+      const pathSpan = document.createElement("span");
+      pathSpan.className = "search-result-path";
+      appendHighlightedText(pathSpan, archiveDocument.path, queryLower);
+      button.append(pathSpan);
+    }
+    button.addEventListener("click", () => loadDoc(archiveDocument.path, false, ""));
+    card.append(button);
+
+    if (item.matchedHeadings.length > 0) {
+      const headingRow = document.createElement("div");
+      headingRow.className = "search-result-headings";
+      for (const heading of item.matchedHeadings) {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "search-heading-chip";
+        chip.title = heading.text;
+        appendHighlightedText(chip, `# ${heading.text}`, queryLower);
+        chip.addEventListener("click", () => loadDoc(archiveDocument.path, false, heading.id));
+        headingRow.append(chip);
+      }
+      card.append(headingRow);
+    }
+
+    if (item.snippet) {
+      const snippetEl = document.createElement("p");
+      snippetEl.className = "search-result-snippet";
+      appendHighlightedText(snippetEl, item.snippet, queryLower);
+      card.append(snippetEl);
+    }
+
+    docsEl.append(card);
+  }
 }
 
-/** @param {ArchiveDocument[]} list @returns {TreeNode[]} */
+function renderNav() {
+  const query = filterEl.value.trim().toLowerCase();
+  if (query) {
+    renderSearchResults(searchDocuments(query), query);
+    return;
+  }
+  countEl.textContent = ARCHIVE.labels.count;
+  docsEl.replaceChildren();
+  renderTree(docTree, docsEl, false);
+}
+
 function buildTree(list) {
-  /** @type {TreeNode[]} */
   const root = [];
-  /** @type {Map<string, DirectoryNode>} */
   const groups = new Map();
 
   for (const archiveDocument of list) {
@@ -256,7 +390,6 @@ function buildTree(list) {
     siblings.push({ kind: "document", document: archiveDocument });
   }
 
-  /** @param {TreeNode[]} nodes */
   const order = (nodes) => {
     nodes.sort((left, right) =>
       left.kind === right.kind ? 0 : left.kind === "document" ? -1 : 1,
@@ -269,22 +402,6 @@ function buildTree(list) {
   return root;
 }
 
-/** @param {TreeNode[]} nodes @param {string} query @returns {TreeNode[]} */
-function pruneTree(nodes, query) {
-  /** @type {TreeNode[]} */
-  const kept = [];
-  for (const node of nodes) {
-    if (node.kind === "document") {
-      if (`${node.document.path} ${node.document.title} ${node.document.content || ""}`.toLowerCase().includes(query)) kept.push(node);
-      continue;
-    }
-    const children = pruneTree(node.children, query);
-    if (children.length > 0) kept.push({ ...node, children });
-  }
-  return kept;
-}
-
-/** @param {TreeNode[]} nodes @param {HTMLElement} container @param {boolean} filtering */
 function renderTree(nodes, container, filtering) {
   for (const node of nodes) {
     if (node.kind === "document") {
@@ -295,7 +412,7 @@ function renderTree(nodes, container, filtering) {
       button.setAttribute("aria-current", archiveDocument.path === activePath ? "true" : "false");
       button.textContent = archiveDocument.title;
       button.title = archiveDocument.path;
-      button.addEventListener("click", () => loadDoc(archiveDocument.path, false));
+      button.addEventListener("click", () => loadDoc(archiveDocument.path, false, ""));
       container.append(button);
       continue;
     }
@@ -320,7 +437,6 @@ function renderTree(nodes, container, filtering) {
   }
 }
 
-/** @param {HTMLElement} button @param {string} message */
 function flashLabel(button, message) {
   const original = button.dataset.label ?? button.textContent ?? "";
   button.dataset.label = original;
@@ -330,7 +446,6 @@ function flashLabel(button, message) {
   }, 1400);
 }
 
-/** @param {string} text @param {HTMLElement} button */
 async function copyText(text, button) {
   try {
     await navigator.clipboard.writeText(text);
@@ -340,18 +455,29 @@ async function copyText(text, button) {
   }
 }
 
-function loadDoc(documentPath, replaceUrl) {
+function scrollToAnchor(anchor) {
+  if (anchor) {
+    const target = document.getElementById(anchor);
+    if (target) {
+      target.scrollIntoView({ block: "start" });
+      return;
+    }
+  }
+  window.scrollTo(0, 0);
+}
+
+function loadDoc(documentPath, replaceUrl, anchor) {
   const archiveDocument = documentsByPath.get(documentPath) ?? documents[0];
   activePath = archiveDocument.path;
-  updateLocation(archiveDocument.path, replaceUrl);
+  updateLocation(archiveDocument.path, anchor || "", replaceUrl);
   renderMeta(archiveDocument);
   contentEl.innerHTML = archiveDocument.html ?? "";
   document.title = `${archiveDocument.title} · ${ARCHIVE.title}`;
   renderNav();
+  scrollToAnchor(anchor || "");
   return renderMermaidDiagrams();
 }
 
-/** @param {ArchiveDocument} archiveDocument */
 function renderMeta(archiveDocument) {
   metaEl.replaceChildren();
   const pathLabel = document.createElement("span");
@@ -383,7 +509,69 @@ syncAgentDisclosure();
 
 downloadEl.addEventListener("click", downloadAllDocs);
 filterEl.addEventListener("input", renderNav);
-window.addEventListener("hashchange", () => loadDoc(docPathFromLocation(), true));
+filterEl.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    if (filterEl.value) {
+      filterEl.value = "";
+      renderNav();
+    } else {
+      filterEl.blur();
+    }
+    return;
+  }
+  if (event.key === "ArrowDown") {
+    const first = docsEl.querySelector(".doc-button");
+    if (first instanceof HTMLElement) {
+      event.preventDefault();
+      first.focus();
+    }
+    return;
+  }
+  if (event.key === "Enter" && filterEl.value.trim()) {
+    const first = docsEl.querySelector(".doc-button");
+    if (first instanceof HTMLElement) {
+      event.preventDefault();
+      first.click();
+    }
+  }
+});
+
+docsEl.addEventListener("keydown", (event) => {
+  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+  const buttons = Array.from(docsEl.querySelectorAll(".doc-button")).filter(
+    (el) => el instanceof HTMLElement && el.offsetParent !== null,
+  );
+  const idx = buttons.indexOf(document.activeElement);
+  if (idx < 0) return;
+  event.preventDefault();
+  if (event.key === "ArrowDown" && idx + 1 < buttons.length) {
+    buttons[idx + 1].focus();
+  } else if (event.key === "ArrowUp") {
+    if (idx > 0) buttons[idx - 1].focus();
+    else filterEl.focus();
+  }
+});
+
+document.addEventListener("keydown", (event) => {
+  const isEditable = event.target instanceof HTMLElement &&
+    event.target.closest("input, textarea, select, [contenteditable]");
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+    event.preventDefault();
+    filterEl.focus();
+    filterEl.select();
+    return;
+  }
+  if (!isEditable && !event.metaKey && !event.ctrlKey && !event.altKey && event.key === "/") {
+    event.preventDefault();
+    filterEl.focus();
+    filterEl.select();
+  }
+});
+
+window.addEventListener("hashchange", () => {
+  const target = parseLocationHash();
+  loadDoc(target.path, true, target.anchor);
+});
 llmsIndexEl.setAttribute("href", new URL("llms.txt", location.href).href);
 llmsFullEl.setAttribute("href", new URL("llms-full.txt", location.href).href);
 copyAgentEl.addEventListener("click", () =>
@@ -393,6 +581,5 @@ copyDocEl.addEventListener("click", () =>
   copyText(documentsByPath.get(activePath)?.content ?? "", copyDocEl),
 );
 
-countEl.textContent = ARCHIVE.labels.count;
-renderNav();
-loadDoc(activePath, true);
+const initialTarget = parseLocationHash();
+loadDoc(initialTarget.path, true, initialTarget.anchor);

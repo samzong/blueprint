@@ -105,7 +105,11 @@ func compileFragment(content []byte) (string, error) {
 		}
 	}
 	if issues := htmlkit.CheckPresentationCapacity(out.Bytes()); len(issues) > 0 {
-		return "", fmt.Errorf("slides: %s", issues[0].Message)
+		msgs := make([]string, len(issues))
+		for i, issue := range issues {
+			msgs[i] = issue.Message
+		}
+		return "", fmt.Errorf("slides: %s", strings.Join(msgs, "; "))
 	}
 	return out.String(), nil
 }

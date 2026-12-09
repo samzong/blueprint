@@ -27,15 +27,17 @@ import (
 const liveReloadScript = `<script>(function(){try{var k="__bp_scroll",raw=sessionStorage.getItem(k);if(raw){sessionStorage.removeItem(k);var s=JSON.parse(raw);if(s&&s.path===location.pathname){window.addEventListener("load",function(){window.scrollTo(s.x||0,s.y||0);});}}}catch(e){}try{var es=new EventSource("/__blueprint/events");es.addEventListener("reload",function(){try{sessionStorage.setItem("__bp_scroll",JSON.stringify({path:location.pathname,x:window.scrollX,y:window.scrollY}));}catch(e){}location.reload();});}catch(e){}})();</script>`
 
 type PreviewOptions struct {
-	RootDir        string
-	AdditionalRoot string
-	EntryPath      string
-	TargetLabel    string
-	Port           int
-	OpenBrowser    bool
-	WatchPaths     []string
-	Rebuild        func(ctx context.Context) (newRootDir string, err error)
-	OnError        func(error)
+	RootDir           string
+	AdditionalRoot    string
+	EntryPath         string
+	TargetLabel       string
+	Port              int
+	OpenBrowser       bool
+	DisableLiveReload bool
+	DisableWatcher    bool
+	WatchPaths        []string
+	Rebuild           func(ctx context.Context) (newRootDir string, err error)
+	OnError           func(error)
 }
 
 type rootState struct {
@@ -220,14 +222,17 @@ func StartPreview(ctx context.Context, opts PreviewOptions) (*PreviewServer, err
 		return nil, errors.New("unexpected listener address")
 	}
 
-	annotateScript, err := loadAnnotateScript()
-	if err != nil {
-		ln.Close()
-		primary.root.Close()
-		if additional != nil {
-			additional.root.Close()
+	var annotateScript []byte
+	if !opts.DisableLiveReload {
+		annotateScript, err = loadAnnotateScript()
+		if err != nil {
+			ln.Close()
+			primary.root.Close()
+			if additional != nil {
+				additional.root.Close()
+			}
+			return nil, fmt.Errorf("load preview annotator script: %w", err)
 		}
-		return nil, fmt.Errorf("load preview annotator script: %w", err)
 	}
 
 	srvCtx, srvCancel := context.WithCancel(ctx)
@@ -259,17 +264,21 @@ func StartPreview(ctx context.Context, opts PreviewOptions) (*PreviewServer, err
 		}
 	}()
 
-	watchPaths := opts.WatchPaths
-	if len(watchPaths) == 0 {
-		watchPaths = []string{primary.canonical}
-	}
-	wCtx, wCancel := context.WithCancel(srvCtx)
-	ps.watcherCancel = wCancel
 	ps.watcherDone = make(chan struct{})
-	if err := ps.startWatcher(wCtx, watchPaths); err != nil {
+	if opts.DisableWatcher {
 		close(ps.watcherDone)
-		_ = ps.Close()
-		return nil, fmt.Errorf("start preview watcher: %w", err)
+	} else {
+		watchPaths := opts.WatchPaths
+		if len(watchPaths) == 0 {
+			watchPaths = []string{primary.canonical}
+		}
+		wCtx, wCancel := context.WithCancel(srvCtx)
+		ps.watcherCancel = wCancel
+		if err := ps.startWatcher(wCtx, watchPaths); err != nil {
+			close(ps.watcherDone)
+			_ = ps.Close()
+			return nil, fmt.Errorf("start preview watcher: %w", err)
+		}
 	}
 
 	go func() {
@@ -437,7 +446,7 @@ func (s *PreviewServer) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if r.URL.Path == "/__blueprint/annotate.js" {
+	if r.URL.Path == "/__blueprint/annotate.js" && !s.opts.DisableLiveReload {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
 			w.WriteHeader(http.StatusMethodNotAllowed)
@@ -604,7 +613,7 @@ func (s *PreviewServer) serveFromRoot(w http.ResponseWriter, r *http.Request, rs
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 
-	if strings.HasPrefix(ct, "text/html") {
+	if strings.HasPrefix(ct, "text/html") && !s.opts.DisableLiveReload {
 		raw, err := io.ReadAll(f)
 		if err != nil {
 			return http.StatusInternalServerError, false

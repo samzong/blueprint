@@ -11,8 +11,8 @@ config:
 ---
 %% @owner Skill: embed.go, skill/blueprint
 %% @owner CLI: cmd/blueprint, internal/cli, internal/tui
-%% @owner ThemesMod: internal/workspace, internal/themes
-%% @owner Catalog: internal/catalog, internal/htmlkit, internal/diagram, internal/svgkit, internal/llmskit
+%% @owner ThemesMod: internal/workspace, internal/themes, internal/palette
+%% @owner Catalog: internal/catalog, internal/htmlkit, internal/diagram, internal/svgkit, internal/llmskit, internal/render
 %% @owner Delivery: internal/delivery
 flowchart TB
   User["User"]:::actor
@@ -28,7 +28,7 @@ flowchart TB
 
   ThemeStore["Scoped Themes<br/>project > user · .bptheme"]:::state
   Artifact["Artifact / File<br/>sacred index.html"]:::state
-  Preview["Local Preview<br/>127.0.0.1"]:::external
+  Preview["Local Browser<br/>preview · CDP sandbox"]:::external
   Cloudflare["Cloudflare<br/>Static Assets"]:::external
 
   User --> Agent
@@ -42,6 +42,7 @@ flowchart TB
   ThemesMod <--> ThemeStore
   ThemesMod -->|manifest & theme| Artifact
   Catalog -->|compile & check| Artifact
+  Catalog <-->|CDP sandbox| Preview
   Delivery -->|reads disk| Artifact
   Delivery --> Preview
   Delivery -->|publish| Cloudflare
