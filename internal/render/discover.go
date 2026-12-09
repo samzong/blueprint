@@ -471,8 +471,7 @@ func parseDesktopExecAndIsBrowser(content string) (string, bool) {
 		return "", false
 	}
 	isBrowser := strings.Contains(categories, "WebBrowser") ||
-		strings.Contains(mimeType, "x-scheme-handler/http") ||
-		strings.Contains(mimeType, "text/html")
+		strings.Contains(mimeType, "x-scheme-handler/http")
 	return exe, isBrowser
 }
 
@@ -496,6 +495,21 @@ func extractCommandToken(raw string) string {
 	return fields[0]
 }
 
+func hasElectronMarkers(dir string) bool {
+	for _, rel := range []string{
+		filepath.Join("resources", "app.asar"),
+		filepath.Join("resources", "default_app.asar"),
+		filepath.Join("resources", "electron.asar"),
+		filepath.Join("resources", "app", "package.json"),
+		"LICENSE.electron.txt",
+	} {
+		if _, err := os.Stat(filepath.Join(dir, rel)); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
 func isNativeLinuxChromiumBinary(path string) bool {
 	if path == "" || isForbiddenBrowserName(path) || !isExecutableFile(path) {
 		return false
@@ -508,7 +522,7 @@ func isNativeLinuxChromiumBinary(path string) bool {
 		return false
 	}
 	dir := filepath.Dir(resolved)
-	if _, err := os.Stat(filepath.Join(dir, "resources", "electron.asar")); err == nil {
+	if hasElectronMarkers(dir) {
 		return false
 	}
 	for _, marker := range []string{"chrome_crashpad_handler", "chrome-sandbox", "v8_context_snapshot.bin"} {
@@ -653,7 +667,7 @@ func isNativeWindowsChromiumBinary(exePath string) bool {
 		return false
 	}
 	dir := filepath.Dir(exePath)
-	if _, err := os.Stat(filepath.Join(dir, "resources", "electron.asar")); err == nil {
+	if hasElectronMarkers(dir) {
 		return false
 	}
 	for _, marker := range []string{"chrome_elf.dll", "chrome_crashpad_handler.exe"} {

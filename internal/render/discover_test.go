@@ -91,6 +91,10 @@ func TestLinuxDesktopParsingAndChromiumSignature(t *testing.T) {
 	if tok != "/opt/future/browser" || !isBrowser {
 		t.Fatalf("unexpected desktop parse: tok=%q isBrowser=%t", tok, isBrowser)
 	}
+	editorDesktop := "[Desktop Entry]\nName=Code Editor\nExec=/opt/editor/code %F\nCategories=Development;IDE;\nMimeType=text/html;text/plain;\n"
+	if _, editorIsBrowser := parseDesktopExecAndIsBrowser(editorDesktop); editorIsBrowser {
+		t.Fatalf("expected text/html editor desktop entry to be rejected as non-browser")
+	}
 
 	root := t.TempDir()
 	nativeDir := filepath.Join(root, "native")
@@ -108,22 +112,29 @@ func TestLinuxDesktopParsingAndChromiumSignature(t *testing.T) {
 		t.Fatalf("expected native Linux Chromium binary to pass signature check")
 	}
 
-	electronDir := filepath.Join(root, "electron")
-	if err := os.MkdirAll(filepath.Join(electronDir, "resources"), 0755); err != nil {
-		t.Fatal(err)
-	}
-	electronBin := filepath.Join(electronDir, "chat-app")
-	if err := os.WriteFile(electronBin, []byte("#!/bin/sh\n"), 0755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(electronDir, "chrome_crashpad_handler"), []byte("x"), 0755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(electronDir, "resources", "electron.asar"), []byte("x"), 0644); err != nil {
-		t.Fatal(err)
-	}
-	if isNativeLinuxChromiumBinary(electronBin) {
-		t.Fatalf("expected Electron app to be rejected")
+	for _, markerRel := range []string{
+		filepath.Join("resources", "app.asar"),
+		filepath.Join("resources", "app", "package.json"),
+		"LICENSE.electron.txt",
+	} {
+		electronDir := filepath.Join(root, "electron-"+filepath.Base(markerRel))
+		markerPath := filepath.Join(electronDir, markerRel)
+		if err := os.MkdirAll(filepath.Dir(markerPath), 0755); err != nil {
+			t.Fatal(err)
+		}
+		electronBin := filepath.Join(electronDir, "chat-app")
+		if err := os.WriteFile(electronBin, []byte("#!/bin/sh\n"), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(electronDir, "chrome_crashpad_handler"), []byte("x"), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(markerPath, []byte("x"), 0644); err != nil {
+			t.Fatal(err)
+		}
+		if isNativeLinuxChromiumBinary(electronBin) {
+			t.Fatalf("expected Linux Electron app with %s to be rejected", markerRel)
+		}
 	}
 
 	firefoxDir := filepath.Join(root, "firefox")
@@ -169,10 +180,10 @@ func TestWindowsRegistryParsingAndChromiumSignature(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(winDir, "resources"), 0755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(winDir, "resources", "electron.asar"), []byte("x"), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(winDir, "resources", "app.asar"), []byte("x"), 0644); err != nil {
 		t.Fatal(err)
 	}
 	if isNativeWindowsChromiumBinary(winExe) {
-		t.Fatalf("expected Windows Electron binary to be rejected")
+		t.Fatalf("expected Windows Electron binary with resources/app.asar to be rejected")
 	}
 }
