@@ -22,14 +22,13 @@ flowchart TB
     Skill["Embedded Skill<br/>authoring & acceptance"]:::policy
     CLI["CLI & TUI<br/>command dispatch"]:::execution
     ThemesMod["Workspace & Themes<br/>.blueprint.json · sync"]:::execution
-    Catalog["Kind & Validation<br/>page · slides · docs · SVG<br/>static & CDP rendered gate"]:::execution
+    Catalog["Kind & Validation<br/>page · slides · docs · SVG"]:::execution
     Delivery["Delivery engine<br/>SSE preview · upload"]:::execution
   end
 
   ThemeStore["Scoped Themes<br/>project > user · .bptheme"]:::state
   Artifact["Artifact / File<br/>sacred index.html"]:::state
-  Preview["Local Preview<br/>127.0.0.1"]:::external
-  Browser["Headless Chromium<br/>CDP Fetch sandbox"]:::external
+  Preview["Local Browser<br/>preview · CDP sandbox"]:::external
   Cloudflare["Cloudflare<br/>Static Assets"]:::external
 
   User --> Agent
@@ -43,7 +42,7 @@ flowchart TB
   ThemesMod <--> ThemeStore
   ThemesMod -->|manifest & theme| Artifact
   Catalog -->|compile & check| Artifact
-  Catalog <-->|CDP sandbox| Browser
+  Catalog <-->|CDP sandbox| Preview
   Delivery -->|reads disk| Artifact
   Delivery --> Preview
   Delivery -->|publish| Cloudflare
