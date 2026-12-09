@@ -94,9 +94,9 @@ func themeCommand(o Options) *cobra.Command {
 			return err
 		}
 		w := tabwriter.NewWriter(o.Out, 0, 4, 2, ' ', 0)
-		fmt.Fprintln(w, "THEME\tMODE\tVERSION\tDESCRIPTION")
+		fmt.Fprintln(w, "THEME\tVERSION\tDESCRIPTION")
 		for _, row := range rows {
-			fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", row.Label(), row.Mode, row.Version, row.Detail)
+			fmt.Fprintf(w, "%s\t%s\t%s\n", row.Label(), row.Version, row.Detail)
 		}
 		return w.Flush()
 	}}
