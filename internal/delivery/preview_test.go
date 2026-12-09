@@ -88,6 +88,7 @@ func TestPreviewLoopbackSecurityAndInjection(t *testing.T) {
 		RootDir:        root,
 		AdditionalRoot: extraRoot,
 		EntryPath:      filepath.Join(root, "index.html"),
+		TargetLabel:    `.local/demo/"quoted"<index.html>`,
 	})
 	if err != nil {
 		t.Fatalf("StartPreview failed: %v", err)
@@ -126,12 +127,70 @@ func TestPreviewLoopbackSecurityAndInjection(t *testing.T) {
 	if !strings.Contains(body, "/__blueprint/events") || !strings.Contains(body, "__bp_scroll") {
 		t.Fatalf("expected live-reload script in HTML response, got %s", body)
 	}
+	if !strings.Contains(body, `src="/__blueprint/annotate.js"`) || !strings.Contains(body, `data-bp-target=".local/demo/&#34;quoted&#34;&lt;index.html&gt;"`) {
+		t.Fatalf("expected escaped annotate script tag in HTML response, got %s", body)
+	}
 	diskBytes, err := os.ReadFile(filepath.Join(root, "index.html"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if string(diskBytes) != origHTML {
 		t.Fatalf("disk HTML mutated: %s", string(diskBytes))
+	}
+
+	annotateResp, err := client.Get("http://" + srv.Addr() + "/__blueprint/annotate.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	annotateBytes, _ := io.ReadAll(annotateResp.Body)
+	annotateResp.Body.Close()
+	if annotateResp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 for annotate.js, got %d", annotateResp.StatusCode)
+	}
+	if ct := annotateResp.Header.Get("Content-Type"); ct != "application/javascript; charset=utf-8" {
+		t.Fatalf("unexpected annotate.js content-type: %q", ct)
+	}
+	if cc := annotateResp.Header.Get("Cache-Control"); cc != "no-store" {
+		t.Fatalf("expected Cache-Control: no-store for annotate.js, got %q", cc)
+	}
+	if nosniff := annotateResp.Header.Get("X-Content-Type-Options"); nosniff != "nosniff" {
+		t.Fatalf("expected X-Content-Type-Options: nosniff, got %q", nosniff)
+	}
+	if !strings.Contains(string(annotateBytes), "data-blueprint-preview-ui") || !strings.Contains(string(annotateBytes), `attachShadow({ mode: "closed" })`) {
+		t.Fatalf("unexpected annotate.js content")
+	}
+
+	headReq, err := http.NewRequest(http.MethodHead, "http://"+srv.Addr()+"/__blueprint/annotate.js", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	headResp, err := client.Do(headReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	headBody, _ := io.ReadAll(headResp.Body)
+	headResp.Body.Close()
+	if headResp.StatusCode != http.StatusOK || len(headBody) != 0 {
+		t.Fatalf("expected 200 with empty HEAD body, got %d len=%d", headResp.StatusCode, len(headBody))
+	}
+
+	postResp, err := client.Post("http://"+srv.Addr()+"/__blueprint/annotate.js", "text/plain", strings.NewReader("x"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	postResp.Body.Close()
+	if postResp.StatusCode != http.StatusMethodNotAllowed || postResp.Header.Get("Allow") != "GET, HEAD" {
+		t.Fatalf("expected 405 Allow GET, HEAD for POST annotate.js, got %d Allow=%q", postResp.StatusCode, postResp.Header.Get("Allow"))
+	}
+
+	jsResp, err := client.Get("http://" + srv.Addr() + "/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	jsBody, _ := io.ReadAll(jsResp.Body)
+	jsResp.Body.Close()
+	if string(jsBody) != "console.log('ok');" {
+		t.Fatalf("expected non-HTML asset untouched, got %q", string(jsBody))
 	}
 
 	subResp, err := client.Get("http://" + srv.Addr() + "/sub/")

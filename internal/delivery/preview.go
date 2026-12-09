@@ -3,8 +3,10 @@ package delivery
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"net"
 	"net/http"
@@ -18,6 +20,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/samzong/blueprint"
 )
 
 const liveReloadScript = `<script>(function(){try{var k="__bp_scroll",raw=sessionStorage.getItem(k);if(raw){sessionStorage.removeItem(k);var s=JSON.parse(raw);if(s&&s.path===location.pathname){window.addEventListener("load",function(){window.scrollTo(s.x||0,s.y||0);});}}}catch(e){}try{var es=new EventSource("/__blueprint/events");es.addEventListener("reload",function(){try{sessionStorage.setItem("__bp_scroll",JSON.stringify({path:location.pathname,x:window.scrollX,y:window.scrollY}));}catch(e){}location.reload();});}catch(e){}})();</script>`
@@ -26,6 +30,7 @@ type PreviewOptions struct {
 	RootDir        string
 	AdditionalRoot string
 	EntryPath      string
+	TargetLabel    string
 	Port           int
 	OpenBrowser    bool
 	WatchPaths     []string
@@ -100,24 +105,25 @@ func (h *sseHub) closeAll() {
 }
 
 type PreviewServer struct {
-	opts          PreviewOptions
-	listener      net.Listener
-	server        *http.Server
-	hub           *sseHub
-	port          int
-	addr          string
-	entryRel      string
-	rootMu        sync.RWMutex
-	primary       *rootState
-	additional    *rootState
-	watcherCancel context.CancelFunc
-	watcherDone   chan struct{}
-	serveDone     chan struct{}
-	serveErr      error
-	closeOnce     sync.Once
-	closeErr      error
-	ctx           context.Context
-	cancel        context.CancelFunc
+	opts           PreviewOptions
+	listener       net.Listener
+	server         *http.Server
+	hub            *sseHub
+	annotateScript []byte
+	port           int
+	addr           string
+	entryRel       string
+	rootMu         sync.RWMutex
+	primary        *rootState
+	additional     *rootState
+	watcherCancel  context.CancelFunc
+	watcherDone    chan struct{}
+	serveDone      chan struct{}
+	serveErr       error
+	closeOnce      sync.Once
+	closeErr       error
+	ctx            context.Context
+	cancel         context.CancelFunc
 }
 
 func AvailablePort() (int, error) {
@@ -214,19 +220,30 @@ func StartPreview(ctx context.Context, opts PreviewOptions) (*PreviewServer, err
 		return nil, errors.New("unexpected listener address")
 	}
 
+	annotateScript, err := loadAnnotateScript()
+	if err != nil {
+		ln.Close()
+		primary.root.Close()
+		if additional != nil {
+			additional.root.Close()
+		}
+		return nil, fmt.Errorf("load preview annotator script: %w", err)
+	}
+
 	srvCtx, srvCancel := context.WithCancel(ctx)
 	ps := &PreviewServer{
-		opts:       opts,
-		listener:   ln,
-		hub:        newSSEHub(),
-		port:       tcpAddr.Port,
-		addr:       ln.Addr().String(),
-		entryRel:   entryRel,
-		primary:    primary,
-		additional: additional,
-		serveDone:  make(chan struct{}),
-		ctx:        srvCtx,
-		cancel:     srvCancel,
+		opts:           opts,
+		listener:       ln,
+		hub:            newSSEHub(),
+		annotateScript: annotateScript,
+		port:           tcpAddr.Port,
+		addr:           ln.Addr().String(),
+		entryRel:       entryRel,
+		primary:        primary,
+		additional:     additional,
+		serveDone:      make(chan struct{}),
+		ctx:            srvCtx,
+		cancel:         srvCancel,
 	}
 
 	ps.server = &http.Server{
@@ -420,6 +437,16 @@ func (s *PreviewServer) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if r.URL.Path == "/__blueprint/annotate.js" {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		s.handleAnnotateScript(w, r)
+		return
+	}
+
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
 		w.WriteHeader(http.StatusMethodNotAllowed)
@@ -582,7 +609,7 @@ func (s *PreviewServer) serveFromRoot(w http.ResponseWriter, r *http.Request, rs
 		if err != nil {
 			return http.StatusInternalServerError, false
 		}
-		injected := injectLiveReload(raw)
+		injected := injectPreviewScripts(raw, s.opts.TargetLabel)
 		w.Header().Set("Content-Length", strconv.Itoa(len(injected)))
 		w.WriteHeader(http.StatusOK)
 		if r.Method != http.MethodHead {
@@ -652,19 +679,67 @@ func mapRootErrToStatus(err error) int {
 	return http.StatusNotFound
 }
 
-func injectLiveReload(html []byte) []byte {
-	lower := bytes.ToLower(html)
+func loadAnnotateScript() ([]byte, error) {
+	cssBytes, err := blueprint.EmbeddedAssetsFS.ReadFile("assets/runtime/preview-annotate.css")
+	if err != nil {
+		return nil, err
+	}
+	inspectBytes, err := blueprint.EmbeddedAssetsFS.ReadFile("assets/runtime/preview-annotate-inspect.js")
+	if err != nil {
+		return nil, err
+	}
+	uiBytes, err := blueprint.EmbeddedAssetsFS.ReadFile("assets/runtime/preview-annotate.js")
+	if err != nil {
+		return nil, err
+	}
+	cssJSON, err := json.Marshal(string(cssBytes))
+	if err != nil {
+		return nil, err
+	}
+	var buf bytes.Buffer
+	buf.WriteString("(() => {\nconst __bpAnnotateCSS = ")
+	buf.Write(cssJSON)
+	buf.WriteString(";\n")
+	buf.Write(inspectBytes)
+	buf.WriteByte('\n')
+	buf.Write(uiBytes)
+	buf.WriteString("\nmountPreviewAnnotator(__bpAnnotateCSS, createAnnotateInspector);\n})();\n")
+	return buf.Bytes(), nil
+}
+
+func (s *PreviewServer) handleAnnotateScript(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Length", strconv.Itoa(len(s.annotateScript)))
+	w.WriteHeader(http.StatusOK)
+	if r.Method != http.MethodHead {
+		_, _ = w.Write(s.annotateScript)
+	}
+}
+
+func annotateScriptTag(targetLabel string) string {
+	clean := strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(targetLabel, "\r", " "), "\n", " "))
+	if clean == "" {
+		return `<script src="/__blueprint/annotate.js" defer></script>`
+	}
+	return `<script src="/__blueprint/annotate.js" data-bp-target="` + html.EscapeString(clean) + `" defer></script>`
+}
+
+func injectPreviewScripts(doc []byte, targetLabel string) []byte {
+	snippet := liveReloadScript + annotateScriptTag(targetLabel)
+	lower := bytes.ToLower(doc)
 	idx := bytes.LastIndex(lower, []byte("</body>"))
 	if idx == -1 {
-		out := make([]byte, 0, len(html)+len(liveReloadScript))
-		out = append(out, html...)
-		out = append(out, liveReloadScript...)
+		out := make([]byte, 0, len(doc)+len(snippet))
+		out = append(out, doc...)
+		out = append(out, snippet...)
 		return out
 	}
-	out := make([]byte, 0, len(html)+len(liveReloadScript))
-	out = append(out, html[:idx]...)
-	out = append(out, liveReloadScript...)
-	out = append(out, html[idx:]...)
+	out := make([]byte, 0, len(doc)+len(snippet))
+	out = append(out, doc[:idx]...)
+	out = append(out, snippet...)
+	out = append(out, doc[idx:]...)
 	return out
 }
 
