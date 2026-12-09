@@ -125,38 +125,43 @@ func RemoveSnapshot(projectRoot string) error {
 }
 
 func VerifySnapshot(projectRoot string, ref *workspace.ThemeRef) error {
+	_, err := LoadSnapshot(projectRoot, ref)
+	return err
+}
+
+func LoadSnapshot(projectRoot string, ref *workspace.ThemeRef) (*ValidatedTheme, error) {
 	if err := workspace.ValidateThemeRef(ref); err != nil {
-		return err
+		return nil, err
 	}
 	parent, err := snapshotParent(projectRoot, false)
 	if errors.Is(err, fs.ErrNotExist) && ref == nil {
-		return nil
+		return nil, nil
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer parent.Close()
 	root, err := workspace.OpenDirectory(parent, "theme")
 	if errors.Is(err, fs.ErrNotExist) && ref == nil {
-		return nil
+		return nil, nil
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer root.Close()
 	if ref == nil {
-		return fmt.Errorf("unexpected theme snapshot without recorded theme metadata")
+		return nil, fmt.Errorf("unexpected theme snapshot without recorded theme metadata")
 	}
 	files, err := readThemeFiles(root, ".")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	validated, err := validateFiles(files, ref.ID, root.Name())
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if validated.SHA256 != ref.SHA256 {
-		return fmt.Errorf("theme snapshot digest mismatch")
+		return nil, fmt.Errorf("theme snapshot digest mismatch")
 	}
-	return nil
+	return validated, nil
 }

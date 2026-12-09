@@ -105,6 +105,9 @@ func StageMarkdown(ctx context.Context, targetPath, dst string) (catalog.SiteOut
 		return catalog.SiteOutput{}, fmt.Errorf("load archive runtime: %w", err)
 	}
 	runtimeJS := strings.TrimSpace(string(runtimeJSBytes))
+	if closingScriptPattern.MatchString(runtimeJS) {
+		return catalog.SiteOutput{}, fmt.Errorf("docs runtime contains </script")
+	}
 	labels := labelsForLang(cfg.Lang, len(docs))
 	payload := archivePayload{
 		Title:        cfg.Title,

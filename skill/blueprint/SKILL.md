@@ -86,7 +86,7 @@ When rebuilding a legacy page or time-sensitive product story:
 3. Keep only verified current facts in the main story. Label dated facts with their evidence date, and move unsupported numbers or superseded claims into an archive or `.local` claim ledger.
 4. Preserve the legacy artifact as historical evidence unless the user explicitly requests deletion.
 
-`blueprint check` proves structure and build freshness, not factual freshness or visual equivalence.
+`blueprint check` validates structure and build freshness. `blueprint check --rendered --json` validates rendered layout, contrast, SVG geometry, slides stage fit, and runtime health in local headless Chromium. Neither command proves factual freshness or visual aesthetics.
 
 ### Load only the selected references
 
@@ -104,25 +104,25 @@ When an Artifact contains charts, read [chart method](references/chart-method.md
 
 1. Run `blueprint --version`. Stop and request installation when unavailable; do not copy an old template as fallback.
 2. Write content according to the selected references:
-   - For `page`: run `blueprint init <output> [--theme <id> | --no-theme]`. Follow `<output>/.blueprint/theme/THEME.md` when `.blueprint.json` records `theme` and passes `blueprint check`, otherwise use the selected page reference above. Keep `assets/theme/**` read-only and put overrides in `assets/custom.css`. Author `<output>/index.html` and local assets (add `.assetsignore` if local working notes live alongside multi-file assets), keep `<output>/llms.txt` synchronized with the page (or run `blueprint export <output> --format llms`), and run `blueprint check <output>`.
+   - For `page`: run `blueprint init <output> [--theme <id> | --no-theme]`. Follow `<output>/.blueprint/theme/THEME.md` when `.blueprint.json` records `theme` and passes `blueprint check`, otherwise use the selected page reference above. Keep `assets/theme/**` read-only and put overrides in `assets/custom.css`. Author `<output>/index.html` and local assets (add `.assetsignore` if working notes sit beside multi-file assets), keep `<output>/llms.txt` synced (or run `blueprint export <output> --format llms`), and run `blueprint check <output> --rendered --json`.
    - For `slides` or `docs`: run `blueprint init --slides <output>` or `blueprint init --docs <output>` (`--theme <id>` or `--no-theme` optional), write sources under `src/` (and optional `src/style.css`), then run:
 
      ```bash
      blueprint build <output>
-     blueprint check <output>
+     blueprint check <output> --rendered --json
      ```
 
    - For an architecture diagram Artifact in `<output>` (such as `.local/<slug>`): trace the live system, draw `<output>/<name>.svg` directly with `data-blueprint-diagram="true"`, then run:
 
      ```bash
      blueprint init <output>
-     blueprint check <output>
+     blueprint check <output> --rendered --json
      blueprint export <output> --format png
      ```
 
-     Skip `blueprint init` only when authoring a loose `.svg` inside a shared directory (such as `docs/`) that should not carry `.blueprint.json`; in that case run `blueprint check <file.svg>` and `blueprint export <file.svg> --format png`.
+     Skip `blueprint init` only when authoring a loose `.svg` inside a shared directory (such as `docs/`) that must not carry `.blueprint.json`. In that case run `blueprint check <file.svg> --rendered --json` and `blueprint export <file.svg> --format png`.
 
-3. For `page`, complete [rendered acceptance](references/rendered-acceptance.md) after `check` and local preview: inspect wide and narrow host-browser screenshots, test controls, keyboard paths, and console events, and fix defects. Report exact unverified scope when blocked.
+3. Complete [rendered acceptance](references/rendered-acceptance.md) after `blueprint check <output> --rendered --json`: fix all reported `diagnostics`, inspect wide and narrow screenshots for visual composition, test interactive controls and keyboard paths, and report exact `unverified` scope when blocked.
 4. For `<file.svg>`, inspect the PNG exported with `blueprint export <file.svg> --format png` before delivery.
 
 Let `blueprint init` / `blueprint build` own `.blueprint.json`; never add, remove, or rename fields manually.
@@ -146,11 +146,12 @@ Treat an upgrade as a preservation-first semantic merge, not regeneration:
 4. For a saved Theme update, run `blueprint theme sync <target>` instead of copying over project files. Resolve managed-asset conflicts first.
    Sync preserves HTML and custom CSS. The author owns asset links. Build compiled Kinds afterward.
 5. Patch existing scaffold sources or semantic sources cleanly, adding missing runtime, accessibility, or validator requirements around customizations.
-6. Run `blueprint check <target>`, check rendered behavior, inspect the diff for lost content or styling, and verify zero unintended regressions.
+6. Run `blueprint check <target> --rendered --json`, inspect rendered behavior and the diff for lost content or styling, and make sure that zero unintended regressions occur.
 
 ## Operate a project
 
-- Validate: `blueprint check <target> [--json]`
+- Validate (static): `blueprint check <target> [--json]`
+- Validate (rendered CDP gate): `blueprint check <target> --rendered [--json] [--timeout <duration>]`
 - Compile `slides`/`docs`: `blueprint build <target> [--output <path>] [--theme <id>|--no-theme]`
 - Discover: `blueprint list [--root <path>] [--deployed] [--json]`
 - Preview in browser: `blueprint preview <target> [--open] [--port <port>]` (or bare `bp <target>`)
@@ -161,25 +162,25 @@ Treat an upgrade as a preservation-first semantic merge, not regeneration:
 Themed pages use read-only `assets/theme/**` in `@layer theme` and unlayered `assets/custom.css` overrides without `!important`.
 Managed edits block sync. Optional `theme.js` loads with `defer`.
 
-Preview uses the built-in `127.0.0.1` HTTP server with `fsnotify` watching, SSE live reload (`/__blueprint/events`), and an in-memory annotation toolbar (`/__blueprint/annotate.js`) in a closed shadow root outside `<body>` so reviewers can pin feedback and copy structured Markdown prompts without changing disk or deployed files.
-`--root <dir>` rejects broad directories such as `$HOME`, `/`, and `~/Downloads`.
-Preview stays in the foreground until `SIGINT` or `SIGTERM`. During acceptance, launch it in the background and stop that process afterward.
+Preview uses the built-in `127.0.0.1` HTTP server with `fsnotify`, SSE live reload (`/__blueprint/events`), and an in-memory closed-shadow annotation bar (`/__blueprint/annotate.js`) outside `<body>` that never touches disk or deployed files.
+`--root <dir>` rejects broad directories (`$HOME`, `/`, `~/Downloads`).
+Preview stays in the foreground until `SIGINT` or `SIGTERM`. Launch it in the background for manual inspection and stop it afterward.
 
-Use paths returned by discovery; do not store absolute paths in `.blueprint.json`.
-Treat `deployed` as a record of a previously verified publish, not proof that the remote still exists.
+Use paths returned by discovery and never store absolute paths in `.blueprint.json`.
+`deployed` records a prior publish and does not prove that the remote still exists.
 
 ## Preview or deploy existing files (no redesign)
 
 Use this workflow for an existing local `.html` file, Markdown file/directory, `.svg` diagram, or static directory.
 
 1. Do not load [HTML baseline](references/html-baseline.md) or [design system](references/design-system.md).
-2. Do not rewrite, restyle, reformat, or inject chrome into the user's HTML, CSS, JavaScript, Markdown, or SVG files.
-3. Run `blueprint preview <target> --open`. Without `--root`, an unmanaged single `.html` file is isolated in a temporary directory so sibling files stay hidden; an `.svg` file opens in an isolated in-memory viewer without touching any sibling `index.html`. Follow the background-process lifecycle in **Operate a project**.
-4. If stderr reports local relative assets, inspect directory safety before you preview the directory or pass `--root <dir>`.
-5. On checks or browser acceptance, report findings only and never modify source files unless the user asks for an edit.
-6. To deploy one `.html` file without `init`, run `blueprint deploy <file.html>`. It writes no `.blueprint.json`, blocks `file://` URLs, and stops if local relative assets are referenced.
-7. To deploy an unmanaged directory with `index.html`, inspect with `blueprint deploy <dir> --dry-run --json`, then run `blueprint deploy <dir>`. It honors `.assetsignore`, skips dotfiles and `node_modules`, rejects symbolic links and files over 25 MiB, and blocks broad paths (`$HOME`, `/`, temp root, `~/Downloads`, `~/Desktop`, `~/Documents`). If `.git` is present, pass `--allow-repo` or `--no-track`. First deploy writes `.blueprint.json` (`kind: "page"`) unless `--no-track` is passed.
-8. To adopt a directory containing `index.html` into `.blueprint.json` before deployment, run `blueprint init <dir>`.
+2. Do not rewrite, restyle, reformat, or inject chrome into existing HTML, CSS, JavaScript, Markdown, or SVG files.
+3. Run `blueprint preview <target> --open`. Without `--root`, a single `.html` file runs in an isolated temporary directory and an `.svg` file opens in an in-memory viewer without touching sibling files.
+4. If stderr reports local relative assets, verify directory safety before previewing the directory or passing `--root <dir>`.
+5. On checks or acceptance, report findings only and do not edit source files unless requested.
+6. Deploy a single `.html` file with `blueprint deploy <file.html>` (no `.blueprint.json`, blocks `file://` URLs and local relative assets).
+7. Deploy an unmanaged directory with `index.html` via `blueprint deploy <dir> --dry-run --json`, then `blueprint deploy <dir>`. It honors `.assetsignore`, skips dotfiles and `node_modules`, rejects symlinks and files over 25 MiB, blocks broad paths (`$HOME`, `/`, temp root, `~/Downloads`, `~/Desktop`, `~/Documents`), requires `--allow-repo` or `--no-track` if `.git` exists, and writes `.blueprint.json` (`kind: "page"`) unless `--no-track` is passed.
+8. Run `blueprint init <dir>` first to adopt a directory with `index.html` into `.blueprint.json`.
 
 ## Deploy
 
@@ -196,13 +197,11 @@ Deploy only after the user has reviewed the preview and explicitly requested pub
 - Pass `--public` to remove HTTP basic auth and delete stored local credentials. Do not combine it with `--protect` or `--rotate-credentials`.
 - Untracked targets inherit protection only with credentials in the same local state directory. On a new machine without those credentials, pass `--protect` again.
 
-Outside a project directory, bare `blueprint deploy` prompts in an interactive TTY.
-In non-interactive shells, pass a target path or `--project <name>`.
+Outside a project directory, bare `blueprint deploy` prompts in a TTY. In non-interactive shells, pass a target path or `--project <name>`.
 
-Sign in interactively with `blueprint deploy login` (Cloudflare OAuth 2.0 PKCE; check with `deploy status`, sign out with `deploy logout`) or set `CLOUDFLARE_API_TOKEN` for CI and non-interactive shells.
-Remove a published deployment with `blueprint deploy --rm [target]` (or `blueprint undeploy [target]`).
-Blueprint uploads static assets directly over HTTP/2 to Cloudflare Workers Static Assets.
-New Cloudflare accounts also require one-time `workers.dev` subdomain registration in the Cloudflare dashboard.
+Sign in with `blueprint deploy login` (Cloudflare OAuth 2.0 PKCE; check with `deploy status`, sign out with `deploy logout`) or set `CLOUDFLARE_API_TOKEN`.
+Remove a deployment with `blueprint deploy --rm [target]` (or `blueprint undeploy [target]`).
+Blueprint uploads static assets over HTTP/2 to Cloudflare Workers Static Assets. New accounts require one-time `workers.dev` subdomain registration in Cloudflare.
 
 `--name` is only the Worker name. Do not use it to pick a managed project.
 

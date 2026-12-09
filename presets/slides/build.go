@@ -34,7 +34,7 @@ func renderDocument(d Document, includeCompanions bool) []byte {
 		b.WriteString(html.EscapeString(d.ThemeID))
 		b.WriteString("\"")
 	}
-	b.WriteString(">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>")
+	b.WriteString(">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<link rel=\"icon\" href=\"data:,\">\n<title>")
 	b.WriteString(html.EscapeString(d.Config.Title))
 	b.WriteString("</title>\n")
 	if includeCompanions {

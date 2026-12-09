@@ -47,6 +47,7 @@ type ThemeMetadata struct {
 	Description  string                 `json:"description,omitempty"`
 	Brand        *Brand                 `json:"brand,omitempty"`
 	Palettes     map[string]ModePalette `json:"palettes,omitempty"`
+	Invariants   *ThemeInvariants       `json:"-"`
 }
 
 type ThemeFile struct {

@@ -31,16 +31,8 @@ Do not scan arbitrary repository paths outside `./.blueprint/themes/`. Local sou
 A nonempty UTF-8 `THEME.md` is the only required file. Its body must remain nonempty after optional YAML frontmatter.
 `theme.json` and `THEME.md` each allow at most 256 KiB.
 
-| Field in `theme.json` | Contract |
-| --- | --- |
-| `id` | Lowercase letters, digits, and hyphens, 1 to 64 characters, starting and ending with a letter or digit |
-| `version` | SemVer 2.0.0, such as `0.1.0` or `1.0.0-beta.1` |
-| `description` | Purpose and best-fit Artifact types, used by the Skill for selection |
-| `kind` | Optional `page`, `slides`, or `docs`. Omit for all three Kinds. |
-| `mode` | Optional `light`, `dark`, or `both` |
-| `brand` | Optional `name`, `tagline`, and local `logo` |
-| `palettes` | Optional light and dark color groups described below |
-
+See [theme.json schema](#themejson-schema) for the full `theme.json` field contract.
+`id` uses 1 to 64 lowercase letters, digits, or hyphens, starting and ending with a letter or digit. `version` uses SemVer 2.0.0.
 `default` and `none` are reserved IDs. An installed ID must match its directory name.
 Local sources use the declared ID, with the directory name as a fallback.
 Missing IDs, versions, and descriptions fall back to `THEME.md` frontmatter:
@@ -50,11 +42,20 @@ Missing IDs, versions, and descriptions fall back to `THEME.md` frontmatter:
 id: example
 version: 0.1.0
 description: Readable reports with restrained surfaces
+invariants: |
+  {
+    "typography": { "bodyMinPx": 15, "bodyMaxPx": 17, "h1ToBodyMinRatio": 1.8, "maxDistinctSizes": 5 },
+    "desktopGaps": [{ "from": "header", "to": "main", "minPx": 32, "maxPx": 80 }],
+    "narrowGaps": [{ "from": "header", "to": "main", "minPx": 20, "maxPx": 48 }],
+    "forbiddenSelectors": [".decorative-pill"]
+  }
 ---
 ```
 
 Write a Markdown body after the closing delimiter.
-The parser supports scalar fields and indented literal or folded description blocks, not arbitrary YAML metadata.
+The parser supports scalar fields, indented literal or folded description blocks, and an optional JSON `invariants` block for `blueprint check --rendered`.
+Keep `invariants` in `THEME.md` frontmatter instead of `theme.json` so older CLI versions remain compatible.
+`blueprint theme check` validates `invariants` syntax and numeric bounds. If a Theme omits `invariants`, `blueprint check --rendered` reports `themeInvariants: "unverified"` for prose rules.
 Explicit invalid or empty versions fail. An empty JSON description requires a nonempty Markdown fallback.
 A kit without version metadata remains valid for compatibility. New kits include a version and a useful description.
 
@@ -162,26 +163,12 @@ blueprint theme use example
 blueprint theme use --clear
 ```
 
-`theme init` requires an empty directory and writes `THEME.md`, versioned `theme.json`, and `assets/theme.css` in `@layer theme`.
-A bare ID creates `./<id>`, never an installed Theme. The default mode is `light`, and omitted `kind` supports all Kinds.
-`theme check [id|dir] [--json]` accepts a source directory or installed ID. An installed bare ID takes precedence over a local directory.
-With no argument, it checks all installed Themes.
-`theme list --json` exposes `id`, `version`, `description`, `kind`, `mode`, `default`, and `valid`.
-Missing metadata can be null or omitted. Invalid entries include an error and must not be selected.
+`theme init` requires an empty directory and writes `THEME.md`, versioned `theme.json`, and `assets/theme.css` in `@layer theme`. A bare ID creates `./<id>`, not an installed Theme. Default mode is `light`, and omitted `kind` fits all Kinds.
+`theme check [id|dir] [--json]` checks a source directory, an installed ID (precedence over local dir), or all installed Themes when omitted.
+`theme list --json` exposes `id`, `version`, `description`, `kind`, `mode`, `default`, and `valid`. Invalid entries include an error and must not be selected.
 
-`theme pack [src-dir] [-o <file>.bptheme]` defaults to source `.`.
-Its default output is `<id>-<version>.bptheme` in the current directory, or `<id>.bptheme` without a version.
-It validates the source and writes a deterministic Zip with sorted paths, fixed 1980 timestamps, and mode `0644`.
-Identical source bytes produce identical package bytes. Missing source IDs are recorded in packaged `theme.json`.
-
-`theme install <file.bptheme|src-dir> [--force]` reads the ID from internal metadata, never the archive filename.
-Renaming `example.bptheme` to `example (1).bptheme` does not change the installed ID.
-Archives reject links, traversal, hidden paths, unknown entries, duplicate paths, and case collisions.
-Limits are 64 files, 10 MiB expanded content, and 10 MiB archive size.
-Installation validates staging files before replacement and uses backup renames with rollback on failure.
-An existing destination requires `--force`. Installation uses a per-ID directory lock.
-After a killed installer, remove its `.install-lock-<id>` only after making sure that no installer remains active.
-Both commands accept `--json`. Pack reports the archive SHA-256, and install reports the Theme content digest.
+`theme pack [src-dir] [-o <file>.bptheme]` defaults to `.` and writes a deterministic Zip (`<id>-<version>.bptheme` or `<id>.bptheme`, sorted paths, 1980 timestamps, mode `0644`). Missing source IDs are recorded in packaged `theme.json`.
+`theme install <file.bptheme|src-dir> [--force]` reads the ID from internal metadata, rejects links, traversal, hidden or duplicate paths, case collisions, and sizes over 64 files or 10 MiB, validates staged files, and uses per-ID locks with backup rollback. An existing destination requires `--force`. Remove stale `.install-lock-<id>` only after confirming no installer is active. Both commands support `--json`.
 
 ## Update an Artifact without losing customizations
 

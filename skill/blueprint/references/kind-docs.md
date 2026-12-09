@@ -43,8 +43,8 @@ Customize the reader appearance freely in `src/style.css` or pass `--theme <id>`
 ## Runtime behavior
 
 - The sidebar groups documents by their `docs/` path segments. Groups are collapsible, keep their state across navigation, and render files before subdirectories at each level.
-- Search filters titles and paths immediately and expands every matching group. Clearing search restores the previous collapsed groups.
-- Hash routes preserve direct links and reloads.
+- Search ranks matching documents across titles, headings, paths, and full Markdown text, displays highlighted context snippets and clickable heading chips, and supports `/` or `Ctrl/Cmd+K` focus, `Escape` reset, and arrow-key navigation. Clearing search restores the folder tree and its previous collapsed groups.
+- Hash routes (`#/<slug>` and `#/<slug>#<heading-id>`) preserve direct links, in-page heading anchors, and reloads.
 - ZIP download preserves relative Markdown paths.
 - Mermaid loads lazily only when the active document contains `<pre class="mermaid">`.
 - The agent block copies the active document as Markdown and copies the absolute `llms-full.txt` URL. It links both agent files with paths resolved from the page location. On narrow screens, the block starts collapsed and opens with one click.
@@ -55,7 +55,7 @@ Customize the reader appearance freely in `src/style.css` or pass `--theme <id>`
 ```bash
 blueprint init --docs <project> [--theme <id> | --no-theme]
 blueprint build <project>
-blueprint check <project>
+blueprint check <project> --rendered --json
 blueprint preview <project> --open
 ```
 

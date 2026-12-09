@@ -13,24 +13,28 @@ flowchart TB
     User["User"]:::actor
     Agent["Host coding agent"]:::actor
 
-    Skill["Embedded Agent Skill (embed.FS)<br/>Theme list + description selection · Kind routing<br/>report baseline / pitch-page · THEME.md extraction<br/>chart method · rendered acceptance · kitup/go-cobra lifecycle"]:::skill
+    Skill["Embedded Agent Skill (embed.FS)<br/>Theme list + description selection · Kind routing<br/>report baseline / pitch-page · THEME.md extraction<br/>chart method · visual/interactive acceptance · kitup/go-cobra lifecycle"]:::skill
 
     subgraph CLI["blueprint / bp Single Static Binary (Go, CGO_ENABLED=0)"]
         direction TB
-        Entry["CLI & Dual-Mode UX<br/>cmd/blueprint · bp [target] · init [new] · build · preview · check · export · deploy [--dry-run] · list · theme init/check/list/use/dir/sync/pack/install [--project]<br/>cobra + fang/v2 · bubbletea/v2 minimal TUI · sacred index.html ownership · disk-only preview & deploy"]:::cli
-        Catalog["Kind Registry (internal/catalog)<br/>Handler interface: Init · Build · Check · SourceHash<br/>Closed Kinds: page (+ llms.txt companion) · slides (Reveal.js + llms.txt/llms-full.txt) · docs (goldmark + Mermaid + llms.txt)"]:::cli
-        Workspace["Workspace & Themes (internal/workspace · themes · palette)<br/>os.Root boundary · schemaVersion 1 (.blueprint.json kind + legacy preset read)<br/>Vite dist/ resolution · mount-safe pruned index · OKLab/CVD · THEME.md frontmatter + theme.json id/version<br/>Theme Kit browser asset allowlist · portable CSS · no host scripts"]:::cli
+        Entry["CLI & Dual-Mode UX<br/>cmd/blueprint · bp [target] · init [new] · build · preview · check [--rendered] · export · deploy [--dry-run] · list · palette check · theme init/check/list/use/dir/sync/pack/install [--project]<br/>cobra + fang/v2 · bubbletea/v2 minimal TUI · sacred index.html ownership · disk-only preview & deploy"]:::cli
+        Catalog["Kind Registry (internal/catalog)<br/>Handler interface: Init · Build · Check · SourceHash<br/>Closed Kinds: page (+ llms.txt companion) · slides (Reveal.js + llms.txt/llms-full.txt) · docs (goldmark + ranked search + Mermaid + llms.txt)"]:::cli
+        Workspace["Workspace & Themes (internal/workspace · themes · palette)<br/>os.Root boundary · schemaVersion 1 (.blueprint.json kind + legacy preset read)<br/>Vite dist/ resolution · mount-safe pruned index · OKLab/CVD · THEME.md frontmatter + invariants + theme.json id/version<br/>Theme Kit browser asset allowlist · portable CSS · no host scripts"]:::cli
         HtmlSvg["Validation, LLMs & Diagrams (internal/htmlkit · llmskit · diagram · svgkit)<br/>tdewolff/parse/v2 CSS/URL · x/net/html · blueprint:stamp & blueprint:outputs<br/>Dual-native llms.txt extraction (HTML · SVG topology · slides + notes) · export --format svg|png|llms<br/>.svg init adoption + standalone check/preview (Copy for AI)/export · wazero AOT resvg.wasm + CJK font check"]:::cli
-        Delivery["Delivery Engine (internal/delivery)<br/>127.0.0.1 HTTP + fsnotify + SSE live reload + in-memory preview annotations<br/>.assetsignore staging · HTTP/2 Cloudflare Direct Upload · Delete · OAuth 2.0 PKCE"]:::cli
+        Render["Rendered Gate (internal/render)<br/>Pure-Go CDP (coder/websocket) · local Chrome/Edge/Chromium · Fetch network sandbox<br/>1280x900 & 375x812 + dark · isolated-world DOM/SVG OBB probes · in-process palette contrast<br/>1920x1080 slides stage & locale scan · THEME.md frontmatter invariants · honest unverified exit"]:::cli
+        Delivery["Delivery Engine (internal/delivery)<br/>127.0.0.1 HTTP + optional non-SSE check server + fsnotify + SSE live reload + in-memory preview annotations<br/>.assetsignore staging · HTTP/2 Cloudflare Direct Upload · Delete · OAuth 2.0 PKCE"]:::cli
         Embed["Embedded Assets (embed.go)<br/>skill/blueprint · assets/templates/html (index.html + llms.txt) · reveal.js · archive-runtime.js · preview-annotate.*"]:::catalog
 
         Entry --> Catalog
         Entry --> Workspace
         Entry --> Delivery
         Entry --> HtmlSvg
+        Entry --> Render
         Catalog --> Workspace
         Catalog --> HtmlSvg
         Catalog --> Embed
+        Render --> Delivery
+        Render --> Workspace
         Delivery --> Workspace
         Delivery --> Embed
     end
@@ -38,6 +42,7 @@ flowchart TB
     ThemeStore["Scoped theme stores (project overrides user)<br/>project: ./.blueprint/themes · user: $BLUEPRINT_THEMES_DIR / config.json themesDir / ~/.config/blueprint/themes<br/>{id}/THEME.md · theme.json id/version/description · assets/**"]:::external
     Artifact["Managed Artifact or Standalone File<br/>page (HTML or .svg entry) / slides / docs (.blueprint.json · optional .blueprint/theme/ · .assetsignore)<br/>or standalone .html / .md / .svg"]:::artifact
     Preview["Local Preview & Browser<br/>127.0.0.1 HTTP + SSE live reload + in-memory annotation copy"]:::external
+    HeadlessBrowser["Local Headless Chromium<br/>ephemeral profile · CDP Fetch sandbox"]:::external
     Cloudflare["Cloudflare Workers Static Assets<br/>HTTP/2 direct upload (<=25 MiB) · optional Basic Auth gate"]:::external
 
     ThemeKit["User Theme Kit<br/>THEME.md + optional theme.json id/version<br/>assets/** browser files"]:::catalog
@@ -58,4 +63,5 @@ flowchart TB
     Catalog <-->|"scaffolds · compiles · validates"| Artifact
     HtmlSvg <-->|"checks · previews · exports .svg"| Artifact
     Delivery -->|"serves & hot-reloads"| Preview
+    Render <-->|"CDP over loopback WS · blocks unsafe probes"| HeadlessBrowser
     Delivery <-->|"OAuth 2.0 PKCE / SHA-256 delta upload / delete / verified URL"| Cloudflare
