@@ -614,11 +614,20 @@ func (s *PreviewServer) serveFromRoot(w http.ResponseWriter, r *http.Request, rs
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 
 	if strings.HasPrefix(ct, "text/html") && !s.opts.DisableLiveReload {
+		q := r.URL.Query()
+		if q.Has("print-pdf") {
+			w.Header().Set("Content-Length", strconv.FormatInt(info.Size(), 10))
+			w.WriteHeader(http.StatusOK)
+			if r.Method != http.MethodHead {
+				_, _ = io.Copy(w, f)
+			}
+			return http.StatusOK, true
+		}
 		raw, err := io.ReadAll(f)
 		if err != nil {
 			return http.StatusInternalServerError, false
 		}
-		injected := injectPreviewScripts(raw, s.opts.TargetLabel)
+		injected := injectPreviewScripts(raw, s.opts.TargetLabel, !q.Has("receiver"))
 		w.Header().Set("Content-Length", strconv.Itoa(len(injected)))
 		w.WriteHeader(http.StatusOK)
 		if r.Method != http.MethodHead {
@@ -735,8 +744,11 @@ func annotateScriptTag(targetLabel string) string {
 	return `<script src="/__blueprint/annotate.js" data-bp-target="` + html.EscapeString(clean) + `" defer></script>`
 }
 
-func injectPreviewScripts(doc []byte, targetLabel string) []byte {
-	snippet := liveReloadScript + annotateScriptTag(targetLabel)
+func injectPreviewScripts(doc []byte, targetLabel string, includeAnnotator bool) []byte {
+	snippet := liveReloadScript
+	if includeAnnotator {
+		snippet += annotateScriptTag(targetLabel)
+	}
 	lower := bytes.ToLower(doc)
 	idx := bytes.LastIndex(lower, []byte("</body>"))
 	if idx == -1 {

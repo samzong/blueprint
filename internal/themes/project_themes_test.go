@@ -7,8 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/samzong/blueprint/internal/catalog"
 )
 
 func TestProjectScopedThemes(t *testing.T) {
@@ -66,7 +64,7 @@ func TestProjectScopedThemes(t *testing.T) {
 	if _, err := SetDefaultThemeIn(workspaceDir, "shared"); err != nil {
 		t.Fatalf("SetDefaultThemeIn failed for user shared theme: %v", err)
 	}
-	defaultPlan, err := ResolveThemePlanIn(workspaceDir, filepath.Join(workspaceDir, "default-page"), catalog.KindPage, "", false)
+	defaultPlan, err := ResolveThemePlanIn(workspaceDir, filepath.Join(workspaceDir, "default-page"), "", false)
 	if err != nil || defaultPlan.ValidatedTheme == nil || defaultPlan.ValidatedTheme.Metadata.Version != "1.0.0" {
 		t.Fatalf("user default theme was hijacked by project override: %+v err=%v", defaultPlan, err)
 	}
@@ -81,10 +79,10 @@ func TestProjectScopedThemes(t *testing.T) {
 	}
 
 	externalRoot := filepath.Join(t.TempDir(), "external-page")
-	if _, err := ResolveThemePlanIn(workspaceDir, externalRoot, catalog.KindPage, "repo-only", false); err == nil {
+	if _, err := ResolveThemePlanIn(workspaceDir, externalRoot, "repo-only", false); err == nil {
 		t.Fatal("project-scoped theme leaked to target outside working directory")
 	}
-	externalSharedPlan, err := ResolveThemePlanIn(workspaceDir, externalRoot, catalog.KindPage, "shared", false)
+	externalSharedPlan, err := ResolveThemePlanIn(workspaceDir, externalRoot, "shared", false)
 	if err != nil || externalSharedPlan.ValidatedTheme == nil || externalSharedPlan.ValidatedTheme.Metadata.Version != "1.0.0" {
 		t.Fatalf("external target should resolve user scope, not CWD project override: %+v err=%v", externalSharedPlan, err)
 	}
@@ -100,7 +98,7 @@ func TestProjectScopedThemes(t *testing.T) {
 	}
 
 	pageRoot := filepath.Join(workspaceDir, "artifact")
-	plan, err := ResolveThemePlanIn(workspaceDir, pageRoot, catalog.KindPage, "repo-only", false)
+	plan, err := ResolveThemePlanIn(workspaceDir, pageRoot, "repo-only", false)
 	if err != nil || plan.ValidatedTheme == nil || plan.ValidatedTheme.ID != "repo-only" {
 		t.Fatalf("ResolveThemePlanIn failed for project theme: %+v err=%v", plan, err)
 	}
@@ -115,7 +113,7 @@ func TestProjectScopedThemes(t *testing.T) {
 	}
 
 	source := filepath.Join(t.TempDir(), "kit-local")
-	if _, err := Init(source, catalog.KindPage, ThemeMode("light")); err != nil {
+	if _, err := Init(source, ThemeMode("light")); err != nil {
 		t.Fatal(err)
 	}
 	installWorkspace := t.TempDir()

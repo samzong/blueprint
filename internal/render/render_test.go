@@ -12,12 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/samzong/blueprint/internal/catalog"
 	"github.com/samzong/blueprint/internal/delivery"
 	"github.com/samzong/blueprint/internal/diagram"
+	"github.com/samzong/blueprint/internal/markdown"
 	"github.com/samzong/blueprint/internal/themes"
-	"github.com/samzong/blueprint/presets/archive"
-	"github.com/samzong/blueprint/presets/slides"
 )
 
 func requireBrowser(t *testing.T) string {
@@ -71,7 +69,7 @@ try { window.open(` + "`" + canary.URL + "/popup`" + `); } catch(e) {}
 </script></body></html>`
 	entry := writeFile(t, dir, "index.html", badHTML)
 
-	res := Check(context.Background(), TargetSpec{Kind: "page", RootDir: dir, EntryFile: entry})
+	res := Check(context.Background(), TargetSpec{Format: "html", RootDir: dir, EntryFile: entry})
 	if canaryHits.Load() != 0 {
 		t.Fatalf("sandbox leaked %d request(s) to local canary server", canaryHits.Load())
 	}
@@ -92,7 +90,7 @@ try { window.open(` + "`" + canary.URL + "/popup`" + `); } catch(e) {}
 <style>body{background:#fff;color:#111;font:16px/1.5 sans-serif;margin:0;padding:16px}</style></head>
 <body><main><h1>Safe External Link</h1><p>External font stylesheet is skipped cleanly by the sandbox.</p></main></body></html>`
 	writeFile(t, dir, "index.html", goodHTML)
-	cleanRes := Check(context.Background(), TargetSpec{Kind: "page", RootDir: dir, EntryFile: entry})
+	cleanRes := Check(context.Background(), TargetSpec{Format: "html", RootDir: dir, EntryFile: entry})
 	if cleanRes.Status != "passed" {
 		t.Fatalf("expected clean external font page to pass, got status=%s diags=%+v", cleanRes.Status, cleanRes.Diagnostics)
 	}
@@ -115,7 +113,7 @@ func TestRenderedFaultInjection_Local404ExceptionOverflowControlsAndSrOnly(t *te
 </main><script>throw new Error("injected boom");</script></body></html>`
 	entry := writeFile(t, dir, "index.html", badHTML)
 
-	res := Check(context.Background(), TargetSpec{Kind: "page", RootDir: dir, EntryFile: entry})
+	res := Check(context.Background(), TargetSpec{Format: "html", RootDir: dir, EntryFile: entry})
 	if res.Status != "failed" {
 		t.Fatalf("expected failed status, got %+v", res)
 	}
@@ -142,7 +140,7 @@ body{background:#fff;color:#111;font:16px/1.5 sans-serif;margin:0;padding:16px}
 </main></body></html>`
 	writeFile(t, dir, "index.html", fixedHTML)
 
-	cleanRes := Check(context.Background(), TargetSpec{Kind: "page", RootDir: dir, EntryFile: entry})
+	cleanRes := Check(context.Background(), TargetSpec{Format: "html", RootDir: dir, EntryFile: entry})
 	if cleanRes.Status != "passed" {
 		t.Fatalf("expected fixed page with .sr-only label to pass, got status=%s diags=%+v", cleanRes.Status, cleanRes.Diagnostics)
 	}
@@ -160,7 +158,7 @@ body{background:#ffffff;color:#111111;font:16px/1.5 sans-serif;margin:0;padding:
 </style></head><body><main><h1>Mode test</h1><p>Readable in light, low contrast in dark.</p></main></body></html>`
 	entry := writeFile(t, dir, "index.html", badDarkHTML)
 
-	res := Check(context.Background(), TargetSpec{Kind: "page", RootDir: dir, EntryFile: entry})
+	res := Check(context.Background(), TargetSpec{Format: "html", RootDir: dir, EntryFile: entry})
 	if res.Status != "failed" {
 		t.Fatalf("expected dark-mode low contrast failure, got %+v", res)
 	}
@@ -179,7 +177,7 @@ body{background:#ffffff;color:#111111;font:16px/1.5 sans-serif;margin:0;padding:
 
 	fixedDarkHTML := strings.Replace(badDarkHTML, "color:#374151", "color:#f3f4f6", 1)
 	writeFile(t, dir, "index.html", fixedDarkHTML)
-	cleanRes := Check(context.Background(), TargetSpec{Kind: "page", RootDir: dir, EntryFile: entry})
+	cleanRes := Check(context.Background(), TargetSpec{Format: "html", RootDir: dir, EntryFile: entry})
 	if cleanRes.Status != "passed" {
 		t.Fatalf("expected fixed light+dark page to pass, got status=%s diags=%+v", cleanRes.Status, cleanRes.Diagnostics)
 	}
@@ -194,7 +192,7 @@ func TestRenderedFaultInjection_SVGCollisionOverflowAndRotatedLabels(t *testing.
 		t.Fatal(err)
 	}
 	entry := writeFile(t, dir, "index.html", string(diagram.RenderPreviewHTML(src)))
-	res := Check(context.Background(), TargetSpec{Kind: "svg", RootDir: dir, EntryFile: entry})
+	res := Check(context.Background(), TargetSpec{Format: "svg", RootDir: dir, EntryFile: entry})
 	if res.Status != "failed" || !hasDiagCode(res.Diagnostics, "svg-text-overlap") || !hasDiagCode(res.Diagnostics, "svg-text-overflow") {
 		t.Fatalf("expected svg-text-overlap and svg-text-overflow, got status=%s diags=%+v", res.Status, res.Diagnostics)
 	}
@@ -205,25 +203,57 @@ func TestRenderedFaultInjection_SVGCollisionOverflowAndRotatedLabels(t *testing.
 		t.Fatal(err)
 	}
 	writeFile(t, dir, "index.html", string(diagram.RenderPreviewHTML(goodSrc)))
-	cleanRes := Check(context.Background(), TargetSpec{Kind: "svg", RootDir: dir, EntryFile: entry})
+	cleanRes := Check(context.Background(), TargetSpec{Format: "svg", RootDir: dir, EntryFile: entry})
 	if cleanRes.Status != "passed" {
 		t.Fatalf("expected clean responsive + rotated SVG to pass, got status=%s diags=%+v", cleanRes.Status, cleanRes.Diagnostics)
 	}
 }
 
-func TestRenderedFaultInjection_SlidesStageOverflowDensityAllowAndLocales(t *testing.T) {
+func TestRenderedFaultInjection_RevealDOMFailClosedOverflowAndLocales(t *testing.T) {
 	requireBrowser(t)
 	root := t.TempDir()
-	writeFile(t, root, "src/slides.json", `{"title":"Stage Deck","lang":"en","locales":[{"lang":"en","label":"EN","source":"slides.html"},{"lang":"fr","label":"FR","source":"fr.html"}]}`)
-	writeFile(t, root, "src/slides.html", `<section><h1>Overview</h1><p>Fits comfortably.</p></section><section data-density="allow"><h1>Tall</h1><div style="height:1250px;background:#eee">Exceeds 1080</div></section>`)
-	writeFile(t, root, "src/fr.html", `<section><h1 style="font-size:260px;line-height:1.4">Texte tres long qui depasse la scene</h1></section><section><h1>OK</h1></section>`)
 
-	h := slides.Handler{}
-	entry, err := h.Build(catalog.BuildContext{ProjectRoot: root})
-	if err != nil {
-		t.Fatalf("slides build should succeed with data-density=allow: %v", err)
+	brokenEntry := writeFile(t, root, "broken.html", `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Broken Deck</title></head><body><div class="reveal"><div class="slides"><section><h1>No Runtime</h1></section></div></div></body></html>`)
+	brokenRes := Check(context.Background(), TargetSpec{Format: "html", RootDir: root, EntryFile: brokenEntry, Timeout: 12 * time.Second})
+	if brokenRes.Status == "passed" {
+		t.Fatalf("expected missing Reveal runtime on .reveal .slides to fail closed, got %+v", brokenRes)
 	}
-	res := Check(context.Background(), TargetSpec{Kind: "slides", RootDir: root, EntryFile: entry})
+
+	mockRevealJS := `<script>
+(function(){
+  const show = (h, v) => {
+    const hSlides = Array.from(document.querySelectorAll('.reveal .slides > section'));
+    hSlides.forEach((sec, idx) => {
+      sec.classList.toggle('present', idx === h);
+      sec.style.display = idx === h ? 'block' : 'none';
+    });
+  };
+  window.Reveal = {
+    isReady: () => true,
+    configure: () => {},
+    sync: () => {},
+    slide: (h, v) => show(h, v),
+  };
+  show(0, 0);
+})();
+</script>`
+
+	deckCSS := `<style>
+html, body { margin: 0; padding: 0; width: 1920px; height: 1080px; background: #fff; color: #111; font: 24px/1.4 sans-serif; }
+.reveal, .reveal .slides { width: 1920px; height: 1080px; position: relative; }
+.reveal .slides > section { width: 1920px; height: 1080px; box-sizing: border-box; padding: 48px; }
+</style>`
+
+	badDeck := `<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="icon" href="data:,"><title>Stage Deck</title>` + deckCSS + `</head><body>
+<div class="reveal"><div class="slides">
+  <section><h1>Overview</h1><p>Fits comfortably.</p></section>
+  <section><h1>Tall</h1><div style="height:1250px;background:#eee">Exceeds 1080</div></section>
+</div></div>
+<template data-slides-lang="fr" data-slides-title="FR Deck"><section><div style="height:1300px">Trop grand</div></section><section><h1>OK</h1></section></template>
+` + mockRevealJS + `</body></html>`
+
+	entry := writeFile(t, root, "index.html", badDeck)
+	res := Check(context.Background(), TargetSpec{Format: "html", RootDir: root, EntryFile: entry})
 	if res.Status != "failed" {
 		t.Fatalf("expected slide-stage-overflow failure, got %+v", res)
 	}
@@ -240,32 +270,35 @@ func TestRenderedFaultInjection_SlidesStageOverflowDensityAllowAndLocales(t *tes
 		t.Fatalf("expected overflow on en/2.1 and fr/1.1, got %+v", res.Diagnostics)
 	}
 
-	writeFile(t, root, "src/slides.html", `<section><h1>Overview</h1><p>Fits comfortably.</p></section><section data-density="allow"><h1>Compact</h1><div style="height:400px;background:#f5f5f5;color:#111">Fits 1080</div></section>`)
-	writeFile(t, root, "src/fr.html", `<section><h1>Bonjour</h1><p>Bien ajuste.</p></section><section><h1>OK</h1></section>`)
-	if _, err := h.Build(catalog.BuildContext{ProjectRoot: root}); err != nil {
-		t.Fatal(err)
-	}
-	cleanRes := Check(context.Background(), TargetSpec{Kind: "slides", RootDir: root, EntryFile: entry})
+	goodDeck := `<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="icon" href="data:,"><title>Stage Deck</title>` + deckCSS + `</head><body>
+<div class="reveal"><div class="slides">
+  <section><h1>Overview</h1><p>Fits comfortably.</p></section>
+  <section><h1>Compact</h1><div style="height:400px;background:#f5f5f5;color:#111">Fits 1080</div></section>
+</div></div>
+<template data-slides-lang="fr" data-slides-title="FR Deck"><section><h1>Bonjour</h1><p>Bien ajuste.</p></section><section><h1>OK</h1></section></template>
+` + mockRevealJS + `</body></html>`
+	writeFile(t, root, "index.html", goodDeck)
+	cleanRes := Check(context.Background(), TargetSpec{Format: "html", RootDir: root, EntryFile: entry})
 	if cleanRes.Status != "passed" {
-		t.Fatalf("expected fixed multilingual slides to pass, got status=%s diags=%+v", cleanRes.Status, cleanRes.Diagnostics)
+		t.Fatalf("expected fixed multilingual Reveal HTML deck to pass, got status=%s diags=%+v", cleanRes.Status, cleanRes.Diagnostics)
 	}
 }
 
-func TestRenderedFaultInjection_DocsBuiltAndThemeInvariants(t *testing.T) {
+func TestRenderedFaultInjection_MarkdownStagedAndThemeInvariants(t *testing.T) {
 	requireBrowser(t)
 
+	docsSrc := t.TempDir()
+	writeFile(t, docsSrc, "README.md", "# Welcome\n\nSee [Setup](guides/setup.md#install).\n\n```mermaid\ngraph TD\nA-->B\n```\n")
+	writeFile(t, docsSrc, "guides/setup.md", "# Setup\n\n## Install\n\nRun blueprint check.\n")
 	docsRoot := t.TempDir()
-	writeFile(t, docsRoot, "src/docs.json", `{"title":"System Docs","lang":"en"}`)
-	writeFile(t, docsRoot, "src/docs/README.md", "# Welcome\n\nSee [Setup](guides/setup.md#install).\n\n```mermaid\ngraph TD\nA-->B\n```\n")
-	writeFile(t, docsRoot, "src/docs/guides/setup.md", "# Setup\n\n## Install\n\nRun blueprint build.\n")
-	h := archive.New()
-	docsEntry, err := h.Build(catalog.BuildContext{ProjectRoot: docsRoot})
+	staged, err := markdown.StageMarkdown(context.Background(), docsSrc, docsRoot)
 	if err != nil {
-		t.Fatalf("docs build failed: %v", err)
+		t.Fatalf("markdown stage failed: %v", err)
 	}
-	docsRes := Check(context.Background(), TargetSpec{Kind: "docs", RootDir: docsRoot, EntryFile: docsEntry})
+	docsEntry := staged.EntryFile
+	docsRes := Check(context.Background(), TargetSpec{Format: "markdown", RootDir: docsRoot, EntryFile: docsEntry})
 	if docsRes.Status != "passed" {
-		t.Fatalf("expected built docs with Mermaid and multiple pages to pass rendered check, got status=%s diags=%+v", docsRes.Status, docsRes.Diagnostics)
+		t.Fatalf("expected staged markdown with Mermaid and multiple pages to pass rendered check, got status=%s diags=%+v", docsRes.Status, docsRes.Diagnostics)
 	}
 
 	exe := requireBrowser(t)
@@ -379,7 +412,7 @@ Maintain clear header-to-main separation.
 <style>body{background:#fff;color:#111;font:16px/1.5 sans-serif;margin:0;padding:16px} header{margin:0} main{margin-top:0} h1{font-size:32px;margin:0}</style></head>
 <body><header><h1>Title</h1></header><main><p>Content</p><div class="banned-pill">Pill</div></main></body></html>`
 	pageEntry := writeFile(t, pageDir, "index.html", badPage)
-	badRes := Check(context.Background(), TargetSpec{Kind: "page", RootDir: pageDir, EntryFile: pageEntry, Theme: validatedTheme})
+	badRes := Check(context.Background(), TargetSpec{Format: "html", RootDir: pageDir, EntryFile: pageEntry, Theme: validatedTheme})
 	if badRes.Status != "failed" || badRes.ThemeInvariants != "failed" || !hasDiagCode(badRes.Diagnostics, "theme-gap-violation") || !hasDiagCode(badRes.Diagnostics, "theme-forbidden-element") {
 		t.Fatalf("expected theme-gap-violation and theme-forbidden-element, got status=%s themeInv=%s diags=%+v", badRes.Status, badRes.ThemeInvariants, badRes.Diagnostics)
 	}
@@ -388,7 +421,7 @@ Maintain clear header-to-main separation.
 <style>body{background:#fff;color:#111;font:16px/1.5 sans-serif;margin:0;padding:16px} header{margin:0} main{margin-top:48px} h1{font-size:32px;margin:0}</style></head>
 <body><header><h1>Title</h1></header><main><p>Content</p></main></body></html>`
 	writeFile(t, pageDir, "index.html", goodPage)
-	goodRes := Check(context.Background(), TargetSpec{Kind: "page", RootDir: pageDir, EntryFile: pageEntry, Theme: validatedTheme})
+	goodRes := Check(context.Background(), TargetSpec{Format: "html", RootDir: pageDir, EntryFile: pageEntry, Theme: validatedTheme})
 	if goodRes.Status != "passed" || goodRes.ThemeInvariants != "verified" {
 		t.Fatalf("expected verified theme invariants, got status=%s themeInv=%s diags=%+v", goodRes.Status, goodRes.ThemeInvariants, goodRes.Diagnostics)
 	}
@@ -400,7 +433,7 @@ func TestRenderedCancelCleansUp(t *testing.T) {
 	entry := writeFile(t, dir, "index.html", `<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="icon" href="data:,"><title>Cancel</title></head><body><main><p>Hello</p></main></body></html>`)
 	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
 	defer cancel()
-	res := Check(ctx, TargetSpec{Kind: "page", RootDir: dir, EntryFile: entry, Timeout: 150 * time.Millisecond})
+	res := Check(ctx, TargetSpec{Format: "html", RootDir: dir, EntryFile: entry, Timeout: 150 * time.Millisecond})
 	if res.Status != "unverified" && res.Status != "passed" {
 		t.Fatalf("expected clean unverified or passed on tight deadline, got %+v", res)
 	}

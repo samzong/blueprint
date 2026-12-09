@@ -8,15 +8,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/samzong/blueprint/internal/catalog"
 	"github.com/samzong/blueprint/internal/delivery"
 	"github.com/samzong/blueprint/internal/diagram"
 	"github.com/samzong/blueprint/internal/htmlkit"
+	"github.com/samzong/blueprint/internal/markdown"
 	"github.com/samzong/blueprint/internal/render"
 	"github.com/samzong/blueprint/internal/themes"
 	"github.com/samzong/blueprint/internal/tui"
 	"github.com/samzong/blueprint/internal/workspace"
-	"github.com/samzong/blueprint/presets/archive"
 	"github.com/spf13/cobra"
 )
 
@@ -40,14 +39,11 @@ func checkTargetWithStatus(ctx context.Context, t *target) (string, error) {
 		if _, err := validateManagedEntryPath(siteRoot, entryRel); err != nil {
 			return "", err
 		}
-		raw, exists, owned, stamp, err := inspectEntryOwnership(entryAbs, t.Project.Manifest.Kind)
+		raw, exists, err := readManagedEntryFile(entryAbs)
 		if err != nil {
 			return "", err
 		}
 		if !exists {
-			if t.Handler != nil && t.Handler.Spec().Compilable {
-				return "", fmt.Errorf("not built: %s does not exist; run \"blueprint build\"", t.Project.Manifest.Entry)
-			}
 			return "", fmt.Errorf("%s: entry file not found", entryAbs)
 		}
 		if strings.EqualFold(filepath.Ext(entryAbs), ".svg") {
@@ -59,34 +55,10 @@ func checkTargetWithStatus(ctx context.Context, t *target) (string, error) {
 			}
 			return "ok", nil
 		}
-		if t.Project.Manifest.Kind == catalog.KindPage {
-			if err := checkPreservedProject(t, siteRoot, entryAbs, raw); err != nil {
-				return "", err
-			}
-			return "ok", nil
+		if err := checkManagedHTMLProject(siteRoot, entryAbs, raw); err != nil {
+			return "", err
 		}
-		if !owned {
-			if stamp.Present && !stamp.Intact {
-				return "", fmt.Errorf("%s: build stamp does not match file content", t.Project.Manifest.Entry)
-			}
-			if err := checkPreservedProject(t, siteRoot, entryAbs, raw); err != nil {
-				return "", err
-			}
-			return "preserved", nil
-		}
-		if t.Handler != nil {
-			currentHash, hashErr := t.Handler.SourceHash(t.Project.Root)
-			if hashErr != nil {
-				return "", hashErr
-			}
-			if currentHash != "" && stamp.SourceHash != currentHash {
-				return "", fmt.Errorf("stale build: src/ changed since %s was built; run \"blueprint build\"", t.Project.Manifest.Entry)
-			}
-			if err := t.Handler.Check(catalog.CheckContext{Context: ctx, ProjectRoot: t.Project.Root, EntryPath: entryAbs, HTML: raw}); err != nil {
-				return "", err
-			}
-		}
-		return "fresh", nil
+		return "ok", nil
 	}
 	if t.Kind == kindSVG {
 		if t.Directory {
@@ -112,7 +84,7 @@ func checkTargetWithStatus(ctx context.Context, t *target) (string, error) {
 			return "", err
 		}
 		defer os.RemoveAll(tmp)
-		if _, err := archive.StageMarkdown(ctx, t.Path, tmp); err != nil {
+		if _, err := markdown.StageMarkdown(ctx, t.Path, tmp); err != nil {
 			return "", err
 		}
 		return "ok", nil
@@ -143,7 +115,7 @@ func readTargetHTML(entry string) ([]byte, error) {
 
 type checkReport struct {
 	Pass                bool                    `json:"pass"`
-	Kind                string                  `json:"kind,omitempty"`
+	Format              string                  `json:"format,omitempty"`
 	Entry               string                  `json:"entry"`
 	Status              string                  `json:"status"`
 	Rendered            string                  `json:"rendered"`
@@ -154,33 +126,15 @@ type checkReport struct {
 	SkippedExternalURLs []string                `json:"skippedExternalUrls,omitempty"`
 }
 
-func checkTargetKindString(t *target) string {
-	if t.Project != nil {
-		if t.Kind == kindSVG {
-			return "svg"
-		}
-		return string(t.Project.Manifest.Kind)
-	}
-	if t.Kind == kindMarkdown {
-		return "markdown"
-	}
-	if t.Kind == kindSVG {
+func targetFormatString(t *target) string {
+	switch t.Kind {
+	case kindSVG:
 		return "svg"
-	}
-	return "html"
-}
-
-func checkReportKindString(t *target) string {
-	if t.Project != nil {
-		return string(t.Project.Manifest.Kind)
-	}
-	if t.Kind == kindMarkdown {
+	case kindMarkdown:
 		return "markdown"
+	default:
+		return "html"
 	}
-	if t.Kind == kindSVG {
-		return "svg"
-	}
-	return "html"
 }
 
 func prepareRenderedTarget(ctx context.Context, t *target, timeout time.Duration) (render.TargetSpec, func(), error) {
@@ -193,14 +147,14 @@ func prepareRenderedTarget(ctx context.Context, t *target, timeout time.Duration
 		activeTheme = loaded
 	}
 
-	kindStr := checkTargetKindString(t)
+	formatStr := targetFormatString(t)
 	if t.Project != nil || t.Kind == kindSVG || t.Kind == kindMarkdown || !t.Directory {
 		tmpDir, err := os.MkdirTemp("", "blueprint-check-rendered-")
 		if err != nil {
 			return render.TargetSpec{}, nil, err
 		}
 		cleanup := func() { _ = os.RemoveAll(tmpDir) }
-		var site catalog.SiteOutput
+		var site delivery.SiteOutput
 		if t.Project == nil && !t.Directory && t.Kind == kindHTML {
 			raw, readErr := readTargetHTML(t.Entry)
 			if readErr != nil {
@@ -219,7 +173,7 @@ func prepareRenderedTarget(ctx context.Context, t *target, timeout time.Duration
 					return render.TargetSpec{}, nil, err
 				}
 				return render.TargetSpec{
-					Kind:      kindStr,
+					Format:    formatStr,
 					RootDir:   parentDir,
 					EntryFile: t.Entry,
 					Theme:     activeTheme,
@@ -230,16 +184,16 @@ func prepareRenderedTarget(ctx context.Context, t *target, timeout time.Duration
 				cleanup()
 				return render.TargetSpec{}, nil, stageErr
 			}
-			site = catalog.SiteOutput{RootDir: tmpDir, EntryFile: filepath.Join(tmpDir, "index.html")}
+			site = delivery.SiteOutput{RootDir: tmpDir, EntryFile: filepath.Join(tmpDir, "index.html")}
 		} else {
-			site, err = stageTarget(ctx, t, tmpDir, false)
+			site, err = stageTarget(ctx, t, tmpDir)
 			if err != nil {
 				cleanup()
 				return render.TargetSpec{}, nil, err
 			}
 		}
 		return render.TargetSpec{
-			Kind:      kindStr,
+			Format:    formatStr,
 			RootDir:   site.RootDir,
 			EntryFile: site.EntryFile,
 			Theme:     activeTheme,
@@ -248,7 +202,7 @@ func prepareRenderedTarget(ctx context.Context, t *target, timeout time.Duration
 	}
 
 	return render.TargetSpec{
-		Kind:      kindStr,
+		Format:    formatStr,
 		RootDir:   t.Path,
 		EntryFile: t.Entry,
 		Theme:     activeTheme,
@@ -283,7 +237,7 @@ func checkCommand(o Options) *cobra.Command {
 			if asJSON {
 				_ = printReport(cmd, checkReport{
 					Pass:     false,
-					Kind:     checkReportKindString(t),
+					Format:   targetFormatString(t),
 					Entry:    t.Entry,
 					Status:   "static-error",
 					Rendered: "skipped",
@@ -299,7 +253,7 @@ func checkCommand(o Options) *cobra.Command {
 
 		report := checkReport{
 			Pass:     true,
-			Kind:     checkReportKindString(t),
+			Format:   targetFormatString(t),
 			Entry:    t.Entry,
 			Status:   status,
 			Rendered: "skipped",
@@ -311,7 +265,7 @@ func checkCommand(o Options) *cobra.Command {
 				if asJSON {
 					_ = printReport(cmd, checkReport{
 						Pass:     false,
-						Kind:     checkReportKindString(t),
+						Format:   targetFormatString(t),
 						Entry:    t.Entry,
 						Status:   "static-error",
 						Rendered: "skipped",
@@ -349,11 +303,7 @@ func checkCommand(o Options) *cobra.Command {
 		}
 
 		if !rendered {
-			if status == "preserved" {
-				fmt.Fprintf(o.Out, "Checked %s (preserved)\n", tui.Line(t.Entry))
-			} else {
-				fmt.Fprintln(o.Out, "Checked", tui.Line(t.Entry))
-			}
+			fmt.Fprintln(o.Out, "Checked", tui.Line(t.Entry))
 			return nil
 		}
 

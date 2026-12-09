@@ -15,7 +15,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/samzong/blueprint/internal/catalog"
 	"github.com/samzong/blueprint/internal/testenv"
 )
 
@@ -34,19 +33,19 @@ func writeFixture(t testing.TB, filename, content string) {
 }
 
 func fixtureManifest() *Manifest {
-	return &Manifest{SchemaVersion: 1, ProjectID: "project-id", Name: "Artifact", Entry: "index.html", CreatedWith: "0.3.0", Kind: catalog.KindPage}
+	return &Manifest{SchemaVersion: 1, ProjectID: "project-id", Name: "Artifact", Entry: "index.html", CreatedWith: "0.3.0"}
 }
 
 func TestManifestLifecycle(t *testing.T) {
 	dir := t.TempDir()
 	entry := filepath.Join(dir, "index.html")
 	writeFixture(t, entry, "<html></html>")
-	first, err := RecordProject(dir, catalog.KindPage, entry, "0.3.0")
+	first, err := RecordProject(dir, entry, "0.3.0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, ManifestFilename))
-	if err != nil || !strings.Contains(string(data), `"deployment": null`) || !strings.Contains(string(data), `"kind": "page"`) || strings.Contains(string(data), `"preset"`) || strings.Contains(string(data), `"theme"`) {
+	if err != nil || !strings.Contains(string(data), `"deployment": null`) || strings.Contains(string(data), `"kind"`) || strings.Contains(string(data), `"preset"`) || strings.Contains(string(data), `"theme"`) {
 		t.Fatalf("manifest JSON contract failed: %s err=%v", data, err)
 	}
 	before, _ := os.Stat(filepath.Join(dir, ManifestFilename))
@@ -61,7 +60,7 @@ func TestManifestLifecycle(t *testing.T) {
 	if err := RecordDeployment(dir, Deployment{Account: "account", WorkerName: "worker", Provider: "cloudflare-workers", URL: "https://worker.example", Protected: &protected}); err != nil {
 		t.Fatal(err)
 	}
-	updated, err := RecordProject(dir, catalog.KindPage, entry, "2.0.0")
+	updated, err := RecordProject(dir, entry, "2.0.0")
 	if err != nil || updated.ProjectID != first.ProjectID || updated.CreatedWith != "0.3.0" || updated.Deployment == nil {
 		t.Fatalf("project identity or deployment was not preserved: %v", err)
 	}
@@ -75,28 +74,7 @@ func TestManifestLifecycle(t *testing.T) {
 	}
 }
 
-func TestLegacyPresetNormalizationAndEffectiveSite(t *testing.T) {
-	cases := map[string]catalog.Kind{
-		"html":           catalog.KindPage,
-		"architecture":   catalog.KindPage,
-		"pitch":          catalog.KindPage,
-		"briefing":       catalog.KindPage,
-		"dossier":        catalog.KindPage,
-		"prototype-lite": catalog.KindPage,
-		"progress":       catalog.KindPage,
-		"slides":         catalog.KindSlides,
-		"archive":        catalog.KindDocs,
-	}
-	for legacy, want := range cases {
-		dir := t.TempDir()
-		raw := fmt.Sprintf(`{"schemaVersion":1,"projectId":"p","name":"n","entry":"index.html","createdWith":"0.3.0","preset":%q,"deployment":null}`, legacy)
-		writeFixture(t, filepath.Join(dir, ManifestFilename), raw)
-		m, err := ReadManifest(dir)
-		if err != nil || m.Kind != want || m.LegacyPreset != legacy {
-			t.Fatalf("legacy %q: got kind=%q legacy=%q err=%v", legacy, m.Kind, m.LegacyPreset, err)
-		}
-	}
-
+func TestEffectiveSiteResolution(t *testing.T) {
 	viteDir := t.TempDir()
 	writeFixture(t, filepath.Join(viteDir, "index.html"), `<!doctype html><html><body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body></html>`)
 	writeFixture(t, filepath.Join(viteDir, "dist", "index.html"), `<!doctype html><html><body>compiled</body></html>`)
@@ -114,28 +92,22 @@ func TestLegacyPresetNormalizationAndEffectiveSite(t *testing.T) {
 	}
 }
 
-func TestThemeManifestAllKinds(t *testing.T) {
-	for _, kind := range catalog.AllIDs() {
-		t.Run(string(kind), func(t *testing.T) {
-			dir := t.TempDir()
-			manifest := fixtureManifest()
-			manifest.Kind = kind
-			manifest.Theme = &ThemeRef{ID: "custom", SHA256: strings.Repeat("a", 64)}
-			if err := WriteManifest(dir, manifest); err != nil {
-				t.Fatalf("theme support for %s: %v", kind, err)
-			}
-			read, err := ReadManifest(dir)
-			if err != nil || read.Theme == nil || !reflect.DeepEqual(read.Theme, manifest.Theme) {
-				t.Fatalf("theme did not round-trip: %v", err)
-			}
-		})
+func TestThemeManifestRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	manifest := fixtureManifest()
+	manifest.Theme = &ThemeRef{ID: "custom", SHA256: strings.Repeat("a", 64)}
+	if err := WriteManifest(dir, manifest); err != nil {
+		t.Fatalf("theme support failed: %v", err)
+	}
+	read, err := ReadManifest(dir)
+	if err != nil || read.Theme == nil || !reflect.DeepEqual(read.Theme, manifest.Theme) {
+		t.Fatalf("theme did not round-trip: %v", err)
 	}
 }
 
 func TestManifestRejectsInvalid(t *testing.T) {
 	cases := map[string]func(*Manifest){
 		"schema":       func(m *Manifest) { m.SchemaVersion = 2 },
-		"kind":         func(m *Manifest) { m.Kind = "unknown" },
 		"entry escape": func(m *Manifest) { m.Entry = "../private" },
 		"digest":       func(m *Manifest) { m.Theme = &ThemeRef{ID: "custom", SHA256: strings.Repeat("A", 64)} },
 		"deployment": func(m *Manifest) {
@@ -158,7 +130,7 @@ func TestManifestRejectsInvalid(t *testing.T) {
 		})
 	}
 	dir := t.TempDir()
-	writeFixture(t, filepath.Join(dir, ManifestFilename), `{"schemaVersion":1,"projectId":"p","name":"n","entry":"index.html","createdWith":"0.3.0","kind":"page"}`)
+	writeFixture(t, filepath.Join(dir, ManifestFilename), `{"schemaVersion":1,"projectId":"p","name":"n","entry":"index.html","createdWith":"0.3.0"}`)
 	if _, err := ReadManifest(dir); err == nil {
 		t.Fatal("missing deployment field was accepted")
 	}
@@ -358,23 +330,22 @@ func TestListProjectsAccuracyAndCancellation(t *testing.T) {
 	}
 }
 
-func TestListProjectsDetectsSourceAndHTMLTheme(t *testing.T) {
+func TestListProjectsDetectsHTMLThemeAndCustomStyle(t *testing.T) {
 	root := t.TempDir()
-	slidesDir := filepath.Join(root, "slides-demo")
-	writeFixture(t, filepath.Join(slidesDir, "index.html"), `<!doctype html><html data-blueprint-preset="slides"></html>`)
-	writeFixture(t, filepath.Join(slidesDir, "src", "slides.json"), `{"title":"Demo","theme":"dify-x"}`)
-	writeFixture(t, filepath.Join(slidesDir, "src", "style.css"), `body{}`)
+	customDir := filepath.Join(root, "custom-demo")
+	writeFixture(t, filepath.Join(customDir, "index.html"), `<!doctype html><html></html>`)
+	writeFixture(t, filepath.Join(customDir, "assets", "custom.css"), `body{color:#111}`)
 	m1 := fixtureManifest()
-	m1.Name, m1.Kind, m1.ProjectID = "slides-demo", catalog.KindSlides, "id-slides"
-	if err := WriteManifest(slidesDir, m1); err != nil {
+	m1.Name, m1.ProjectID = "custom-demo", "id-custom"
+	if err := WriteManifest(customDir, m1); err != nil {
 		t.Fatal(err)
 	}
 
-	archiveDir := filepath.Join(root, "archive-demo")
-	writeFixture(t, filepath.Join(archiveDir, "index.html"), `<!doctype html><html lang="en" data-blueprint-preset="archive" data-blueprint-theme="win98-web"></html>`)
+	themedDir := filepath.Join(root, "themed-demo")
+	writeFixture(t, filepath.Join(themedDir, "index.html"), `<!doctype html><html lang="en" data-blueprint-theme="briefing"></html>`)
 	m2 := fixtureManifest()
-	m2.Name, m2.Kind, m2.ProjectID = "archive-demo", catalog.KindDocs, "id-archive"
-	if err := WriteManifest(archiveDir, m2); err != nil {
+	m2.Name, m2.ProjectID = "themed-demo", "id-themed"
+	if err := WriteManifest(themedDir, m2); err != nil {
 		t.Fatal(err)
 	}
 
@@ -386,11 +357,11 @@ func TestListProjectsDetectsSourceAndHTMLTheme(t *testing.T) {
 	for _, p := range projects {
 		byName[p.Name] = p
 	}
-	if byName["slides-demo"].Theme == nil || *byName["slides-demo"].Theme != "dify-x" || !byName["slides-demo"].CustomStyle {
-		t.Fatalf("unexpected slides-demo summary: %+v", byName["slides-demo"])
+	if !byName["custom-demo"].CustomStyle {
+		t.Fatalf("unexpected custom-demo summary: %+v", byName["custom-demo"])
 	}
-	if byName["archive-demo"].Theme == nil || *byName["archive-demo"].Theme != "win98-web" {
-		t.Fatalf("unexpected archive-demo summary: %+v", byName["archive-demo"])
+	if byName["themed-demo"].Theme == nil || *byName["themed-demo"].Theme != "briefing" {
+		t.Fatalf("unexpected themed-demo summary: %+v", byName["themed-demo"])
 	}
 }
 
@@ -435,7 +406,7 @@ func TestProjectSummaryJSONShape(t *testing.T) {
 		nullFields []string
 	}{
 		{ProjectSummary{Path: "/invalid", Error: "invalid metadata"}, 4, []string{"url"}},
-		{ProjectSummary{Path: "/valid", Name: "Valid", Kind: "page", ProjectID: "id", Entry: "index.html", CreatedWith: "0.3.0", Protected: new(bool)}, 11, []string{"url", "theme", "updatedAt"}},
+		{ProjectSummary{Path: "/valid", Name: "Valid", ProjectID: "id", Entry: "index.html", CreatedWith: "0.3.0", Protected: new(bool)}, 10, []string{"url", "theme", "updatedAt"}},
 	} {
 		data, err := json.Marshal(item.summary)
 		if err != nil {

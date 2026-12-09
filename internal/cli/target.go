@@ -9,11 +9,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/samzong/blueprint/internal/catalog"
 	"github.com/samzong/blueprint/internal/diagram"
+	"github.com/samzong/blueprint/internal/markdown"
 	"github.com/samzong/blueprint/internal/tui"
 	"github.com/samzong/blueprint/internal/workspace"
-	"github.com/samzong/blueprint/presets/archive"
 	"github.com/spf13/cobra"
 )
 
@@ -32,7 +31,6 @@ const (
 	actionDeploy      targetAction = "Deploy"
 	actionUndeploy    targetAction = "Remove deployment"
 	actionCheck       targetAction = "Check"
-	actionBuild       targetAction = "Build"
 	actionExport      targetAction = "Export"
 	actionCredentials targetAction = "Credentials"
 )
@@ -45,7 +43,6 @@ type target struct {
 	Path      string
 	Entry     string
 	Project   *workspace.FoundProject
-	Handler   catalog.Handler
 	Directory bool
 	Kind      targetKind
 }
@@ -199,7 +196,7 @@ func unmanagedTarget(path string, isDir bool) (*target, error) {
 			return nil, retiredTSXTargetError()
 		}
 	}
-	if archive.HasMarkdownFiles(path) {
+	if markdown.HasMarkdownFiles(path) {
 		return &target{Path: path, Entry: path, Directory: true, Kind: kindMarkdown}, nil
 	}
 	if err := workspace.AssertSafeSiteDirectory(path); err != nil {
@@ -214,10 +211,6 @@ func unmanagedTarget(path string, isDir bool) (*target, error) {
 }
 
 func managedTarget(p *workspace.FoundProject) (*target, error) {
-	handler, ok := catalog.Lookup(p.Manifest.Kind)
-	if !ok {
-		return nil, fmt.Errorf("kind %s is not registered", p.Manifest.Kind)
-	}
 	_, _, entryAbs, err := workspace.ResolveEffectiveSite(p.Root, &p.Manifest)
 	if err != nil {
 		return nil, err
@@ -226,5 +219,5 @@ func managedTarget(p *workspace.FoundProject) (*target, error) {
 	if strings.EqualFold(filepath.Ext(entryAbs), ".svg") {
 		tKind = kindSVG
 	}
-	return &target{Path: p.Root, Entry: entryAbs, Project: p, Handler: handler, Directory: true, Kind: tKind}, nil
+	return &target{Path: p.Root, Entry: entryAbs, Project: p, Directory: true, Kind: tKind}, nil
 }

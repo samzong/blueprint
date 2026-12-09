@@ -38,35 +38,27 @@ func TestCheckDefaultSkippedAndRenderedUnverifiedWithoutBrowser(t *testing.T) {
 	}
 }
 
-func TestSlidesBuildReportsAllCapacityIssues(t *testing.T) {
-	root := isolated(t)
-	dir := filepath.Join(root, "dense-slides")
-	put(t, dir, "src/slides.json", `{"title":"Dense","lang":"en"}`)
-	put(t, dir, "src/slides.html", `<section><ul><li>1</li><li>2</li><li>3</li><li>4</li><li>5</li><li>6</li><li>7</li><li>8</li><li>9</li></ul><p>`+strings.Repeat("a", 1605)+`</p></section>`)
-	succeed(t, root, "init", "--slides", dir)
-	code, _, errOut := runCLI(t, root, "build", dir)
-	if code == 0 {
-		t.Fatal("expected build failure for dense slide")
-	}
-	if !strings.Contains(errOut, "top-level list items") || !strings.Contains(errOut, "visible characters") {
-		t.Fatalf("expected all capacity issues in build error, got: %s", errOut)
-	}
-}
-
-func TestDocsFilterAriaLabelAndSearchRuntime(t *testing.T) {
+func TestMarkdownFilterAriaLabelAndSearchRuntime(t *testing.T) {
 	root := isolated(t)
 	dir := filepath.Join(root, "docs-a11y")
-	put(t, dir, "src/docs.json", `{"title":"A11y Docs","lang":"en"}`)
-	put(t, dir, "src/docs/README.md", "# Home\n\n## Install\n\nRead [Guide](guide.md#details).\n")
-	put(t, dir, "src/docs/guide.md", "# Guide\n\n## Details\n\nRanked search body.\n")
-	succeed(t, root, "init", "--docs", dir)
-	succeed(t, root, "build", dir)
-	built := string(mustRead(t, filepath.Join(dir, "index.html")))
+	put(t, dir, "README.md", "# Home\n\n## Install\n\nRead [Guide](guide.md#details).\n")
+	put(t, dir, "guide.md", "# Guide\n\n## Details\n\nRanked search body.\n")
+	succeed(t, root, "check", dir)
+	stageDir := t.TempDir()
+	tTarget, err := unmanagedTarget(dir, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	site, err := stageTarget(t.Context(), tTarget, stageDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	built := string(mustRead(t, site.EntryFile))
 	if !strings.Contains(built, `id="filter" type="search" aria-label="Search documents"`) {
-		t.Fatalf("expected aria-label on docs #filter input")
+		t.Fatalf("expected aria-label on markdown #filter input")
 	}
 	if !strings.Contains(built, "searchDocuments") || !strings.Contains(built, "scrollToAnchor") {
-		t.Fatalf("expected upgraded search and anchor runtime in docs output")
+		t.Fatalf("expected search and anchor runtime in staged markdown output")
 	}
 }
 
@@ -130,18 +122,15 @@ func TestPrepareRenderedTargetRejectsUnsafeParentDirForStandaloneAssets(t *testi
 
 func TestCheckStaticFailureEmitsJSONReport(t *testing.T) {
 	root := isolated(t)
-	dir := filepath.Join(root, "broken-slides")
-	put(t, dir, "src/slides.json", `{"title":"Broken","lang":"en"}`)
-	put(t, dir, "src/slides.html", `<section><h1>Slide</h1><p>Content</p></section>`)
-	succeed(t, root, "init", "--slides", dir)
-	succeed(t, root, "build", dir)
+	dir := filepath.Join(root, "broken-page")
+	succeed(t, root, "init", dir)
 	if err := os.Remove(filepath.Join(dir, "llms.txt")); err != nil {
 		t.Fatal(err)
 	}
 
 	code, out, _ := runCLI(t, root, "check", dir, "--json")
 	if code == 0 {
-		t.Fatalf("expected non-zero exit when slides llms.txt is missing, stdout=%s", out)
+		t.Fatalf("expected non-zero exit when linked llms.txt is missing, stdout=%s", out)
 	}
 	var rep checkReport
 	if err := json.Unmarshal([]byte(out), &rep); err != nil {

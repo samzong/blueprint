@@ -411,3 +411,44 @@ func TestPreviewWatcherIgnoresSwapFilesAndReportsRebuildError(t *testing.T) {
 		t.Fatal("timed out waiting for OnError callback")
 	}
 }
+
+func TestPreviewSkipsAnnotatorForReceiverAndPrintPDF(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte("<!doctype html><html><body><h1>Slide</h1></body></html>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	srv, err := StartPreview(ctx, PreviewOptions{RootDir: dir, TargetLabel: "deck"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+
+	fetch := func(query string) string {
+		t.Helper()
+		resp, err := http.Get("http://" + srv.Addr() + "/" + query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		body, err := io.ReadAll(resp.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(body)
+	}
+
+	normal := fetch("")
+	if !strings.Contains(normal, "/__blueprint/events") || !strings.Contains(normal, "/__blueprint/annotate.js") {
+		t.Fatalf("normal preview missing reload or annotator:\n%s", normal)
+	}
+	receiver := fetch("?receiver")
+	if !strings.Contains(receiver, "/__blueprint/events") || strings.Contains(receiver, "/__blueprint/annotate.js") {
+		t.Fatalf("receiver preview should keep reload and omit annotator:\n%s", receiver)
+	}
+	printPDF := fetch("?print-pdf")
+	if strings.Contains(printPDF, "/__blueprint/events") || strings.Contains(printPDF, "/__blueprint/annotate.js") {
+		t.Fatalf("print-pdf preview should omit reload and annotator:\n%s", printPDF)
+	}
+}

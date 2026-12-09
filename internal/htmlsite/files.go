@@ -1,4 +1,4 @@
-package html
+package htmlsite
 
 import (
 	"context"

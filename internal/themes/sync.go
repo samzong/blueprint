@@ -11,7 +11,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/samzong/blueprint/internal/catalog"
 	"github.com/samzong/blueprint/internal/workspace"
 )
 
@@ -232,10 +231,8 @@ func SyncIn(workingDir, project string) (result *workspace.ThemeRef, resultErr e
 	if strings.EqualFold(filepath.Ext(manifest.Entry), ".svg") {
 		return nil, fmt.Errorf("SVG diagram Artifacts do not use Theme snapshots")
 	}
-	if manifest.Kind == catalog.KindPage {
-		if err := CheckManagedAssets(project, manifest.Theme); err != nil {
-			return nil, err
-		}
+	if err := CheckManagedAssets(project, manifest.Theme); err != nil {
+		return nil, err
 	}
 	if err := VerifySnapshot(project, manifest.Theme); err != nil {
 		return nil, err
@@ -243,9 +240,6 @@ func SyncIn(workingDir, project string) (result *workspace.ThemeRef, resultErr e
 	theme, err := LoadScopedTheme(ProjectScopeForTarget(workingDir, project), manifest.Theme.ID)
 	if err != nil {
 		return nil, err
-	}
-	if theme.Metadata.Kind != "" && theme.Metadata.Kind != manifest.Kind {
-		return nil, fmt.Errorf("theme targets %s, not %s", theme.Metadata.Kind, manifest.Kind)
 	}
 	parent, err := snapshotParent(project, false)
 	if err != nil {
@@ -264,27 +258,25 @@ func SyncIn(workingDir, project string) (result *workspace.ThemeRef, resultErr e
 		}
 	}()
 	ref := &workspace.ThemeRef{ID: theme.ID, Version: theme.Metadata.Version, SHA256: theme.SHA256}
-	if manifest.Kind == catalog.KindPage {
-		root, err := workspace.OpenSafeRoot(project)
-		if err != nil {
-			return nil, err
-		}
-		defer root.Close()
-		if err := root.MkdirAll("assets", 0755); err != nil {
-			return nil, err
-		}
-		assets, err := workspace.OpenDirectory(root, "assets")
-		if err != nil {
-			return nil, err
-		}
-		export, err := stageTree(assets, "theme", publicAssetFiles(theme))
-		if err != nil {
-			assets.Close()
-			return nil, err
-		}
-		trees = append(trees, export)
-		ref.Assets = ExportedAssets(theme)
+	root, err := workspace.OpenSafeRoot(project)
+	if err != nil {
+		return nil, err
 	}
+	defer root.Close()
+	if err := root.MkdirAll("assets", 0755); err != nil {
+		return nil, err
+	}
+	assets, err := workspace.OpenDirectory(root, "assets")
+	if err != nil {
+		return nil, err
+	}
+	export, err := stageTree(assets, "theme", publicAssetFiles(theme))
+	if err != nil {
+		assets.Close()
+		return nil, err
+	}
+	trees = append(trees, export)
+	ref.Assets = ExportedAssets(theme)
 	for _, tree := range trees {
 		if err := tree.replace(); err != nil {
 			return nil, err

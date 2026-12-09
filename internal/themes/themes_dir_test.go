@@ -4,8 +4,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-
-	"github.com/samzong/blueprint/internal/catalog"
 )
 
 func TestConfigurableThemesDirectory(t *testing.T) {
@@ -40,7 +38,7 @@ func TestConfigurableThemesDirectory(t *testing.T) {
 	}
 
 	source := filepath.Join(t.TempDir(), "calm")
-	if _, err := Init(source, "", ThemeMode("light")); err != nil {
+	if _, err := Init(source, ThemeMode("light")); err != nil {
 		t.Fatal(err)
 	}
 	installed, err := Install(source, false)
@@ -60,7 +58,7 @@ func TestConfigurableThemesDirectory(t *testing.T) {
 	if err != nil || cfg.ThemesDir != custom || cfg.Defaults == nil || cfg.Defaults.HTML != "calm" {
 		t.Fatalf("config did not preserve both themesDir and defaults: %+v err=%v", cfg, err)
 	}
-	plan, err := ResolveThemePlan(t.TempDir(), catalog.KindPage, "", false)
+	plan, err := ResolveThemePlan(t.TempDir(), "", false)
 	if err != nil || plan.ValidatedTheme == nil || plan.ValidatedTheme.ID != "calm" {
 		t.Fatalf("plan resolution from custom dir failed: %+v err=%v", plan, err)
 	}

@@ -22,7 +22,6 @@ type ListOptions struct {
 type ProjectSummary struct {
 	Path        string  `json:"path"`
 	Name        string  `json:"name,omitempty"`
-	Kind        string  `json:"kind,omitempty"`
 	ProjectID   string  `json:"projectId,omitempty"`
 	Entry       string  `json:"entry,omitempty"`
 	CreatedWith string  `json:"createdWith,omitempty"`
@@ -38,20 +37,6 @@ type ProjectSummary struct {
 var htmlThemeAttrPattern = regexp.MustCompile(`(?i)<html\b[^>]*\bdata-blueprint-theme\s*=\s*(?:"([^"]+)"|'([^']+)')`)
 
 func detectProjectTheme(root *os.Root, entry string) string {
-	for _, rel := range []string{"src/slides.json", "src/docs.json", "src/archive.json"} {
-		data, err := ReadRegularFile(root, rel, 64*1024)
-		if err != nil {
-			continue
-		}
-		var cfg struct {
-			Theme string `json:"theme"`
-		}
-		if json.Unmarshal(data, &cfg) == nil {
-			if value := strings.TrimSpace(cfg.Theme); value != "" {
-				return value
-			}
-		}
-	}
 	cleanEntry := filepath.FromSlash(entry)
 	if cleanEntry == "" || !filepath.IsLocal(cleanEntry) {
 		return ""
@@ -82,9 +67,9 @@ func detectProjectTheme(root *os.Root, entry string) string {
 }
 
 func hasCustomStyle(root *os.Root) bool {
-	for _, rel := range []string{"src/style.css", "src/index.css"} {
+	for _, rel := range []string{"assets/custom.css", "style.css"} {
 		info, err := root.Lstat(rel)
-		if err == nil && info.Mode().IsRegular() {
+		if err == nil && info.Mode().IsRegular() && info.Size() > 0 {
 			return true
 		}
 	}
@@ -150,7 +135,7 @@ func readProjectSummary(root *os.Root, fullPath string) ProjectSummary {
 		summary.Error = readErr.Error()
 		return summary
 	}
-	summary.Name, summary.Kind, summary.ProjectID = manifest.Name, string(manifest.Kind), manifest.ProjectID
+	summary.Name, summary.ProjectID = manifest.Name, manifest.ProjectID
 	summary.Entry, summary.CreatedWith = manifest.Entry, manifest.CreatedWith
 	protected := false
 	if deployment := manifest.Deployment; deployment != nil {

@@ -57,8 +57,8 @@ func TestWorkbenchNavigationFilterAndActions(t *testing.T) {
 		t.Fatalf("unexpected init msg: %v", scanned)
 	}
 	projects := []workspace.ProjectSummary{
-		{Name: "Alpha", Path: "/alpha", Kind: "page"},
-		{Name: "Beta", Path: "/beta", Kind: "slides"},
+		{Name: "Alpha", Path: "/alpha"},
+		{Name: "Beta", Path: "/beta"},
 	}
 	next, _ := m.Update(ProjectsMsg{Projects: projects})
 	m = next.(Model)
@@ -82,9 +82,9 @@ func TestWorkbenchNavigationFilterAndActions(t *testing.T) {
 		t.Fatal(called)
 	}
 	reordered := []workspace.ProjectSummary{
-		{Name: "Zero", Path: "/zero", Kind: "docs"},
-		{Name: "Alpha", Path: "/alpha", Kind: "page"},
-		{Name: "Beta", Path: "/beta", Kind: "slides"},
+		{Name: "Zero", Path: "/zero"},
+		{Name: "Alpha", Path: "/alpha"},
+		{Name: "Beta", Path: "/beta"},
 	}
 	next, _ = m.Update(ProjectsMsg{Projects: reordered})
 	m = next.(Model)
@@ -142,7 +142,7 @@ func TestPickerParityCancellationAndErrorGuard(t *testing.T) {
 	protected := true
 	projects := []workspace.ProjectSummary{
 		{Path: "/work/broken", Error: "invalid manifest"},
-		{Name: "Beta", Path: "/work/sub/beta", Kind: "slides", Deployed: true, Protected: &protected, URL: &url},
+		{Name: "Beta", Path: "/work/sub/beta", Deployed: true, Protected: &protected, URL: &url},
 	}
 	m := NewPicker("/work", "Deploy", projects)
 	view := ansi.Strip(m.View().Content)
@@ -194,7 +194,7 @@ func TestPickerParityCancellationAndErrorGuard(t *testing.T) {
 func TestH1UntrustedTerminalFields(t *testing.T) {
 	m := New(context.Background(), t.TempDir(), Actions{})
 	value := "bad\nFORGED\r\a\u0085\x1b[31mred\x1b[0m"
-	next, _ := m.Update(ProjectsMsg{Projects: []workspace.ProjectSummary{{Name: value, Kind: value, Path: value, Theme: &value, URL: &value, Error: value}}})
+	next, _ := m.Update(ProjectsMsg{Projects: []workspace.ProjectSummary{{Name: value, Path: value, Theme: &value, URL: &value, Error: value}}})
 	view := next.(Model).View().Content
 	if strings.Contains(view, "bad\n") || strings.ContainsAny(view, "\r\a\u0085") {
 		t.Fatal("untrusted controls reached workbench")
@@ -208,9 +208,9 @@ func TestInspectorThemeLabels(t *testing.T) {
 		want    string
 		forbid  string
 	}{
-		{workspace.ProjectSummary{Name: "A", Path: "/a", Kind: "slides", Theme: &named}, "dify-x", ""},
-		{workspace.ProjectSummary{Name: "B", Path: "/b", Kind: "docs", CustomStyle: true}, "custom", ""},
-		{workspace.ProjectSummary{Name: "C", Path: "/c", Kind: "page"}, "/C", "default"},
+		{workspace.ProjectSummary{Name: "A", Path: "/a", Theme: &named}, "dify-x", ""},
+		{workspace.ProjectSummary{Name: "B", Path: "/b", CustomStyle: true}, "custom", ""},
+		{workspace.ProjectSummary{Name: "C", Path: "/c"}, "/C", "default"},
 	} {
 		m := New(context.Background(), t.TempDir(), Actions{})
 		next, _ := m.Update(ProjectsMsg{Projects: []workspace.ProjectSummary{tc.summary}})
@@ -226,13 +226,11 @@ func TestInspectorThemeLabels(t *testing.T) {
 
 func randomProjects(rng *rand.Rand, root string) []workspace.ProjectSummary {
 	n := rng.IntN(8)
-	kinds := []string{"", "page", "slides", "docs", "bad\n\x1b[31m"}
 	themes := []string{"", "dify-x", "paper-mint", "calm\r\n"}
 	out := make([]workspace.ProjectSummary, 0, n)
 	for i := range n {
 		p := workspace.ProjectSummary{
 			Path:        fmt.Sprintf("%s/item-%d", root, i),
-			Kind:        kinds[rng.IntN(len(kinds))],
 			Deployed:    rng.IntN(2) == 1,
 			CustomStyle: rng.IntN(2) == 1,
 		}
@@ -294,7 +292,7 @@ func TestPropertyModelStateMachineInvariants(t *testing.T) {
 			errPaths := map[string]bool{}
 			for _, p := range projects {
 				row := ProjectRow(root, p)
-				if row.Name == "" || row.Kind == "" || row.Theme == "" || row.Status == "" {
+				if row.Name == "" || row.Theme == "" || row.Status == "" {
 					t.Fatalf("seed=%d empty projected field: %+v", seed, row)
 				}
 				if row.Selectable != (p.Error == "") {

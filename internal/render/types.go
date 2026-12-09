@@ -40,7 +40,7 @@ type Result struct {
 }
 
 type TargetSpec struct {
-	Kind           string
+	Format         string
 	RootDir        string
 	AdditionalRoot string
 	EntryFile      string

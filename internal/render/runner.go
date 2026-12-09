@@ -228,6 +228,7 @@ type pageRunner struct {
 	tracker    *sessionTracker
 	entry      string
 	frameID    string
+	deckMode   bool
 	loadMu     *sync.Mutex
 	loadCh     *chan struct{}
 	unverified []UnverifiedItem
@@ -388,10 +389,6 @@ func (r *pageRunner) evalIsolated(expression string, out any) error {
 }
 
 func (r *pageRunner) execute() error {
-	if r.spec.Kind == "slides" {
-		return r.runSlides()
-	}
-
 	initialMode := "light"
 	if r.spec.Theme != nil && r.spec.Theme.Metadata.Mode == "dark" {
 		initialMode = "dark"
@@ -405,6 +402,15 @@ func (r *pageRunner) execute() error {
 	r.tracker.setScope("1280x900", initialMode, "", "", "")
 	if err := r.navigate(r.entry); err != nil {
 		return err
+	}
+
+	if r.spec.Format != "svg" {
+		var hasRevealSlides bool
+		_ = r.evalMain(`Boolean(document.querySelector('.reveal .slides'))`, &hasRevealSlides)
+		if hasRevealSlides {
+			r.deckMode = true
+			return r.runSlides()
+		}
 	}
 
 	firstDom, err := r.runPass("1280x900", 1280, initialMode, "", "", "")
@@ -438,7 +444,7 @@ func (r *pageRunner) execute() error {
 		}
 	}
 
-	if r.spec.Kind == "docs" || r.spec.Kind == "markdown" {
+	if r.spec.Format == "markdown" {
 		if err := r.runDocsTraversal(initialMode); err != nil {
 			return err
 		}

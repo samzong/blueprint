@@ -47,7 +47,7 @@ func TestDirectZeroManifestStagingMarkdown(t *testing.T) {
 		t.Fatalf("expected unmanaged kindMarkdown target, got %+v", mdTarget)
 	}
 	mdStage := t.TempDir()
-	mdSite, err := stageTarget(context.Background(), mdTarget, mdStage, true)
+	mdSite, err := stageTarget(context.Background(), mdTarget, mdStage)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,7 @@ func TestDirectZeroManifestStagingMarkdown(t *testing.T) {
 		t.Fatalf("expected single markdown target, err=%v target=%+v", err, fileMDTarget)
 	}
 	fileMDStage := t.TempDir()
-	if _, err := stageTarget(context.Background(), fileMDTarget, fileMDStage, true); err != nil {
+	if _, err := stageTarget(context.Background(), fileMDTarget, fileMDStage); err != nil {
 		t.Fatal(err)
 	}
 }

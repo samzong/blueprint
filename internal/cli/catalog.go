@@ -67,9 +67,9 @@ func listCommand(o Options) *cobra.Command {
 			return err
 		}
 		w := tabwriter.NewWriter(o.Out, 0, 4, 2, ' ', 0)
-		fmt.Fprintln(w, "ARTIFACT\tKIND\tURL")
+		fmt.Fprintln(w, "ARTIFACT\tTHEME\tURL")
 		for _, row := range rows {
-			fmt.Fprintf(w, "%s\t%s\t%s\n", row.Label(), row.Kind, row.ListURL())
+			fmt.Fprintf(w, "%s\t%s\t%s\n", row.Label(), row.Theme, row.ListURL())
 		}
 		return w.Flush()
 	}
@@ -94,9 +94,9 @@ func themeCommand(o Options) *cobra.Command {
 			return err
 		}
 		w := tabwriter.NewWriter(o.Out, 0, 4, 2, ' ', 0)
-		fmt.Fprintln(w, "THEME\tKIND\tMODE\tVERSION\tDESCRIPTION")
+		fmt.Fprintln(w, "THEME\tMODE\tVERSION\tDESCRIPTION")
 		for _, row := range rows {
-			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", row.Label(), row.Kind, row.Mode, row.Version, row.Detail)
+			fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", row.Label(), row.Mode, row.Version, row.Detail)
 		}
 		return w.Flush()
 	}}

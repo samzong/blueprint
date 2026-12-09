@@ -12,7 +12,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/samzong/blueprint/internal/catalog"
 	"github.com/samzong/blueprint/internal/testenv"
 	"github.com/samzong/blueprint/internal/workspace"
 )
@@ -75,67 +74,40 @@ func fixture(t *testing.T, root, id string) string {
 		t.Fatal(err)
 	}
 	switch id {
-	case "slides":
-		put(t, dir, "src/slides.json", `{"title":"Test","lang":"en"}`)
-		put(t, dir, "src/slides.html", `<section><h1>Original</h1></section>`)
-	case "docs", "archive":
-		put(t, dir, "src/docs.json", `{"title":"Test"}`)
-		put(t, dir, "src/docs/README.md", "# Test\n\nContent.\n")
 	case "diagram":
 		put(t, dir, "src/diagram.svg", `<svg xmlns="http://www.w3.org/2000/svg" data-blueprint-diagram="true" viewBox="0 0 640 360"><title>Test</title><desc>Diagram</desc><rect width="640" height="360" fill="#ffffff"/></svg>`)
 	}
 	return dir
 }
 
-func initKindArgs(kind catalog.Kind, dir string) []string {
-	switch kind {
-	case catalog.KindSlides:
-		return []string{"init", "--slides", dir}
-	case catalog.KindDocs:
-		return []string{"init", "--docs", dir}
-	default:
-		return []string{"init", dir}
-	}
-}
-
-func TestInitBuildCheckAndDiscovery(t *testing.T) {
+func TestInitCheckAndDiscovery(t *testing.T) {
 	root := isolated(t)
-	for _, kind := range catalog.AllIDs() {
-		t.Run(string(kind), func(t *testing.T) {
-			dir := fixture(t, root, string(kind))
-			output := succeed(t, root, initKindArgs(kind, dir)...)
+	for _, name := range []string{"alpha", "beta"} {
+		t.Run(name, func(t *testing.T) {
+			dir := fixture(t, root, name)
+			output := succeed(t, root, "init", dir)
 			if strings.Contains(output, "pnpm") {
 				t.Fatal(output)
-			}
-			if kind == catalog.KindSlides || kind == catalog.KindDocs {
-				succeed(t, root, "build", dir)
 			}
 			project, err := workspace.FindProject(dir)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if project.Manifest.Kind != kind {
-				t.Fatalf("manifest kind = %q, want %q", project.Manifest.Kind, kind)
-			}
 			checkJSON := succeed(t, dir, "check", "--json")
-			if !strings.Contains(checkJSON, `"pass": true`) {
+			if !strings.Contains(checkJSON, `"pass": true`) || !strings.Contains(checkJSON, `"format": "html"`) {
 				t.Fatalf("unexpected check JSON: %s", checkJSON)
 			}
 			succeed(t, root, "check", "--project", project.Manifest.ProjectID)
 		})
 	}
 	var projects []workspace.ProjectSummary
-	if err := json.Unmarshal([]byte(succeed(t, root, "list", "--json")), &projects); err != nil || len(projects) != 3 {
+	if err := json.Unmarshal([]byte(succeed(t, root, "list", "--json")), &projects); err != nil || len(projects) != 2 {
 		t.Fatalf("projects=%d err=%v", len(projects), err)
 	}
 	if got := succeed(t, root, "list", "--deployed", "--json"); strings.TrimSpace(got) != "[]" {
 		t.Fatal(got)
 	}
 	succeed(t, root, "list")
-	put(t, filepath.Join(root, "slides"), "src/slides.html", "<section><h1>Updated</h1></section>")
-	if code, _, _ := runCLI(t, root, "check", filepath.Join(root, "slides")); code == 0 {
-		t.Fatal("stale generated output accepted")
-	}
 }
 
 func TestTargetAndThemeBoundaries(t *testing.T) {

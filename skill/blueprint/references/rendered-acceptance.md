@@ -1,9 +1,9 @@
 # Rendered acceptance
 
-Apply this procedure before you deliver a `page`, `slides`, `docs`, or `.svg` Artifact, including a rebuild or upgrade.
-`blueprint check <output>` checks static structure, stamps, and build freshness.
+Apply this procedure before you deliver an HTML Artifact, stage presentation deck, Markdown folder, or `.svg` diagram, including a rebuild or upgrade.
+`blueprint check <output>` checks static structure and Theme snapshots.
 `blueprint check <output> --rendered --json` runs the automated headless Chromium gate.
-This procedure does not select a Theme or change the `page` scaffold.
+This procedure does not select a Theme or change the HTML scaffold.
 
 ## Run the automated rendered gate
 
@@ -21,7 +21,7 @@ It evaluates the rendered output across these built-in checks:
 - Horizontal page overflow, duplicate `id` values, collapsed landmarks, unnamed interactive controls, and unlabeled form inputs
 - In-process OKLab and relative luminance contrast checks (`4.5:1` for text and `3.0:1` for marks and strokes)
 - SVG `<text>` out-of-bounds checks and oriented bounding-box text collision checks
-- Real `1920x1080` Reveal.js stage overflow across all slides, final fragments, and locales for `slides` (ignoring `data-density="allow"`)
+- Real `1920x1080` Reveal.js stage overflow across all slides, final fragments, and `<template data-slides-lang>` locales whenever `.reveal .slides` is present (ignoring `data-density="allow"`, failing closed if `Reveal.isReady()` does not become true)
 - Active `THEME.md` frontmatter `invariants` when declared, and root `theme.json` palette tokens
 
 Fix every entry in `diagnostics` and rerun `blueprint check <output> --rendered --json` until `pass` is `true`.
@@ -55,7 +55,7 @@ Make sure that active-chapter state follows clicks, manual scrolling, and keyboa
 
 ### Interactive flows and simulated actions
 
-Apply this section only when a `page` Artifact models a clickable concept, form submission, or stateful workflow.
+Apply this section only when an HTML Artifact models a clickable concept, form submission, or stateful workflow.
 Do not add artificial failure states to read-only reports or static dashboards.
 
 - Support pointer and keyboard input for the primary flow.

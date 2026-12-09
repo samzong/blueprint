@@ -1,4 +1,4 @@
-package html
+package htmlsite
 
 import (
 	"bytes"
@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/samzong/blueprint/internal/catalog"
 	"github.com/samzong/blueprint/internal/testenv"
 	"github.com/samzong/blueprint/internal/themes"
 	"github.com/samzong/blueprint/internal/workspace"
@@ -20,8 +19,7 @@ func TestMain(m *testing.M) {
 
 func TestInitAndAdopt(t *testing.T) {
 	root := t.TempDir()
-	h := Handler{}
-	res, err := h.Init(catalog.BuildContext{ProjectRoot: root})
+	res, err := Init(context.Background(), root, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +33,12 @@ func TestInitAndAdopt(t *testing.T) {
 	if !bytes.Contains(original, []byte(":where(:root)")) || bytes.Contains(original, []byte("__PROJECT_")) {
 		t.Fatal("starter contract failed")
 	}
-	res2, err := h.Init(catalog.BuildContext{ProjectRoot: root})
+	layerOrder := bytes.Index(original, []byte("@layer runtime, theme;"))
+	themeBlock := bytes.Index(original, []byte("@layer theme {"))
+	if layerOrder < 0 || themeBlock < 0 || layerOrder >= themeBlock {
+		t.Fatalf("expected @layer runtime, theme; before @layer theme {, got:\n%s", original)
+	}
+	res2, err := Init(context.Background(), root, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,13 +52,10 @@ func TestInitAndAdopt(t *testing.T) {
 	if !bytes.Equal(original, adopted) {
 		t.Fatal("adoption changed the document")
 	}
-	if _, err := h.Build(catalog.BuildContext{ProjectRoot: root}); err == nil {
-		t.Fatal("expected page Build to report no build step")
-	}
 	if err := os.WriteFile(filepath.Join(root, ".git"), []byte("gitdir: elsewhere"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.Init(catalog.BuildContext{ProjectRoot: root}); err == nil {
+	if _, err := Init(context.Background(), root, ""); err == nil {
 		t.Fatal("adopted a Git root")
 	}
 }
@@ -66,7 +66,7 @@ func TestExternalAdoptionPreservesBytes(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "index.html"), data, 0644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := (Handler{}).Init(catalog.BuildContext{ProjectRoot: root}); err != nil {
+	if _, err := Init(context.Background(), root, ""); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(root, "index.html"))
@@ -83,7 +83,7 @@ func TestCheckRejectsBrokenDocuments(t *testing.T) {
 		`<html><head></head><body><img src=".secret/image.png"></body></html>`,
 		`<h1>Missing document</h1>`,
 	} {
-		if err := (Handler{}).Check(catalog.CheckContext{ProjectRoot: root, HTML: []byte(data)}); err == nil {
+		if err := Check(context.Background(), root, "", []byte(data)); err == nil {
 			t.Fatalf("accepted invalid input %q", data)
 		}
 	}
@@ -105,7 +105,7 @@ func TestWriteOutputRejectsSymlinkAndTraversal(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := (Handler{}).Init(catalog.BuildContext{Context: ctx, ProjectRoot: root}); err == nil {
+	if _, err := Init(ctx, root, ""); err == nil {
 		t.Fatal("ignored cancellation")
 	}
 }
@@ -120,8 +120,7 @@ func TestOutputsThroughAncestorAlias(t *testing.T) {
 	if err := os.Mkdir(root, 0755); err != nil {
 		t.Fatal(err)
 	}
-	h := Handler{}
-	if _, err := h.Init(catalog.BuildContext{ProjectRoot: root}); err != nil {
+	if _, err := Init(context.Background(), root, ""); err != nil {
 		t.Fatal(err)
 	}
 	for _, output := range []string{"build/page.html", filepath.Join(root, "absolute/page.html"), filepath.Join(alias, "external/nested/page.html")} {
@@ -149,8 +148,7 @@ func TestOutputAliasesRejectProjectLinks(t *testing.T) {
 			if err := os.Symlink(project, alias); err != nil {
 				t.Fatal(err)
 			}
-			h := Handler{}
-			if _, err := h.Init(catalog.BuildContext{ProjectRoot: project}); err != nil {
+			if _, err := Init(context.Background(), project, ""); err != nil {
 				t.Fatal(err)
 			}
 			outside := t.TempDir()
@@ -191,8 +189,7 @@ func TestExternalAliasToProjectSymlink(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			project := t.TempDir()
-			h := Handler{}
-			if _, err := h.Init(catalog.BuildContext{ProjectRoot: project}); err != nil {
+			if _, err := Init(context.Background(), project, ""); err != nil {
 				t.Fatal(err)
 			}
 			outside := t.TempDir()
@@ -234,8 +231,7 @@ func TestRawDotSegmentsRejectProjectLinks(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			h := Handler{}
-			if _, err := h.Init(catalog.BuildContext{ProjectRoot: project}); err != nil {
+			if _, err := Init(context.Background(), project, ""); err != nil {
 				t.Fatal(err)
 			}
 			if err := os.Symlink(outside, filepath.Join(project, ".dotlink")); err != nil {
@@ -293,12 +289,11 @@ func TestInitWithProjectMetadata(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	h := Handler{}
-	res, err := h.Init(catalog.BuildContext{ProjectRoot: root})
+	res, err := Init(context.Background(), root, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := h.Check(catalog.CheckContext{ProjectRoot: root, EntryPath: res.EntryPath}); err != nil {
+	if err := Check(context.Background(), root, res.EntryPath, nil); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(filepath.Join(root, ".blueprint/theme/THEME.md"))
@@ -330,8 +325,7 @@ func TestScaffoldPreservesNonemptyDirectories(t *testing.T) {
 
 func TestCheckExternalEntry(t *testing.T) {
 	root := t.TempDir()
-	h := Handler{}
-	res, err := h.Init(catalog.BuildContext{ProjectRoot: root})
+	res, err := Init(context.Background(), root, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -343,7 +337,7 @@ func TestCheckExternalEntry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := h.Check(catalog.CheckContext{ProjectRoot: root, EntryPath: external}); err != nil {
+	if err := Check(context.Background(), root, external, nil); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -371,7 +365,7 @@ func TestReadEntryIsReadOnlyAndLocal(t *testing.T) {
 	readers := map[string]func(string, string) error{
 		"ReadEntry": func(project, entry string) error { _, err := ReadEntry(project, entry); return err },
 		"Check": func(project, entry string) error {
-			return (Handler{}).Check(catalog.CheckContext{ProjectRoot: project, EntryPath: entry})
+			return Check(context.Background(), project, entry, nil)
 		},
 	}
 	for name, read := range readers {
@@ -385,7 +379,7 @@ func TestReadEntryIsReadOnlyAndLocal(t *testing.T) {
 							t.Fatal(err)
 						}
 					}
-					res, err := (Handler{}).Init(catalog.BuildContext{ProjectRoot: project})
+					res, err := Init(context.Background(), project, "")
 					if err != nil {
 						t.Fatal(err)
 					}

@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/samzong/blueprint/internal/catalog"
 	"github.com/samzong/blueprint/internal/themes"
 )
 
@@ -99,7 +98,7 @@ Clean spacing and clear hierarchy.
 	}
 
 	initDir := filepath.Join(t.TempDir(), "fresh-kit")
-	if _, err := themes.Init(initDir, catalog.KindPage, "light"); err != nil {
+	if _, err := themes.Init(initDir, "light"); err != nil {
 		t.Fatal(err)
 	}
 	rawJSON, err := os.ReadFile(filepath.Join(initDir, "theme.json"))

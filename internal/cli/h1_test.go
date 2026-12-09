@@ -16,7 +16,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/samzong/blueprint/internal/catalog"
 	"github.com/samzong/blueprint/internal/workspace"
 )
 
@@ -33,7 +32,7 @@ func TestH1ExternalStaging(t *testing.T) {
 			t.Fatal(err)
 		}
 		stage := t.TempDir()
-		if _, err := stageTarget(context.Background(), target, stage, false); err != nil {
+		if _, err := stageTarget(context.Background(), target, stage); err != nil {
 			t.Error(err)
 			continue
 		}
@@ -53,7 +52,7 @@ func TestH1BroadManagedDirectories(t *testing.T) {
 	root := isolated(t)
 	home := filepath.Join(root, "home")
 	put(t, home, "index.html", completeHTML)
-	if _, err := workspace.RecordProject(home, catalog.KindPage, filepath.Join(home, "index.html"), "test", workspace.RecordOptions{}); err != nil {
+	if _, err := workspace.RecordProject(home, filepath.Join(home, "index.html"), "test", workspace.RecordOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("HOME", home)
@@ -69,12 +68,12 @@ func TestH1BroadManagedDirectories(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := stageTarget(context.Background(), target, t.TempDir(), false); err == nil {
+	if _, err := stageTarget(context.Background(), target, t.TempDir()); err == nil {
 		t.Error("stage accepted managed home")
 	}
 }
 
-func TestH1InitBuildTransactions(t *testing.T) {
+func TestH1InitTransactions(t *testing.T) {
 	root := isolated(t)
 	put(t, root, "config/themes/calm/THEME.md", "# Calm\nReadable type.\n")
 	succeed(t, root, "theme", "use", "calm")
@@ -87,44 +86,19 @@ func TestH1InitBuildTransactions(t *testing.T) {
 			t.Fatal("default Theme applied during adoption")
 		}
 	})
-	t.Run("existing-metadata", func(t *testing.T) {
-		dir := fixture(t, root, "slides")
-		succeed(t, root, "init", "--slides", dir, "--theme", "calm")
-		succeed(t, root, "build", dir)
+	t.Run("existing-metadata-rollback", func(t *testing.T) {
+		dir := filepath.Join(root, "rollback-page")
+		succeed(t, root, "init", dir, "--theme", "calm")
 		before := mustRead(t, filepath.Join(dir, ".blueprint.json"))
 		theme := mustRead(t, filepath.Join(dir, ".blueprint/theme/THEME.md"))
-		put(t, dir, "src/slides.html", "<article>Invalid</article>")
-		if code, _, _ := runCLI(t, root, "build", dir, "--no-theme"); code == 0 {
-			t.Fatal("invalid source accepted")
+		if code, _, _ := runCLI(t, root, "init", dir, "--theme", "nonexistent"); code == 0 {
+			t.Fatal("unknown theme accepted")
 		}
 		if !bytes.Equal(before, mustRead(t, filepath.Join(dir, ".blueprint.json"))) {
 			t.Error("manifest changed on failure")
 		}
 		if raw, err := os.ReadFile(filepath.Join(dir, ".blueprint/theme/THEME.md")); err != nil || !bytes.Equal(raw, theme) {
 			t.Error("Theme lost on failure")
-		}
-	})
-	t.Run("external-output", func(t *testing.T) {
-		succeed(t, root, "theme", "use", "--clear")
-		dir := filepath.Join(root, "ext-slides")
-		put(t, dir, "src/slides.json", `{"title":"External","lang":"en"}`)
-		put(t, dir, "src/slides.html", `<section><h1>External</h1></section>`)
-		succeed(t, root, "init", "--slides", dir)
-		handEdited := `<!doctype html><html><head><title>Sacred</title></head><body>Do not overwrite</body></html>`
-		put(t, dir, "index.html", handEdited)
-		succeed(t, root, "build", dir, "--output", "external.html", "--theme", "calm")
-		if _, err := os.Stat(filepath.Join(root, "external.html")); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := os.Stat(filepath.Join(dir, ".blueprint")); !os.IsNotExist(err) {
-			t.Error("external output left .blueprint theme snapshot")
-		}
-		succeed(t, root, "build", dir, "--output", "index.html")
-		if got := string(mustRead(t, filepath.Join(dir, "index.html"))); got != handEdited {
-			t.Fatal("relative --output index.html from parent dir overwrote deck/index.html")
-		}
-		if _, err := os.Stat(filepath.Join(root, "index.html")); err != nil {
-			t.Fatalf("expected relative --output index.html written in CWD: %v", err)
 		}
 	})
 }
@@ -334,55 +308,21 @@ func TestH1TerminalWriters(t *testing.T) {
 func TestH2OutputBoundaries(t *testing.T) {
 	root := isolated(t)
 	outside := t.TempDir()
-	for _, command := range []string{"build", "export"} {
-		t.Run(command, func(t *testing.T) {
-			id := "slides"
-			if command == "export" {
-				id = "diagram"
-			}
-			dir := fixture(t, root, id)
-			if command == "build" {
-				succeed(t, root, "init", "--slides", dir)
-			}
-			put(t, outside, "target", "unchanged")
-			if err := os.Symlink(filepath.Join(outside, "target"), filepath.Join(dir, "leaf")); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.Symlink(outside, filepath.Join(dir, "build")); err != nil {
-				t.Fatal(err)
-			}
-			for _, output := range []string{filepath.Join(dir, "leaf"), filepath.Join(dir, "build", "out.html"), dir + "/build/../out.html"} {
-				args := []string{command, dir, "--output", output}
-				if code, _, _ := runCLI(t, root, args...); code == 0 {
-					t.Error("output crossed a symbolic link:", output)
-				}
-			}
-			if string(mustRead(t, filepath.Join(outside, "target"))) != "unchanged" {
-				t.Error("output changed the symbolic link target")
-			}
-		})
+	dir := fixture(t, root, "diagram")
+	put(t, outside, "target", "unchanged")
+	if err := os.Symlink(filepath.Join(outside, "target"), filepath.Join(dir, "leaf")); err != nil {
+		t.Fatal(err)
 	}
-}
-
-func TestH2ExternalOutputPreservesManagedTheme(t *testing.T) {
-	root := isolated(t)
-	put(t, root, "config/themes/calm/THEME.md", "# Calm\nReadable type.\n")
-	put(t, root, "config/themes/other/THEME.md", "# Other\nDifferent type.\n")
-	dir := fixture(t, root, "slides")
-	succeed(t, root, "init", "--slides", dir, "--theme", "calm")
-	succeed(t, root, "build", dir)
-	before := mustRead(t, filepath.Join(dir, ".blueprint.json"))
-	theme := mustRead(t, filepath.Join(dir, ".blueprint/theme/THEME.md"))
-	for i, flags := range [][]string{{"--no-theme"}, {"--theme", "other"}} {
-		outFile := filepath.Join(root, "external-"+string(rune('a'+i))+".html")
-		args := append([]string{"build", dir, "--output", outFile}, flags...)
-		succeed(t, root, args...)
-		if !bytes.Equal(before, mustRead(t, filepath.Join(dir, ".blueprint.json"))) {
-			t.Error("external output changed the manifest")
+	if err := os.Symlink(outside, filepath.Join(dir, "out")); err != nil {
+		t.Fatal(err)
+	}
+	for _, output := range []string{filepath.Join(dir, "leaf"), filepath.Join(dir, "out", "out.svg"), dir + "/out/../out.svg"} {
+		if code, _, _ := runCLI(t, root, "export", dir, "--output", output); code == 0 {
+			t.Error("output crossed a symbolic link:", output)
 		}
-		if raw, err := os.ReadFile(filepath.Join(dir, ".blueprint/theme/THEME.md")); err != nil || !bytes.Equal(raw, theme) {
-			t.Error("external output changed the Theme")
-		}
+	}
+	if string(mustRead(t, filepath.Join(outside, "target"))) != "unchanged" {
+		t.Error("output changed the symbolic link target")
 	}
 }
 

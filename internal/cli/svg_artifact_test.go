@@ -39,7 +39,7 @@ func TestInitAdoptsSVGDiagramArtifactAndListDiscoversIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if manifest.Kind != "page" || manifest.Entry != "sps-module-architecture.svg" {
+	if manifest.Entry != "sps-module-architecture.svg" {
 		t.Fatalf("unexpected manifest: %+v", manifest)
 	}
 
@@ -57,7 +57,7 @@ func TestInitAdoptsSVGDiagramArtifactAndListDiscoversIt(t *testing.T) {
 	if err := json.Unmarshal([]byte(chkOut), &chk); err != nil {
 		t.Fatal(err)
 	}
-	if chk["pass"] != true || chk["kind"] != "page" || chk["status"] != "ok" {
+	if chk["pass"] != true || chk["format"] != "svg" || chk["status"] != "ok" {
 		t.Fatalf("unexpected check report: %+v", chk)
 	}
 	succeed(t, repoRoot, "check", "--project", "sps-module-architecture")
@@ -126,16 +126,16 @@ func TestManagedSVGEntryFileTargetingAndBoundaries(t *testing.T) {
 	if err := json.Unmarshal([]byte(chkOut), &chk); err != nil {
 		t.Fatal(err)
 	}
-	if chk["pass"] != true || chk["kind"] != "page" {
-		t.Fatalf("expected managed page check for adopted svg entry file, got %+v", chk)
+	if chk["pass"] != true || chk["format"] != "svg" {
+		t.Fatalf("expected managed svg check for adopted svg entry file, got %+v", chk)
 	}
 	dryOut := succeed(t, root, "deploy", svgEntry, "--dry-run", "--json")
 	var dry dryRunReport
 	if err := json.Unmarshal([]byte(dryOut), &dry); err != nil {
 		t.Fatal(err)
 	}
-	if dry.Kind != "page" || len(dry.Files) != 1 || dry.Files[0].Path != "index.html" {
-		t.Fatalf("expected managed page deploy dry-run for svg entry file, got %+v", dry)
+	if dry.Format != "svg" || len(dry.Files) != 1 || dry.Files[0].Path != "index.html" {
+		t.Fatalf("expected managed svg deploy dry-run for svg entry file, got %+v", dry)
 	}
 
 	bothDir := filepath.Join(root, "both-files")

@@ -21,10 +21,6 @@ import (
 	"github.com/samzong/blueprint/internal/tui"
 	"github.com/samzong/blueprint/internal/version"
 	"github.com/spf13/cobra"
-
-	_ "github.com/samzong/blueprint/presets/archive"
-	_ "github.com/samzong/blueprint/presets/html"
-	_ "github.com/samzong/blueprint/presets/slides"
 )
 
 type Options struct {
@@ -158,7 +154,7 @@ func Execute(ctx context.Context, args []string, options Options) int {
 func NewRoot(options Options) *cobra.Command {
 	cobra.EnableCommandSorting = false
 	o, err := options.defaults()
-	root := &cobra.Command{Use: "blueprint [target]", Aliases: []string{"bp"}, Short: "Validate, preview, build, and publish static web Artifacts", Version: version.Version, Args: cobra.ArbitraryArgs, SilenceErrors: true, SilenceUsage: true}
+	root := &cobra.Command{Use: "blueprint [target]", Aliases: []string{"bp"}, Short: "Validate, preview, and publish static web Artifacts", Version: version.Version, Args: cobra.ArbitraryArgs, SilenceErrors: true, SilenceUsage: true}
 	root.CompletionOptions.HiddenDefaultCmd = true
 	root.SetIn(o.In)
 	root.SetOut(o.Out)
@@ -192,7 +188,6 @@ func NewRoot(options Options) *cobra.Command {
 	hiddenCreds.Hidden = true
 	root.AddCommand(
 		initCommand(o),
-		buildCommand(o),
 		previewCommand(o),
 		checkCommand(o),
 		exportCommand(o),

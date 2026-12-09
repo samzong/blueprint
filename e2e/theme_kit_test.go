@@ -15,11 +15,11 @@ func TestThemeKitLifecycle(t *testing.T) {
 	c.run(t, false, "theme", "init", "calm")
 	for _, mode := range []string{"light", "dark", "both"} {
 		dir := filepath.Join(c.root, mode)
-		c.run(t, true, "theme", "init", dir, "--mode", mode, "--kind", "page")
+		c.run(t, true, "theme", "init", dir, "--mode", mode)
 		c.run(t, true, "theme", "check", dir)
 	}
 	c.run(t, false, "theme", "init", "bad-mode", "--mode", "auto")
-	c.run(t, false, "theme", "init", "bad-kind", "--kind", "unknown")
+	c.run(t, false, "theme", "init", "bad-kind", "--kind", "page")
 	c.run(t, true, "theme", "init", filepath.Join(c.root, "config/themes/calm"), "--mode", "both")
 	put(t, c.root, "config/themes/calm/assets/theme.js", "document.documentElement.dataset.themeKit = 'loaded';")
 	put(t, c.root, "config/themes/calm/assets/old.svg", "<svg/>")
@@ -63,27 +63,6 @@ func TestThemeKitLifecycle(t *testing.T) {
 	}
 	if read(t, page, "index.html") != originalHTML || read(t, page, "assets/custom.css") != custom {
 		t.Fatal("sync changed project-owned files")
-	}
-	for _, kind := range []string{"slides", "docs"} {
-		c.run(t, true, "init", kind, "--"+kind, "--theme", "calm")
-		put(t, c.root, kind+"/assets/theme/authored.svg", "<svg/>")
-		c.run(t, true, "theme", "sync", kind)
-		if read(t, c.root, kind+"/assets/theme/authored.svg") != "<svg/>" {
-			t.Fatal("snapshot-only sync changed project-owned assets")
-		}
-		c.run(t, true, "build", kind)
-		built := read(t, c.root, kind+"/index.html")
-		for _, want := range []string{
-			"@layer blueprint-runtime, theme;",
-			".calm-kit-marker",
-			"data:image/svg+xml;base64,",
-			"document.documentElement.dataset.themeKit = 'loaded';",
-		} {
-			if !strings.Contains(built, want) {
-				t.Fatalf("%s built HTML missing %q", kind, want)
-			}
-		}
-		c.run(t, true, "check", kind)
 	}
 	c.run(t, true, "init", "bare", "--no-theme")
 	c.run(t, true, "check", "bare")

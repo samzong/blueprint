@@ -9,7 +9,7 @@ There is no separate publish step. Updating `blueprint.mmd` on the default branc
 Update `blueprint.mmd` in the same change only when durable ownership, persistence, trust, or delivery boundaries change:
 
 - Skill versus CLI ownership;
-- Kind catalog, compiler, validator, or runtime ownership;
+- Format validator, Markdown staging, or runtime ownership;
 - Theme store, manifest, or Artifact disk ownership;
 - preview, export, or deploy delivery boundaries.
 

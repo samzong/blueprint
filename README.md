@@ -1,7 +1,7 @@
 # blueprint
 
-Blueprint turns a prompt or local source files into a static webpage, slide deck, documentation site, or SVG diagram.
-One static Go binary (`blueprint` or `bp`) handles project setup, builds, live preview, PNG export, and Cloudflare Workers publishing.
+Blueprint turns a prompt or local source files into a static webpage, stage presentation deck, Markdown documentation site, or SVG diagram.
+One static Go binary (`blueprint` or `bp`) handles project setup, validation, live preview, PNG and `llms.txt` export, and Cloudflare Workers publishing with zero build step.
 You can drive Blueprint through an AI coding agent with the bundled Agent Skill or directly from your terminal.
 Outputs are plain static files that run without Node.js or external build tools.
 
@@ -15,7 +15,7 @@ Select any screenshot or title in the table to open the live site.
 | --- | --- | --- |
 | [![Lathe pitch](docs/showcase/pitch.png)](https://lathe-ai-native-pitch.samzong.workers.dev/) | [![Blueprint briefing](docs/showcase/briefing.png)](https://blueprint-session-briefing.samzong.workers.dev/) | [![Mosoo docs](docs/showcase/archive.png)](https://mosoo-product-inquiry.samzong.workers.dev/) |
 | [Lathe pitch](https://lathe-ai-native-pitch.samzong.workers.dev/) | [Blueprint briefing](https://blueprint-session-briefing.samzong.workers.dev/) | [Mosoo docs](https://mosoo-product-inquiry.samzong.workers.dev/) |
-| [Lathe](https://github.com/lathe-cli/lathe) · `page` | [Blueprint](https://github.com/samzong/blueprint) · `page` | [Mosoo](https://github.com/langgenius/mosoo) · `docs` |
+| [Lathe](https://github.com/lathe-cli/lathe) · HTML Artifact | [Blueprint](https://github.com/samzong/blueprint) · HTML Artifact | [Mosoo](https://github.com/langgenius/mosoo) · Markdown Site |
 
 ## Install
 
@@ -85,24 +85,23 @@ Press `Ctrl+C` to stop the server, or pass `--port <number>` to pick a fixed por
 
 ## What you can build
 
-An Artifact is a project with a `.blueprint.json` manifest.
-A Kind is the format contract for an Artifact.
-Blueprint supports three Kinds (`page`, `slides`, and `docs`) plus standalone `.svg` diagram files.
+An Artifact is a managed project with a `.blueprint.json` manifest.
+Blueprint manages HTML Artifacts and `.svg` diagrams directly on disk with no build step, and also validates, previews, exports, and deploys standalone `.html`, `.svg`, and Markdown files or folders without requiring a manifest.
 
-| Target | Init command | What you edit | Build step | Output on disk |
-| --- | --- | --- | --- | --- |
-| `page` | `blueprint init <dir>` | `index.html`, `llms.txt`, and local assets | None | Static HTML page, companion `llms.txt`, or multi-file folder |
-| `slides` | `blueprint init --slides <dir>` | `src/slides.json`, `src/slides.html`, optional `src/style.css`, `src/locales/`, `src/assets/` | `blueprint build <dir>` | Self-contained 16:9 `Reveal.js` `index.html`, `llms.txt`, and `llms-full.txt` |
-| `docs` | `blueprint init --docs <dir>` | `src/docs.json`, `src/docs/**/*.md`, optional `src/style.css` | `blueprint build <dir>` | Searchable `index.html`, `llms.txt`, and `llms-full.txt` |
-| `<file.svg>` | Optional `blueprint init <file.svg>` | `<file.svg>` | None | Standalone SVG, `Copy for AI` viewer, and exported PNG / `llms.txt` via `blueprint export` |
+| Target | Setup command | What you edit | Output on disk |
+| --- | --- | --- | --- |
+| HTML Artifact | `blueprint init <dir> [--theme <id>]` | `index.html`, `assets/custom.css`, `llms.txt`, and local assets | Static HTML page, companion `llms.txt`, or multi-file folder |
+| Stage presentation deck | `blueprint init <dir> --theme stage` | `index.html` (`<div class="reveal"><div class="slides"><section>...</section></div></div>`, `<aside class="notes">`, optional `<template data-slides-lang="...">`), `assets/custom.css` | 16:9 presentation deck with Reveal.js Speaker View (`S`), timer, `?print-pdf`, and `1920x1080` rendered gate |
+| Markdown file or folder | None (direct target) | `*.md` files | Rendered on demand for `check`, `preview`, `export --format llms`, and `deploy` with GFM, search, and Mermaid |
+| `<file.svg>` | Optional `blueprint init <file.svg>` | `<file.svg>` | Standalone SVG, `Copy for AI` viewer, and exported PNG / `llms.txt` via `blueprint export` |
 
-For `slides` and `docs`, edit the files under `src/` and compile them into static HTML:
+For an existing Markdown folder, check, preview, export, or deploy it directly without creating `.blueprint.json`:
 
 ```bash
-blueprint init --docs .local/handbook
-blueprint build .local/handbook
-blueprint check .local/handbook
-blueprint preview .local/handbook --open
+blueprint check ./docs
+blueprint preview ./docs --open
+blueprint export ./docs --format llms
+blueprint deploy ./docs --dry-run
 ```
 
 For standalone `.svg` diagrams, you do not need a project directory:
@@ -115,10 +114,9 @@ blueprint export diagram.svg --format llms
 ```
 
 Every Blueprint Artifact can ship pure-static Markdown companions (`llms.txt` and `llms-full.txt`) alongside HTML with `<link rel="alternate" type="text/markdown">` discovery tags so both human readers and AI agents can consume the same site without extra infrastructure.
-Run `blueprint export <target> --format llms` to generate or refresh a `llms.txt` companion for any `page`, `slides`, `docs`, HTML, Markdown, or `.svg` target.
+Run `blueprint export <target> --format llms` to generate or refresh a `llms.txt` companion for any HTML Artifact, Reveal.js deck, standalone HTML file, Markdown folder, or `.svg` diagram.
 
-Blueprint serves and deploys the files on disk directly and never overwrites hand-edited HTML during preview.
-If you edit a compiled `index.html`, `llms.txt`, or `llms-full.txt` by hand, `blueprint build` refuses to overwrite it.
+Blueprint treats on-disk `index.html` as sacred: it serves and deploys the files on disk directly and never overwrites hand-edited HTML during `init`, `preview`, or `theme sync`.
 Run `blueprint list` to find all managed Artifacts under the current directory or `--root <path>`.
 
 ## Publish to Cloudflare Workers
@@ -132,7 +130,7 @@ blueprint deploy login
 blueprint deploy status
 ```
 
-Inspect the staged files first with `--dry-run`, then publish an Artifact, HTML file, or static directory:
+Inspect the staged files first with `--dry-run`, then publish an Artifact, HTML file, Markdown folder, or static directory:
 
 ```bash
 blueprint deploy .local/demo --dry-run
@@ -161,11 +159,11 @@ blueprint deploy .local/demo --public
 blueprint deploy --rm .local/demo
 ```
 
-## Reuse styles with Themes
+## Reuse styles and runtimes with Themes
 
-A Theme is a reusable visual style across Artifacts.
-One Theme directory contains `THEME.md` for design rules, plus optional `theme.json` metadata and `assets/` files for CSS, fonts, images, and scripts.
-Themes work across `page`, `slides`, and `docs`, and your own project CSS always overrides Theme styles.
+A Theme is a reusable visual system and optional browser runtime across Artifacts.
+One Theme directory contains `THEME.md` for design rules, plus optional `theme.json` metadata and `assets/` files for CSS, fonts, images, and browser JavaScript (such as a Reveal.js stage runtime).
+Your own unlayered `assets/custom.css` always overrides Theme styles without `!important`.
 
 Create, install, and apply a Theme from the terminal:
 
@@ -179,7 +177,7 @@ blueprint init .local/report --theme my-theme
 Pass `--project` to `blueprint theme install` to store a Theme in `./.blueprint/themes/<id>/` for the current directory instead of your user directory.
 Run `blueprint theme use my-theme` to set a default Theme.
 Run `blueprint theme pack ./my-theme` to package a Theme into a `.bptheme` file.
-After you update a Theme, run `blueprint theme sync <dir>` to refresh Theme files without touching your edits.
+After you update a Theme, run `blueprint theme sync <dir>` to refresh Theme files without touching your edits in `index.html` or `assets/custom.css`.
 Read [user-themes.md](skill/blueprint/references/user-themes.md) for the `theme.json` schema, contrast rules, and `blueprint theme dir` storage configuration.
 
 ## Development
@@ -205,14 +203,13 @@ Blueprint is available under the [MIT License](LICENSE).
 
 ## Acknowledgements
 
-Blueprint embeds its compilers, browser runtimes, and diagram renderer into a single zero-CGo Go binary.
+Blueprint embeds its Markdown renderer, preview server, and diagram renderer into a single zero-CGo Go binary.
 You do not need external runtimes on the host machine.
 The binary builds on these open-source projects and platforms:
 
 - [tetratelabs/wazero](https://github.com/tetratelabs/wazero) and [resvg](https://github.com/linebender/resvg) for WebAssembly SVG-to-PNG rendering
-- [yuin/goldmark](https://github.com/yuin/goldmark) for GitHub Flavored Markdown compilation
+- [yuin/goldmark](https://github.com/yuin/goldmark) for GitHub Flavored Markdown rendering
 - [tdewolff/parse](https://github.com/tdewolff/parse) for CSS and URL lexing
 - [Charm](https://charm.land/) (`bubbletea/v2`, `fang/v2`, `huh/v2`, `lipgloss/v2`) for terminal UI
 - [kitup](https://github.com/lathe-cli/kitup) for Agent Skill installation
-- [Reveal.js](https://revealjs.com/) for 16:9 stage presentations
 - [Cloudflare Workers](https://developers.cloudflare.com/workers/) for static asset hosting

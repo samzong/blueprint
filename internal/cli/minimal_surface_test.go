@@ -9,7 +9,7 @@ import (
 func TestMinimalHelpSurfaceAndCanonicalAliases(t *testing.T) {
 	root := isolated(t)
 	help := succeed(t, root, "--help")
-	order := []string{"  init", "  build", "  preview", "  check", "  export", "  deploy", "  list", "  theme"}
+	order := []string{"  init", "  preview", "  check", "  export", "  deploy", "  list", "  theme"}
 	prev := -1
 	for _, item := range order {
 		idx := strings.Index(help, item)
@@ -28,10 +28,9 @@ func TestMinimalHelpSurfaceAndCanonicalAliases(t *testing.T) {
 	succeed(t, root, "new", pageDir)
 	succeed(t, root, "check", pageDir)
 
-	deckDir := fixture(t, root, "slides")
-	succeed(t, root, "init", "--slides", deckDir)
-	succeed(t, root, "build", deckDir)
-	succeed(t, root, "check", deckDir)
+	if code, _, _ := runCLI(t, root, "build", pageDir); code == 0 {
+		t.Fatal("removed build command should fail")
+	}
 
 	deployHelp := succeed(t, root, "deploy", "--help")
 	for _, sub := range []string{"login", "logout", "status", "credentials"} {

@@ -70,13 +70,13 @@ func RenderListTable(rows []ArtifactRow) string {
 	}
 
 	labelW := len("ARTIFACT")
-	kindW := len("KIND")
+	themeW := len("THEME")
 	for _, r := range rows {
 		if w := ansi.StringWidth(r.Label()); w > labelW {
 			labelW = w
 		}
-		if w := ansi.StringWidth(r.Kind); w > kindW {
-			kindW = w
+		if w := ansi.StringWidth(r.Theme); w > themeW {
+			themeW = w
 		}
 	}
 	if labelW > 64 {
@@ -94,9 +94,9 @@ func RenderListTable(rows []ArtifactRow) string {
 		} else {
 			labelStyled = p.Name.Render(leaf)
 		}
-		kindStyled := p.Kind.Render(r.Kind)
+		themeStyled := p.Kind.Render(r.Theme)
 		if !r.Selectable {
-			kindStyled = p.Error.Render(r.Kind)
+			themeStyled = p.Error.Render(r.Theme)
 		}
 		var urlStyled string
 		if r.Error != "" {
@@ -114,11 +114,11 @@ func RenderListTable(rows []ArtifactRow) string {
 		b.WriteString(padRight(labelStyled, labelW))
 		b.WriteString("  ")
 		if urlStyled != "" {
-			b.WriteString(padRight(kindStyled, kindW))
+			b.WriteString(padRight(themeStyled, themeW))
 			b.WriteString("  ")
 			b.WriteString(urlStyled)
 		} else {
-			b.WriteString(kindStyled)
+			b.WriteString(themeStyled)
 		}
 		b.WriteString("\n")
 	}
@@ -130,7 +130,6 @@ type ThemeRow struct {
 	Entry   themes.ThemeListEntry
 	ID      string
 	TagText string
-	Kind    string
 	Mode    string
 	Version string
 	Detail  string
@@ -172,12 +171,11 @@ func NewThemeRow(entry themes.ThemeListEntry) ThemeRow {
 	if len(tags) > 0 {
 		tagText = "(" + strings.Join(tags, ", ") + ")"
 	}
-	kind := "all"
 	mode := "-"
 	version := "-"
 	detail := ""
 	if !entry.Valid {
-		kind = "invalid"
+		mode = "invalid"
 		errText := cleanInline(entry.Error)
 		if errText != "" {
 			detail = "error: " + errText
@@ -185,9 +183,6 @@ func NewThemeRow(entry themes.ThemeListEntry) ThemeRow {
 			detail = "error: invalid theme"
 		}
 	} else {
-		if entry.Kind != nil && strings.TrimSpace(*entry.Kind) != "" {
-			kind = Line(strings.TrimSpace(*entry.Kind))
-		}
 		if entry.Mode != nil && strings.TrimSpace(*entry.Mode) != "" {
 			mode = Line(strings.TrimSpace(*entry.Mode))
 		}
@@ -202,7 +197,6 @@ func NewThemeRow(entry themes.ThemeListEntry) ThemeRow {
 		Entry:   entry,
 		ID:      id,
 		TagText: tagText,
-		Kind:    kind,
 		Mode:    mode,
 		Version: version,
 		Detail:  detail,
@@ -256,13 +250,10 @@ func RenderThemeTable(rows []ThemeRow, width int) string {
 		return b.String()
 	}
 
-	labelW, kindW, modeW, verW := 1, 1, 1, 1
+	labelW, modeW, verW := 1, 1, 1
 	for _, r := range rows {
 		if w := ansi.StringWidth(r.Label()); w > labelW {
 			labelW = w
-		}
-		if w := ansi.StringWidth(r.Kind); w > kindW {
-			kindW = w
 		}
 		if w := ansi.StringWidth(r.Mode); w > modeW {
 			modeW = w
@@ -274,9 +265,6 @@ func RenderThemeTable(rows []ThemeRow, width int) string {
 	if labelW > 48 {
 		labelW = 48
 	}
-	if kindW > 16 {
-		kindW = 16
-	}
 	if modeW > 12 {
 		modeW = 12
 	}
@@ -284,7 +272,7 @@ func RenderThemeTable(rows []ThemeRow, width int) string {
 		verW = 20
 	}
 
-	used := 4 + labelW + 2 + kindW + 2 + modeW + 2 + verW
+	used := 4 + labelW + 2 + modeW + 2 + verW
 	availDetail := width - used - 2
 
 	for _, r := range rows {
@@ -306,12 +294,11 @@ func RenderThemeTable(rows []ThemeRow, width int) string {
 			}
 		}
 
-		kindText := truncateEllipsis(r.Kind, kindW)
-		kindStyled := p.Kind.Render(kindText)
+		modeText := truncateEllipsis(r.Mode, modeW)
+		modeStyled := p.Kind.Render(modeText)
 		if !r.Valid {
-			kindStyled = p.Error.Render(kindText)
+			modeStyled = p.Error.Render(modeText)
 		}
-		modeStyled := p.Muted.Render(truncateEllipsis(r.Mode, modeW))
 		verStyled := p.Muted.Render(truncateEllipsis(r.Version, verW))
 
 		var detailStyled string
@@ -328,8 +315,6 @@ func RenderThemeTable(rows []ThemeRow, width int) string {
 		b.WriteString(dot)
 		b.WriteString(" ")
 		b.WriteString(padRight(labelStyled, labelW))
-		b.WriteString("  ")
-		b.WriteString(padRight(kindStyled, kindW))
 		b.WriteString("  ")
 		b.WriteString(padRight(modeStyled, modeW))
 		b.WriteString("  ")
