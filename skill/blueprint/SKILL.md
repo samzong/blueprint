@@ -1,43 +1,42 @@
 ---
 name: blueprint
 description: >
-  Initialize, build, validate, preview, discover, export, and deploy blueprint-managed
-  Artifacts (page, slides, docs) and standalone SVG diagrams, or preview and deploy
-  existing local HTML files, Markdown directories, and static directories without modifying them.
-  Use when the user mentions blueprint, asks to create a page, demo, deck,
-  report, chart, dashboard, architecture diagram, or Markdown docs site, or wants to upgrade, check,
-  preview, export, list, or publish an existing blueprint project or local HTML page.
-  Do not use for unrelated websites or non-diagram image outputs.
+  Initialize, validate, preview, discover, export, and deploy blueprint-managed
+  Artifacts (HTML pages, presentation decks, and standalone SVG diagrams), or preview,
+  check, export, and deploy existing local HTML files, Markdown directories, and static
+  directories without modifying them. Use when the user mentions blueprint, asks to create
+  a page, demo, deck, report, chart, dashboard, architecture diagram, or Markdown docs site,
+  or wants to upgrade, check, preview, export, list, or publish an existing blueprint project
+  or local HTML page. Do not use for unrelated websites or non-diagram image outputs.
 ---
 
 **Reply language**: Match the user's language in conversation replies. Use English for code, filenames, and Git text.
 
 # blueprint
 
-Use the `blueprint` single-binary CLI for scaffolding, compilation, validation, live preview, discovery, SVG/PNG export, and Cloudflare deployment.
+Use the `blueprint` single-binary CLI for scaffolding, validation, live preview, discovery, SVG/PNG/`llms.txt` export, and Cloudflare deployment.
 The installer also provides `bp` as a shorthand alias.
-Core verbs: `bp [target]` (direct live preview for managed projects, HTML, Markdown, or `.svg`), `bp init` (alias `new`), `bp build`, `bp preview`, `bp check`, `bp export`, `bp deploy` (with `--dry-run`, `--rm`, `login`, `logout`, `status`, `credentials`), `bp list`, and `bp theme`.
+Core verbs: `bp [target]` (direct live preview for managed projects, HTML, Markdown, or `.svg`), `bp init` (alias `new`), `bp preview`, `bp check`, `bp export`, `bp deploy` (with `--dry-run`, `--rm`, `login`, `logout`, `status`, `credentials`), `bp list`, and `bp theme`.
 Keep `blueprint` canonical in examples, `--version`, and `--help`.
 
 Use repository `CONTEXT.md` for canonical terminology.
-A Kind defines delivery (`page`, `slides`, `docs`). A Theme defines reusable visuals (`THEME.md`). CSS implements them.
-Compiled Kinds provide only a zero-specificity (`:where(...)`) `--bp-*` baseline so the coding agent owns the visual direction.
+Blueprint has no project Kind abstraction and no `blueprint build` step. Every managed Artifact is an on-disk HTML project (`index.html`) or `.svg` diagram (`<name>.svg`), paired with an optional reusable Theme (`THEME.md` + `assets/**`).
 When a user informally says "CSS", "theme", "skin", "look", or "style", treat it as a visual direction unless they explicitly request stylesheet work or name a saved user Theme.
 
 ## Route the request
 
 - For an existing local HTML file, Markdown directory, `.svg` file, or static directory, follow **Preview or deploy existing files (no redesign)**.
 - For a new project or content rebuild, follow **Create or rebuild**.
-- For saving or extracting a reusable user Theme across any of the three Kinds (`page`, `slides`, `docs`), follow **Create or extract a user theme**.
+- For saving or extracting a reusable user Theme, follow **Create or extract a user theme**.
 - For an existing project that must adopt current capabilities, follow **Upgrade an Artifact**.
 - For validation, preview, export, or discovery, follow **Operate a project**.
 - For publication, follow **Deploy**.
-- Do not collect topic or Kind inputs for an existing-project or existing-file operation.
+- Do not collect topic inputs for an existing-project or existing-file operation.
 
 ## Create or rebuild
 
-First, run `blueprint theme list --json` and read `id`, `scope`, `version`, `description`, `kind`, `mode`, `default`, and `valid`.
-Follow [Theme selection](references/user-themes.md#select-a-theme-before-generation): reuse a valid compatible default whose description fits the task.
+First, run `blueprint theme list --json` and read `id`, `scope`, `version`, `description`, `mode`, `default`, and `valid`.
+Follow [Theme selection](references/user-themes.md#select-a-theme-before-generation): reuse a valid default whose description fits the task.
 Otherwise, recommend a fit and ask once with missing inputs below.
 Honor explicit Theme choices, existing snapshots, and one-off external references. Without a usable Theme, use the selected baseline.
 
@@ -47,35 +46,34 @@ Ask at most one blocking question and only for missing information that changes 
 
 1. **Topic and reader**: what to communicate, who reads it, and their background knowledge. The caller is the author, not the reader; avoid author-only internal context.
 2. **Output directory**: default Artifacts the owner inspects to `.local/<slug>` in the repository. Ask only for standalone-project locations. Put disposable scratch outside the repository and `.local/` in a temporary directory (`mktemp -d`), and delete it when finished.
-3. **Target type**: infer it when exactly one row matches.
+3. **Target shape**: infer it when exactly one row matches.
 
 | Intent | Target |
 |---|---|
-| Standalone HTML dashboard, status page, report, explainer, investor pitch, briefing, scroll story, clickable concept, or plain-JavaScript decision tool | `page` (`blueprint init`) |
-| 16:9 stage presentation, conference talk, speaker deck, PPT, multi-locale Reveal.js deck | `slides` (`blueprint init --slides`) |
-| Searchable Markdown library, research corpus, knowledge base, technical docs site with `llms.txt` | `docs` (`blueprint init --docs`) |
+| Standalone HTML dashboard, status page, report, explainer, investor pitch, briefing, scroll story, clickable concept, or plain-JavaScript decision tool | HTML Artifact (`blueprint init <output> [--theme <id> \| --no-theme]`) |
+| 16:9 HDMI stage presentation, conference talk, speaker deck with Reveal.js Speaker View (`S`), `<aside class="notes">`, `?print-pdf`, or multi-locale slides | HTML Artifact with a stage Theme (for example `blueprint init <output> --theme stage`), authoring `<div class="reveal"><div class="slides"><section>...</section></div></div>` directly in `<output>/index.html` |
+| Searchable Markdown library, research corpus, knowledge base, or technical docs folder | Zero-manifest Markdown folder (`*.md` files operated directly by `blueprint check`, `preview`, `export --format llms`, and `deploy`) |
 | Standalone architecture diagram, system boundary, runtime topology, data flow | `<output>/<name>.svg` (`blueprint init <output>` + `check` / `preview` / `export`) |
 
 Use `<output>/.blueprint/theme/THEME.md` when recorded and valid.
 For scroll-snap pitches, investor decks, and executive briefing pages, follow [pitch pages](references/pitch-page.md) alongside the active Theme.
 Use [HTML baseline](references/html-baseline.md) for ordinary unthemed reports and tools.
-When a `page` Artifact models a clickable concept or stateful workflow, follow the interactive flow rules in [rendered acceptance](references/rendered-acceptance.md).
+When an HTML Artifact models a clickable concept or stateful workflow, follow the interactive flow rules in [rendered acceptance](references/rendered-acceptance.md).
 Implement simulated failure, input retention, error focus, retry without re-entry, and visible simulation boundaries.
 Do not add artificial failure states to read-only reports or static dashboards.
 
 Ask once when multiple target rows or none match, or when an unclear reader persona would change vocabulary, omitted internals, or density.
 
 For standalone architecture diagrams, inspect the live system, choose the layout, and draw a complete `<name>.svg` with `data-blueprint-diagram="true"` without asking for visual parameters.
-When embedding a diagram inside a `page`, `slides`, or `docs` Artifact, validate and visually inspect the SVG first, then embed it directly or export PNG/SVG with `blueprint export`.
+When embedding a diagram inside an HTML Artifact or Markdown folder, validate and visually inspect the SVG first, then embed it directly or export PNG/SVG with `blueprint export`.
 
-For `slides`, check organization, product, partner, event, and language requirements against real sources.
-Add brand chrome only from verified local assets, add extra locales only when sourced (keeping slide topology aligned and phrasing natural per language), and never invent logos, partners, presenters, translations, citations, or credits.
+For stage presentation decks, verify organization, product, partner, event, and language details against real sources.
+Add brand chrome only from verified local assets, add `<template data-slides-lang="...">` locales only when sourced (keeping slide topology aligned), and never invent logos, partners, presenters, translations, citations, or credits.
 
-Preserve kind, ID, and deployment records on managed projects.
+Preserve ID, entry, and deployment records on managed projects.
 On-disk `index.html` is sacred:
 - `blueprint init` never overwrites existing files; on a directory with `index.html` or a Blueprint `<name>.svg` diagram, `blueprint init <dir>` adopts it untouched and writes `.blueprint.json` so `blueprint list` discovers it.
-- `blueprint build` compiles `slides` or `docs` from `src/` and refuses to overwrite any existing `index.html` without an intact `blueprint:stamp` for that Kind, or any existing `llms.txt` / `llms-full.txt` whose hash is missing from or differs from `blueprint:outputs`.
-- `blueprint preview` and `blueprint deploy` serve and publish existing on-disk HTML directly without recompiling `src/` over it.
+- `blueprint preview` and `blueprint deploy` serve and publish existing on-disk HTML directly without recompiling anything over it.
 
 ### Rebuild dated material
 
@@ -86,16 +84,15 @@ When rebuilding a legacy page or time-sensitive product story:
 3. Keep only verified current facts in the main story. Label dated facts with their evidence date, and move unsupported numbers or superseded claims into an archive or `.local` claim ledger.
 4. Preserve the legacy artifact as historical evidence unless the user explicitly requests deletion.
 
-`blueprint check` validates structure and build freshness. `blueprint check --rendered --json` validates rendered layout, contrast, SVG geometry, slides stage fit, and runtime health in local headless Chromium. Neither command proves factual freshness or visual aesthetics.
+`blueprint check` validates static HTML/SVG/Markdown structure and Theme snapshots. `blueprint check --rendered --json` validates rendered layout, contrast, SVG geometry, Reveal.js `1920x1080` stage fit (automatically when `.reveal .slides` is present), and runtime health in local headless Chromium. Neither command proves factual freshness or visual aesthetics.
 
 ### Load only the selected references
 
 | Target | References |
 |---|---|
-| Report, reader, table, or ordinary tool `page` | Active `<output>/.blueprint/theme/THEME.md` ([user themes](references/user-themes.md)), otherwise [HTML baseline](references/html-baseline.md), plus [rendered acceptance](references/rendered-acceptance.md) |
-| Scroll-snap pitch or briefing `page` | [Pitch pages](references/pitch-page.md), active `<output>/.blueprint/theme/THEME.md` when present, plus [rendered acceptance](references/rendered-acceptance.md) |
-| `slides` | `<output>/.blueprint/theme/THEME.md` ([user themes](references/user-themes.md)) when active, otherwise [design system](references/design-system.md), plus [slides contract](references/kind-slides.md) |
-| `docs` | `<output>/.blueprint/theme/THEME.md` ([user themes](references/user-themes.md)) when active, otherwise [design system](references/design-system.md), plus [docs contract](references/kind-docs.md) |
+| Report, reader, table, or ordinary tool HTML Artifact | Active `<output>/.blueprint/theme/THEME.md` ([user themes](references/user-themes.md)), otherwise [HTML baseline](references/html-baseline.md), plus [rendered acceptance](references/rendered-acceptance.md) |
+| Scroll-snap pitch or briefing HTML Artifact | [Pitch pages](references/pitch-page.md), active `<output>/.blueprint/theme/THEME.md` when present, plus [rendered acceptance](references/rendered-acceptance.md) |
+| 16:9 Reveal.js stage presentation deck | Active `<output>/.blueprint/theme/THEME.md` (such as `stage`, [user themes](references/user-themes.md)), plus [rendered acceptance](references/rendered-acceptance.md) |
 | `<file.svg>` | [diagram direction](references/architecture-diagrams.md), [SVG diagram contract](references/svg-diagram.md) |
 
 When an Artifact contains charts, read [chart method](references/chart-method.md) and [chart verification](references/chart-verification.md) first. Those guides govern Blueprint charts even when another chart Skill exists, supply plot-surface defaults and rendered acceptance steps, and do not add a CLI Theme or alter the `page` scaffold. Keep outer frames from the active `THEME.md` or the chosen page layout, bind chart colors via CSS custom properties (keep `light -> dark -> filter -> light` switching when both modes exist, and do not force a three-mode switch for single-mode themes), and run `blueprint palette check --surface <hex>` against custom chart surface colors.
@@ -104,12 +101,12 @@ When an Artifact contains charts, read [chart method](references/chart-method.md
 
 1. Run `blueprint --version`. Stop and request installation when unavailable; do not copy an old template as fallback.
 2. Write content according to the selected references:
-   - For `page`: run `blueprint init <output> [--theme <id> | --no-theme]`. Follow `<output>/.blueprint/theme/THEME.md` when `.blueprint.json` records `theme` and passes `blueprint check`, otherwise use the selected page reference above. Keep `assets/theme/**` read-only and put overrides in `assets/custom.css`. Author `<output>/index.html` and local assets (add `.assetsignore` if working notes sit beside multi-file assets), keep `<output>/llms.txt` synced (or run `blueprint export <output> --format llms`), and run `blueprint check <output> --rendered --json`.
-   - For `slides` or `docs`: run `blueprint init --slides <output>` or `blueprint init --docs <output>` (`--theme <id>` or `--no-theme` optional), write sources under `src/` (and optional `src/style.css`), then run:
+   - For an HTML Artifact (including pitch pages, briefings, and Reveal.js stage decks): run `blueprint init <output> [--theme <id> | --no-theme]`. Follow `<output>/.blueprint/theme/THEME.md` when `.blueprint.json` records `theme` and passes `blueprint check`, otherwise use the selected reference above. Keep `assets/theme/**` read-only and put overrides in `assets/custom.css`. Author `<output>/index.html` and local assets (add `.assetsignore` if working notes sit beside multi-file assets), keep `<output>/llms.txt` synced (or run `blueprint export <output> --format llms`), and run `blueprint check <output> --rendered --json`.
+   - For a Markdown documentation folder: write `*.md` files directly inside `<output>` (with `README.md` or `index.md` as landing page, relative `.md` links, and fenced `mermaid` blocks as needed), then run:
 
      ```bash
-     blueprint build <output>
      blueprint check <output> --rendered --json
+     blueprint preview <output> --open
      ```
 
    - For an architecture diagram Artifact in `<output>` (such as `.local/<slug>`): trace the live system, draw `<output>/<name>.svg` directly with `data-blueprint-diagram="true"`, then run:
@@ -125,12 +122,12 @@ When an Artifact contains charts, read [chart method](references/chart-method.md
 3. Complete [rendered acceptance](references/rendered-acceptance.md) after `blueprint check <output> --rendered --json`: fix all reported `diagnostics`, inspect wide and narrow screenshots for visual composition, test interactive controls and keyboard paths, and report exact `unverified` scope when blocked.
 4. For `<file.svg>`, inspect the PNG exported with `blueprint export <file.svg> --format png` before delivery.
 
-Let `blueprint init` / `blueprint build` own `.blueprint.json`; never add, remove, or rename fields manually.
+Let `blueprint init` own `.blueprint.json`; never add, remove, or rename fields manually.
 
 ## Create or extract a user theme
 
-Follow [user themes](references/user-themes.md) to save a reusable Theme across Kinds.
-Scaffold locally with `blueprint theme init <id|dir> [--kind page|slides|docs] [--mode light|dark|both]`.
+Follow [user themes](references/user-themes.md) to save a reusable Theme across Artifacts.
+Scaffold locally with `blueprint theme init <id|dir> [--mode light|dark|both]`.
 Draft and check the kit, then show the files before installation unless the exact Theme and destination are already authorized.
 Install the source or a `.bptheme` package, using `--force` only for authorized replacement. Set the default only when requested.
 
@@ -140,29 +137,28 @@ Do not copy third-party logos or scan repo paths outside `.blueprint/themes/`.
 
 Treat an upgrade as a preservation-first semantic merge, not regeneration:
 
-1. Run `blueprint list --json` and `blueprint --version`; use `kind` to load references and treat `createdWith` as the last verified contract version.
+1. Run `blueprint list --json` and `blueprint --version`; inspect `entry`, `theme`, and treat `createdWith` as the last verified contract version.
 2. Inspect sources, output, and Git history; treat user content, branding, theme snapshots, CSS, and layout as owner-controlled.
 3. Preserve existing HTML/CSS/JS, `<output>/.blueprint/theme/`, and `.blueprint.json` theme metadata (`THEME.md` governs only while `theme` is recorded and passes `check`, unless `--theme` or `--no-theme` is passed). Report contract conflicts instead of overwriting.
 4. For a saved Theme update, run `blueprint theme sync <target>` instead of copying over project files. Resolve managed-asset conflicts first.
-   Sync preserves HTML and custom CSS. The author owns asset links. Build compiled Kinds afterward.
-5. Patch existing scaffold sources or semantic sources cleanly, adding missing runtime, accessibility, or validator requirements around customizations.
+   Sync preserves HTML and custom CSS. The author owns asset links.
+5. Patch existing HTML or assets cleanly, adding missing runtime, accessibility, or validator requirements around customizations.
 6. Run `blueprint check <target> --rendered --json`, inspect rendered behavior and the diff for lost content or styling, and make sure that zero unintended regressions occur.
 
 ## Operate a project
 
 - Validate (static): `blueprint check <target> [--json]`
 - Validate (rendered CDP gate): `blueprint check <target> --rendered [--json] [--timeout <duration>]`
-- Compile `slides`/`docs`: `blueprint build <target> [--output <path>] [--theme <id>|--no-theme]`
 - Discover: `blueprint list [--root <path>] [--deployed] [--json]`
 - Preview in browser: `blueprint preview <target> [--open] [--port <port>]` (or bare `bp <target>`)
 - Export SVG diagram or `llms.txt` companion: `blueprint export <target> --format svg|png|llms [--output <path>]`
 - Themes: `blueprint theme list|check|dir`, `init <id|dir>`, `use <id|--clear>`, `sync [target]`, `pack [dir]`, `install <src> [--project] [--force]`
 - Stored credentials (offline): `blueprint credentials <target> [--project <name>] [--name <worker>] [--json]`
 
-Themed pages use read-only `assets/theme/**` in `@layer theme` and unlayered `assets/custom.css` overrides without `!important`.
+Themed Artifacts declare `@layer runtime, theme;`, use read-only `assets/theme/**` (runtime in `@layer runtime`, Theme tokens/rules in `@layer theme`), and place project overrides in unlayered `assets/custom.css` without `!important`.
 Managed edits block sync. Optional `theme.js` loads with `defer`.
 
-Preview uses the built-in `127.0.0.1` HTTP server with `fsnotify`, SSE live reload (`/__blueprint/events`), and an in-memory closed-shadow annotation bar (`/__blueprint/annotate.js`) outside `<body>` that never touches disk or deployed files.
+Preview uses the built-in `127.0.0.1` HTTP server with `fsnotify`, SSE live reload (`/__blueprint/events`), and an in-memory closed-shadow annotation bar (`/__blueprint/annotate.js`) outside `<body>` that never touches disk or deployed files. Preview skips `annotate.js` on `?receiver` (Speaker View popup iframes) and skips both live reload and `annotate.js` on `?print-pdf`.
 `--root <dir>` rejects broad directories (`$HOME`, `/`, `~/Downloads`).
 Preview stays in the foreground until `SIGINT` or `SIGTERM`. Launch it in the background for manual inspection and stop it afterward.
 
@@ -173,13 +169,13 @@ Use paths returned by discovery and never store absolute paths in `.blueprint.js
 
 Use this workflow for an existing local `.html` file, Markdown file/directory, `.svg` diagram, or static directory.
 
-1. Do not load [HTML baseline](references/html-baseline.md) or [design system](references/design-system.md).
+1. Do not load [HTML baseline](references/html-baseline.md).
 2. Do not rewrite, restyle, reformat, or inject chrome into existing HTML, CSS, JavaScript, Markdown, or SVG files.
 3. Run `blueprint preview <target> --open`. Without `--root`, a single `.html` file runs in an isolated temporary directory and an `.svg` file opens in an in-memory viewer without touching sibling files.
 4. If stderr reports local relative assets, verify directory safety before previewing the directory or passing `--root <dir>`.
 5. On checks or acceptance, report findings only and do not edit source files unless requested.
 6. Deploy a single `.html` file with `blueprint deploy <file.html>` (no `.blueprint.json`, blocks `file://` URLs and local relative assets).
-7. Deploy an unmanaged directory with `index.html` via `blueprint deploy <dir> --dry-run --json`, then `blueprint deploy <dir>`. It honors `.assetsignore`, skips dotfiles and `node_modules`, rejects symlinks and files over 25 MiB, blocks broad paths (`$HOME`, `/`, temp root, `~/Downloads`, `~/Desktop`, `~/Documents`), requires `--allow-repo` or `--no-track` if `.git` exists, and writes `.blueprint.json` (`kind: "page"`) unless `--no-track` is passed.
+7. Deploy an unmanaged directory with `index.html` via `blueprint deploy <dir> --dry-run --json`, then `blueprint deploy <dir>`. It honors `.assetsignore`, skips dotfiles and `node_modules`, rejects symlinks and files over 25 MiB, blocks broad paths (`$HOME`, `/`, temp root, `~/Downloads`, `~/Desktop`, `~/Documents`), requires `--allow-repo` or `--no-track` if `.git` exists, and writes `.blueprint.json` unless `--no-track` is passed. Deploying a Markdown file or folder stages rendered HTML in an ephemeral directory and never writes `.blueprint.json` into the Markdown folder.
 8. Run `blueprint init <dir>` first to adopt a directory with `index.html` into `.blueprint.json`.
 
 ## Deploy
@@ -187,15 +183,16 @@ Use this workflow for an existing local `.html` file, Markdown file/directory, `
 Deploy only after the user has reviewed the preview and explicitly requested publication:
 
 - Inspect staged files first: `blueprint deploy <target> --dry-run --json`
-- Managed project: `blueprint deploy <output> --name <worker-name>` (never compiles on the fly; self-contained HTML stages `index.html` only, multi-file projects honor `.assetsignore` and skip unreferenced `src/`)
+- Managed project: `blueprint deploy <output> --name <worker-name>` (never compiles HTML on the fly; self-contained HTML stages `index.html` only, multi-file projects honor `.assetsignore` and skip unreferenced `src/`)
 - Unmanaged single HTML file: `blueprint deploy <file.html>`
+- Unmanaged Markdown file or directory: `blueprint deploy <dir>` (renders Markdown on the fly into an ephemeral staging tree without writing `.blueprint.json`)
 - Unmanaged directory with `index.html`: `blueprint deploy <dir>` (pass `--no-track` to omit `.blueprint.json`, or `--allow-repo` when `.git` is present)
 - Managed project by name: `blueprint deploy --project <project-name>`
 - Password-protect with `--protect`: stores generated `viewer` credentials in `$BLUEPRINT_STATE_DIR/credentials.json` or `${XDG_STATE_HOME:-~/.local/state}/blueprint/credentials.json` (`0600`), keyed by `${accountId}:${workerName}`. `.blueprint.json` stores `protected: true` only.
-- Redeploy inherits `deployment.protected: true` or credentials in the local store. It reuses stored credentials without printing the password again. Run `blueprint credentials <target>` to inspect stored credentials offline.
-- If a recorded protected deployment lacks local credentials, deploy stops. Pass `--protect --rotate-credentials` to generate a new password.
-- Pass `--public` to remove HTTP basic auth and delete stored local credentials. Do not combine it with `--protect` or `--rotate-credentials`.
-- Untracked targets inherit protection only with credentials in the same local state directory. On a new machine without those credentials, pass `--protect` again.
+- Redeploy inherits `deployment.protected: true` or stored credentials and reuses them without reprinting the password. Inspect offline with `blueprint credentials <target>`.
+- If a recorded protected deployment lacks local credentials, deploy stops; pass `--protect --rotate-credentials` to issue a new password.
+- Pass `--public` to remove HTTP basic auth and delete stored credentials (cannot combine with `--protect` or `--rotate-credentials`).
+- Untracked targets inherit protection only with credentials in the same local state directory; on a new machine, pass `--protect` again.
 
 Outside a project directory, bare `blueprint deploy` prompts in a TTY. In non-interactive shells, pass a target path or `--project <name>`.
 
@@ -224,5 +221,4 @@ Return the verified published URL.
 - Do not run `git init` unless the requested operation requires it. Install dependencies or start a server only when the requested operation or required acceptance needs them.
 - Do not add unrequested documentation, linters, formatters, hooks, state libraries, or UI frameworks.
 - Do not write narration comments.
-- Preview only the compiled root `index.html` for `slides` and `docs` (never preview `src/` fragments directly).
-- Do not recreate compiler-owned navigation, stage scaling, language controls, or runtime in `slides` or `docs` semantic sources. Standalone SVG sources own their drawing styles.
+- Keep `assets/theme/**` read-only in themed projects; place project overrides in `assets/custom.css`. Standalone SVG sources own their drawing styles.

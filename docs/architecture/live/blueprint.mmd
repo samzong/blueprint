@@ -12,7 +12,7 @@ config:
 %% @owner Skill: embed.go, skill/blueprint
 %% @owner CLI: cmd/blueprint, internal/cli, internal/tui
 %% @owner ThemesMod: internal/workspace, internal/themes, internal/palette
-%% @owner Catalog: internal/catalog, internal/htmlkit, internal/diagram, internal/svgkit, internal/llmskit, internal/render
+%% @owner Validation: internal/htmlsite, internal/htmlkit, internal/markdown, internal/diagram, internal/svgkit, internal/llmskit, internal/render
 %% @owner Delivery: internal/delivery
 flowchart TB
   User["User"]:::actor
@@ -22,7 +22,7 @@ flowchart TB
     Skill["Embedded Skill<br/>authoring & acceptance"]:::policy
     CLI["CLI & TUI<br/>command dispatch"]:::execution
     ThemesMod["Workspace & Themes<br/>.blueprint.json · sync"]:::execution
-    Catalog["Kind & Validation<br/>page · slides · docs · SVG"]:::execution
+    Validation["Format & Render<br/>HTML · MD · SVG"]:::execution
     Delivery["Delivery engine<br/>SSE preview · upload"]:::execution
   end
 
@@ -37,12 +37,12 @@ flowchart TB
   Skill -.-> CLI
   Agent -->|authors| Artifact
   CLI --> ThemesMod
-  CLI --> Catalog
+  CLI --> Validation
   CLI --> Delivery
   ThemesMod <--> ThemeStore
   ThemesMod -->|manifest & theme| Artifact
-  Catalog -->|compile & check| Artifact
-  Catalog <-->|CDP sandbox| Preview
+  Validation -->|static & CDP check| Artifact
+  Validation <-->|CDP sandbox| Preview
   Delivery -->|reads disk| Artifact
   Delivery --> Preview
   Delivery -->|publish| Cloudflare

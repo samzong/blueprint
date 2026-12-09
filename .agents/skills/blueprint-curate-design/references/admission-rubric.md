@@ -16,19 +16,9 @@ Proceed only when the available artifact proves the qualities being classified.
 
 Use `REFERENCE_ONLY` when the missing evidence could change the owner or verdict.
 
-## Gate 2: Contract delta
+## Gate 2: Ownership delta
 
-Classify as a `PRESET_CANDIDATE` only when an essential, recurring difference exists in one or more of:
-
-- delivery form or audience experience;
-- semantic source shape;
-- generator, compiler, or scaffold;
-- navigation, interaction, or runtime ownership;
-- validation or rejection rules;
-- preview, build, portability, or deployment contract;
-- maintenance and upgrade behavior.
-
-Do not create a Preset for a topic, industry, brand, palette, typography choice, component arrangement, or visual trend.
+Do not introduce a new CLI format or compiler for a topic, industry, brand, palette, typography choice, component arrangement, or visual trend. Specialized static browser runtimes (such as a presentation stage runtime) belong inside a reusable Theme (`assets/**`), not a CLI build pipeline.
 
 ## Gate 3: Reuse scope
 
@@ -36,11 +26,10 @@ Use this ownership order:
 
 | Reuse scope | Owner |
 |---|---|
-| one Artifact | visual direction or Artifact CSS |
+| one Artifact | visual direction or `assets/custom.css` |
 | one concrete use case on an existing contract | reference example |
-| multiple independent Artifacts within one Preset | Theme |
-| multiple Presets | design system |
-| distinct recurring Artifact contract | Preset |
+| multiple independent Artifacts sharing visual language or static browser runtime | Theme |
+| cross-Artifact authoring or acceptance rules | Skill reference guidance or `internal/render/` gate |
 
 Require multiple independent examples before promoting a visual rule into a Theme. Treat repetition inside one brand, campaign, source deck, or generated family as one example.
 
@@ -51,8 +40,7 @@ Compare with the nearest existing owner before adding anything.
 - If an existing Theme already expresses the same grammar, improve its guidance or preserve the reference as an example.
 - If the reference adds one reusable state or component vocabulary, improve the existing Theme.
 - If the useful part is content arrangement for one use case, keep it as a reference example.
-- Add a new Theme only when the visual grammar remains materially distinct across different content.
-- Add a new Preset only when adapting an existing Preset would make its contract conditional, misleading, or difficult to validate.
+- Add a new Theme only when the visual grammar or static browser runtime remains materially distinct across different content.
 
 Do not use a new catalog entry to avoid fixing an incomplete existing owner.
 
@@ -64,7 +52,7 @@ Reject or narrow any rule that depends on:
 - fragile viewport assumptions;
 - hover-only essential behavior;
 - proprietary fonts or unavailable assets without an acceptable substitute;
-- remote runtime assets that violate the Preset's portability contract;
+- remote runtime assets that violate the Artifact's portability contract;
 - copied minified code or opaque generated bundles;
 - content density that succeeds only with the reference's exact copy;
 - animation that obscures meaning or ignores reduced motion;
@@ -80,7 +68,7 @@ May absorb:
 - type-scale relationships using permitted fonts;
 - semantic color roles;
 - general composition and responsive strategies;
-- reusable interaction patterns supported by the target Preset;
+- reusable interaction patterns supported by static HTML and Theme assets;
 - component roles expressed independently.
 
 Do not absorb without explicit rights:
@@ -114,7 +102,7 @@ Otherwise use `REFERENCE_ONLY` or `ADD_NEW`.
 
 ## Candidate acceptance evidence
 
-Before accepting a Theme or Preset candidate, require:
+Before accepting a Theme or guidance candidate, require:
 
 - at least one public or locally reproducible reference Artifact;
 - desktop and mobile captures, or complete slide/page renders;
@@ -123,5 +111,3 @@ Before accepting a Theme or Preset candidate, require:
 - a concrete implementation owner;
 - a narrow verification plan;
 - explicit owner acceptance.
-
-For a new Preset, also require a generator, compiler or scaffold plan; validator and rejection rules; preview/build/deployment behavior; and an upgrade or compatibility position.

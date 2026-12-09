@@ -1,7 +1,7 @@
 # Pitch and briefing pages
 
-Use this reference for multi-chapter scroll-snap pitch, investor, product, and executive briefing `page` Artifacts.
-These pages remain authored HTML with no build step. They are not the `slides` Kind or a new Preset.
+Use this reference for multi-chapter scroll-snap pitch, investor, product, and executive briefing HTML Artifacts.
+These pages remain authored HTML with no build step. For 16:9 HDMI podium talks requiring Reveal.js Speaker View (`S`), use a stage presentation Theme instead.
 Use an active `.blueprint/theme/THEME.md` for colors, type, surfaces, and reusable controls.
 Without a Theme, author the same presentation structure through project-local CSS.
 

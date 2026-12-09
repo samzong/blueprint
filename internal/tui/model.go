@@ -369,22 +369,22 @@ func (m Model) View() tea.View {
 	start := max(0, cursor-limit+1)
 	end := min(len(items), start+limit)
 
-	kindWidth := 0
+	themeWidth := 0
 	maxPathWidth := 0
 	for i := start; i < end; i++ {
-		if w := ansi.StringWidth(items[i].Kind); w > kindWidth {
-			kindWidth = w
+		if w := ansi.StringWidth(items[i].Theme); w > themeWidth {
+			themeWidth = w
 		}
 		if w := ansi.StringWidth(items[i].Label()); w > maxPathWidth {
 			maxPathWidth = w
 		}
 	}
-	if kindWidth > 16 {
-		kindWidth = 16
+	if themeWidth > 16 {
+		themeWidth = 16
 	}
 	const prefixWidth = 6
 	const colGap = 2
-	availPath := width - prefixWidth - colGap - kindWidth - 2
+	availPath := width - prefixWidth - colGap - themeWidth - 2
 	if availPath < 12 {
 		availPath = max(1, width-prefixWidth-2)
 	}
@@ -392,7 +392,7 @@ func (m Model) View() tea.View {
 	if pathColWidth < 12 && availPath >= 12 {
 		pathColWidth = min(12, availPath)
 	}
-	showKind := width >= prefixWidth+pathColWidth+colGap+kindWidth+2 && kindWidth > 0
+	showTheme := width >= prefixWidth+pathColWidth+colGap+themeWidth+2 && themeWidth > 0
 
 	rows := make([]string, 0, max(1, end-start))
 	for i := start; i < end; i++ {
@@ -420,14 +420,14 @@ func (m Model) View() tea.View {
 			}
 			labelPad := max(0, pathColWidth-ansi.StringWidth(dir+leaf))
 			line := "  " + p.SelectedBar.Render("▎ ") + dot + labelStyled
-			if showKind {
-				kind := truncateLine(item.Kind, kindWidth)
-				kindStyled := selKind.Render(kind)
+			if showTheme {
+				theme := truncateLine(item.Theme, themeWidth)
+				themeStyled := selKind.Render(theme)
 				if !item.Selectable {
-					kindStyled = selErr.Render(kind)
+					themeStyled = selErr.Render(theme)
 				}
-				line += p.SelectedRow.Render(strings.Repeat(" ", labelPad+colGap)) + kindStyled
-				tailPad := max(0, kindWidth-ansi.StringWidth(kind))
+				line += p.SelectedRow.Render(strings.Repeat(" ", labelPad+colGap)) + themeStyled
+				tailPad := max(0, themeWidth-ansi.StringWidth(theme))
 				if tailPad > 0 {
 					line += p.SelectedRow.Render(strings.Repeat(" ", tailPad))
 				}
@@ -449,13 +449,13 @@ func (m Model) View() tea.View {
 		default:
 			labelStyled = leaf
 		}
-		if showKind {
-			kind := truncateLine(item.Kind, kindWidth)
-			kindStyled := p.Kind.Render(kind)
+		if showTheme {
+			theme := truncateLine(item.Theme, themeWidth)
+			themeStyled := p.Kind.Render(theme)
 			if !item.Selectable {
-				kindStyled = p.Error.Render(kind)
+				themeStyled = p.Error.Render(theme)
 			}
-			rows = append(rows, "    "+dot+padRight(labelStyled, pathColWidth)+strings.Repeat(" ", colGap)+kindStyled)
+			rows = append(rows, "    "+dot+padRight(labelStyled, pathColWidth)+strings.Repeat(" ", colGap)+themeStyled)
 		} else {
 			rows = append(rows, "    "+dot+labelStyled)
 		}

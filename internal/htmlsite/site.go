@@ -1,104 +1,94 @@
-package html
+package htmlsite
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 
-	"github.com/samzong/blueprint/internal/catalog"
 	"github.com/samzong/blueprint/internal/llmskit"
 	"github.com/samzong/blueprint/internal/workspace"
 )
 
-type Handler struct{}
-
-func init() { catalog.Register(Handler{}) }
-
-func (Handler) Spec() catalog.KindSpec {
-	return catalog.KindSpec{
-		ID:         catalog.KindPage,
-		Compilable: false,
-		Summary:    "Standalone HTML page with local assets",
-	}
+type InitResult struct {
+	EntryPath string
+	Adopted   bool
+	Scaffold  bool
 }
 
-func (h Handler) Init(ctx catalog.BuildContext) (catalog.InitResult, error) {
-	if err := RunContext(ctx.Context).Err(); err != nil {
-		return catalog.InitResult{}, err
+func Init(ctx context.Context, projectRoot, themeID string) (InitResult, error) {
+	if err := RunContext(ctx).Err(); err != nil {
+		return InitResult{}, err
 	}
-	root, err := workspace.OpenSafeRoot(ctx.ProjectRoot)
+	root, err := workspace.OpenSafeRoot(projectRoot)
 	if err != nil {
-		return catalog.InitResult{}, err
+		return InitResult{}, err
 	}
 	entries, err := fs.ReadDir(root.FS(), ".")
 	root.Close()
 	if err != nil {
-		return catalog.InitResult{}, err
+		return InitResult{}, err
 	}
 	adopted := false
 	scaffolded := false
 	if !onlyProjectMetadata(entries) {
-		root, err := workspace.OpenSafeRoot(ctx.ProjectRoot)
+		root, err := workspace.OpenSafeRoot(projectRoot)
 		if err != nil {
-			return catalog.InitResult{}, err
+			return InitResult{}, err
 		}
 		_, gitErr := root.Lstat(".git")
 		root.Close()
 		if gitErr == nil {
-			return catalog.InitResult{}, fmt.Errorf("refusing to adopt a Git repository root")
+			return InitResult{}, fmt.Errorf("refusing to adopt a Git repository root")
 		}
 		if !os.IsNotExist(gitErr) {
-			return catalog.InitResult{}, gitErr
+			return InitResult{}, gitErr
 		}
-		if err := workspace.AssertSafeSiteDirectory(ctx.ProjectRoot); err != nil {
-			return catalog.InitResult{}, err
+		if err := workspace.AssertSafeSiteDirectory(projectRoot); err != nil {
+			return InitResult{}, err
 		}
 		adopted = true
 	} else {
-		if err := scaffold(ctx.ProjectRoot, "html", ctx.ThemeID); err != nil {
-			return catalog.InitResult{}, err
+		if err := scaffold(projectRoot, "html", themeID); err != nil {
+			return InitResult{}, err
 		}
 		scaffolded = true
 	}
-	entry, err := filepath.Abs(filepath.Join(ctx.ProjectRoot, "index.html"))
+	entry, err := filepath.Abs(filepath.Join(projectRoot, "index.html"))
 	if err != nil {
-		return catalog.InitResult{}, err
+		return InitResult{}, err
 	}
 	if adopted {
-		data, err := ReadEntry(ctx.ProjectRoot, entry)
+		data, err := ReadEntry(projectRoot, entry)
 		if err != nil {
-			return catalog.InitResult{}, err
+			return InitResult{}, err
 		}
 		if err := CheckContent(entry, data, true); err != nil {
-			return catalog.InitResult{}, err
+			return InitResult{}, err
 		}
 		if err := checkPresentCompanionsOnly(entry, filepath.Dir(entry)); err != nil {
-			return catalog.InitResult{}, err
+			return InitResult{}, err
 		}
-	} else if err := h.Check(catalog.CheckContext{Context: ctx.Context, ProjectRoot: ctx.ProjectRoot, EntryPath: entry}); err != nil {
-		return catalog.InitResult{}, err
+	} else if err := Check(ctx, projectRoot, entry, nil); err != nil {
+		return InitResult{}, err
 	}
-	return catalog.InitResult{EntryPath: entry, Adopted: adopted, Scaffold: scaffolded}, nil
+	return InitResult{EntryPath: entry, Adopted: adopted, Scaffold: scaffolded}, nil
 }
 
-func (Handler) Build(ctx catalog.BuildContext) (string, error) {
-	return "", fmt.Errorf("page projects have no build step; edit index.html directly")
-}
-
-func (Handler) Check(ctx catalog.CheckContext) error {
-	if err := RunContext(ctx.Context).Err(); err != nil {
+func Check(ctx context.Context, projectRoot, entryPath string, htmlBytes []byte) error {
+	if err := RunContext(ctx).Err(); err != nil {
 		return err
 	}
-	data := ctx.HTML
-	entry := ctx.EntryPath
+	data := htmlBytes
+	entry := entryPath
 	if entry == "" {
 		entry = "index.html"
 	}
 	if len(data) == 0 {
 		var err error
-		data, err = ReadEntry(ctx.ProjectRoot, entry)
+		data, err = ReadEntry(projectRoot, entry)
 		if err != nil {
 			return err
 		}
@@ -106,15 +96,15 @@ func (Handler) Check(ctx catalog.CheckContext) error {
 	if err := CheckContent(entry, data, true); err != nil {
 		return err
 	}
-	entryDir := ctx.ProjectRoot
-	if ctx.EntryPath != "" {
-		resolved := ctx.EntryPath
-		if !filepath.IsAbs(resolved) && ctx.ProjectRoot != "" {
-			resolved = filepath.Join(ctx.ProjectRoot, resolved)
+	entryDir := projectRoot
+	if entryPath != "" {
+		resolved := entryPath
+		if !filepath.IsAbs(resolved) && projectRoot != "" {
+			resolved = filepath.Join(projectRoot, resolved)
 		}
 		entryDir = filepath.Dir(resolved)
 	}
-	return checkCompanions(entry, data, entryDir, ctx.ProjectRoot)
+	return checkCompanions(entry, data, entryDir, projectRoot)
 }
 
 func checkCompanions(entry string, htmlBytes []byte, entryDir, projectRoot string) error {
@@ -185,8 +175,4 @@ func readRegularCompanion(dir, rel string) ([]byte, error) {
 	}
 	defer root.Close()
 	return workspace.ReadRegularFile(root, filepath.FromSlash(rel), 0)
-}
-
-func (Handler) SourceHash(projectRoot string) (string, error) {
-	return "", nil
 }

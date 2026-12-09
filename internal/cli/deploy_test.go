@@ -193,26 +193,26 @@ func TestDeployCredentialLifecycleAndBundledStaging(t *testing.T) {
 	if err != nil || project.Manifest.Deployment == nil || *project.Manifest.Deployment.Protected {
 		t.Fatal("public metadata not recorded")
 	}
-	for _, id := range []string{"slides", "docs"} {
-		artifact := fixture(t, root, id)
-		succeed(t, root, "init", "--"+id, artifact)
-		succeed(t, root, "build", artifact)
-		deploy("deploy", artifact, "--name", "test-site", "--no-track")
-		project, err := workspace.FindProject(artifact)
-		if err != nil || project.Manifest.Deployment != nil {
-			t.Fatal("--no-track wrote deployment")
-		}
-		service.mu.Lock()
-		_, hasIndex := service.assets["/index.html"]
-		for path := range service.assets {
-			if strings.HasPrefix(path, "/src/") {
-				t.Error("source deployed")
-			}
-		}
-		service.mu.Unlock()
-		if !hasIndex {
-			t.Fatal("staged index missing")
-		}
+	mdDir := filepath.Join(root, "unmanaged-md")
+	put(t, mdDir, "README.md", "# Docs\n\nDirect markdown deploy.\n")
+	deploy("deploy", mdDir, "--name", "test-site")
+	if _, err := os.Lstat(filepath.Join(mdDir, ".blueprint.json")); !os.IsNotExist(err) {
+		t.Fatalf("deploying an unmanaged Markdown directory must not create .blueprint.json, err=%v", err)
+	}
+	service.mu.Lock()
+	_, hasIndex := service.assets["/index.html"]
+	_, hasLLMs := service.assets["/llms.txt"]
+	service.mu.Unlock()
+	if !hasIndex || !hasLLMs {
+		t.Fatalf("staged markdown deploy missing index.html or llms.txt")
+	}
+
+	noTrackDir := filepath.Join(root, "no-track-page")
+	succeed(t, root, "init", noTrackDir)
+	deploy("deploy", noTrackDir, "--name", "test-site", "--no-track")
+	noTrackProj, err := workspace.FindProject(noTrackDir)
+	if err != nil || noTrackProj.Manifest.Deployment != nil {
+		t.Fatal("--no-track wrote deployment")
 	}
 	service.mu.Lock()
 	service.fail = true

@@ -10,58 +10,57 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/samzong/blueprint/internal/catalog"
 	"github.com/samzong/blueprint/internal/delivery"
 	"github.com/samzong/blueprint/internal/diagram"
 	"github.com/samzong/blueprint/internal/htmlkit"
 	"github.com/samzong/blueprint/internal/llmskit"
+	"github.com/samzong/blueprint/internal/markdown"
 	"github.com/samzong/blueprint/internal/themes"
 	"github.com/samzong/blueprint/internal/tui"
 	"github.com/samzong/blueprint/internal/workspace"
-	"github.com/samzong/blueprint/presets/archive"
 	"github.com/spf13/cobra"
 )
 
-func stageTarget(ctx context.Context, t *target, dst string, requireFresh bool) (catalog.SiteOutput, error) {
+func stageTarget(ctx context.Context, t *target, dst string) (delivery.SiteOutput, error) {
 	if t.Project != nil {
 		if err := workspace.AssertSafeSiteDirectory(t.Project.Root); err != nil {
-			return catalog.SiteOutput{}, err
+			return delivery.SiteOutput{}, err
 		}
 		manifest, err := workspace.ReadManifest(t.Project.Root)
 		if err != nil {
-			return catalog.SiteOutput{}, err
+			return delivery.SiteOutput{}, err
 		}
 		if manifest == nil {
-			return catalog.SiteOutput{}, fmt.Errorf("Artifact manifest disappeared")
+			return delivery.SiteOutput{}, fmt.Errorf("Artifact manifest disappeared")
 		}
 		t.Project.Manifest = *manifest
 		if err := themes.VerifySnapshot(t.Project.Root, manifest.Theme); err != nil {
-			return catalog.SiteOutput{}, err
+			return delivery.SiteOutput{}, err
 		}
-		return stageManagedProject(ctx, t, dst, requireFresh)
+		return stageManagedProject(ctx, t, dst)
 	}
 	if t.Kind == kindSVG {
 		if t.Directory {
 			if err := workspace.AssertSafeSiteDirectory(t.Path); err != nil {
-				return catalog.SiteOutput{}, err
+				return delivery.SiteOutput{}, err
 			}
 		}
 		src, err := diagram.CheckFile(ctx, t.Entry)
 		if err != nil {
-			return catalog.SiteOutput{}, err
+			return delivery.SiteOutput{}, err
 		}
 		if err := os.MkdirAll(dst, 0o755); err != nil {
-			return catalog.SiteOutput{}, err
+			return delivery.SiteOutput{}, err
 		}
 		outRoot, err := workspace.OpenSafeRoot(dst)
 		if err != nil {
-			return catalog.SiteOutput{}, err
+			return delivery.SiteOutput{}, err
 		}
 		defer outRoot.Close()
 		if err := workspace.AtomicWrite(outRoot, "index.html", diagram.RenderPreviewHTML(src), 0o644); err != nil {
-			return catalog.SiteOutput{}, err
+			return delivery.SiteOutput{}, err
 		}
-		return catalog.SiteOutput{RootDir: dst, EntryFile: filepath.Join(dst, "index.html"), SingleFile: true}, nil
+		return delivery.SiteOutput{RootDir: dst, EntryFile: filepath.Join(dst, "index.html"), SingleFile: true}, nil
 	}
 	if t.Kind == kindMarkdown {
 		dir := t.Path
@@ -69,12 +68,12 @@ func stageTarget(ctx context.Context, t *target, dst string, requireFresh bool) 
 			dir = filepath.Dir(t.Path)
 		}
 		if err := workspace.AssertSafeSiteDirectory(dir); err != nil {
-			return catalog.SiteOutput{}, err
+			return delivery.SiteOutput{}, err
 		}
-		return archive.StageMarkdown(ctx, t.Path, dst)
+		return markdown.StageMarkdown(ctx, t.Path, dst)
 	}
 	if err := checkTarget(ctx, t); err != nil {
-		return catalog.SiteOutput{}, err
+		return delivery.SiteOutput{}, err
 	}
 	var err error
 	if t.Directory {
@@ -82,25 +81,25 @@ func stageTarget(ctx context.Context, t *target, dst string, requireFresh bool) 
 	} else {
 		raw, readErr := readTargetHTML(t.Entry)
 		if readErr != nil {
-			return catalog.SiteOutput{}, readErr
+			return delivery.SiteOutput{}, readErr
 		}
 		if _, checkErr := htmlkit.CheckExternalHTML(t.Entry, raw, false); checkErr != nil {
-			return catalog.SiteOutput{}, checkErr
+			return delivery.SiteOutput{}, checkErr
 		}
 		var localCompanions []string
 		for _, href := range llmskit.AlternateMarkdownHrefs(raw) {
 			if _, isLocal, relErr := llmskit.ResolveLocalCompanionPath(href); relErr != nil {
-				return catalog.SiteOutput{}, fmt.Errorf("%s: invalid markdown companion link %q: %w", t.Entry, href, relErr)
+				return delivery.SiteOutput{}, fmt.Errorf("%s: invalid markdown companion link %q: %w", t.Entry, href, relErr)
 			} else if isLocal {
 				localCompanions = append(localCompanions, href)
 			}
 		}
 		if len(localCompanions) > 0 {
-			return catalog.SiteOutput{}, fmt.Errorf("%s: local relative companions (%s) cannot upload with a single HTML file; deploy the containing folder instead", t.Entry, strings.Join(localCompanions, ", "))
+			return delivery.SiteOutput{}, fmt.Errorf("%s: local relative companions (%s) cannot upload with a single HTML file; deploy the containing folder instead", t.Entry, strings.Join(localCompanions, ", "))
 		}
 		_, err = delivery.StageSingleFile(t.Entry, dst, false)
 	}
-	return catalog.SiteOutput{RootDir: dst, EntryFile: filepath.Join(dst, "index.html")}, err
+	return delivery.SiteOutput{RootDir: dst, EntryFile: filepath.Join(dst, "index.html")}, err
 }
 
 func previewCommand(o Options) *cobra.Command {
@@ -192,18 +191,12 @@ func (o Options) preview(ctx context.Context, t *target, additional string, port
 		}
 		defer os.RemoveAll(parent)
 		current := ""
-		if t.Project != nil && t.Handler != nil && t.Handler.Spec().Compilable {
-			_, exists, owned, _, inspectErr := inspectEntryOwnership(t.Entry, t.Project.Manifest.Kind)
-			if inspectErr == nil && exists && !owned {
-				fmt.Fprintf(o.Err, "Note: serving existing %s as-is (preserved; not overwritten by src/).\n", tui.Line(filepath.Base(t.Entry)))
-			}
-		}
-		stagePreviewSite := func(ctx context.Context) (catalog.SiteOutput, error) {
+		stagePreviewSite := func(ctx context.Context) (delivery.SiteOutput, error) {
 			dir, err := os.MkdirTemp(parent, "site-")
 			if err != nil {
-				return catalog.SiteOutput{}, err
+				return delivery.SiteOutput{}, err
 			}
-			var site catalog.SiteOutput
+			var site delivery.SiteOutput
 			if standalone {
 				raw, readErr := readTargetHTML(t.Entry)
 				if readErr != nil {
@@ -214,9 +207,9 @@ func (o Options) preview(ctx context.Context, t *target, additional string, port
 				if err == nil {
 					_, err = delivery.StageSingleFile(t.Entry, dir, false)
 				}
-				site = catalog.SiteOutput{RootDir: dir, EntryFile: filepath.Join(dir, "index.html")}
+				site = delivery.SiteOutput{RootDir: dir, EntryFile: filepath.Join(dir, "index.html")}
 			} else {
-				site, err = stageTarget(ctx, t, dir, false)
+				site, err = stageTarget(ctx, t, dir)
 			}
 			if err != nil {
 				os.RemoveAll(dir)

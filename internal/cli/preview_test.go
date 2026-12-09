@@ -47,12 +47,12 @@ func awaitLine(t *testing.T, ctx context.Context, lines <-chan string, contains 
 		}
 	}
 }
-func TestPreviewRebuildAndShutdown(t *testing.T) {
+func TestPreviewReloadAndShutdown(t *testing.T) {
 	root := isolated(t)
-	dir := fixture(t, root, "slides")
+	dir := filepath.Join(root, "live-site")
 	put(t, root, "config/themes/calm/THEME.md", "# Calm\nReadable type.\n")
-	succeed(t, root, "init", "--slides", dir, "--theme", "calm")
-	succeed(t, root, "build", dir)
+	succeed(t, root, "init", dir, "--theme", "calm")
+	put(t, dir, "index.html", `<!doctype html><html><head><meta charset="utf-8"><title>Live</title></head><body><h1>Original</h1></body></html>`)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	out := &outputLog{lines: make(chan string, 16)}
@@ -107,23 +107,14 @@ func TestPreviewRebuildAndShutdown(t *testing.T) {
 		}
 	}()
 	awaitLine(t, ctx, events, ": connected")
-	beforeDisk := string(mustRead(t, filepath.Join(dir, "index.html")))
-	put(t, dir, "src/slides.html", `<section><h1>Rebuilt content</h1></section>`)
+	put(t, dir, "index.html", `<!doctype html><html><head><meta charset="utf-8"><title>Live</title></head><body><h1>Updated content</h1></body></html>`)
 	awaitLine(t, ctx, events, "event: reload")
-	if afterDisk := string(mustRead(t, filepath.Join(dir, "index.html"))); afterDisk != beforeDisk {
-		t.Fatal("preview mutated on-disk index.html after src edit")
-	}
-	if strings.Contains(get(), "Rebuilt content") {
-		t.Fatal("preview compiled src/ instead of serving on-disk index.html")
-	}
-	succeed(t, root, "build", dir)
-	awaitLine(t, ctx, events, "event: reload")
-	if !strings.Contains(get(), "Rebuilt content") {
-		t.Fatal("served stale content after explicit build and reload")
+	if !strings.Contains(get(), "Updated content") {
+		t.Fatal("served stale content after disk update and reload")
 	}
 	put(t, dir, "index.html", `<!doctype html><html><head><title>Broken</title><script src="file:///etc/passwd"></script></head><body>Broken</body></html>`)
 	awaitLine(t, ctx, errOut.lines, "Preview:")
-	if !strings.Contains(get(), "Rebuilt content") {
+	if !strings.Contains(get(), "Updated content") {
 		t.Fatal("failed restage replaced last good site")
 	}
 	stream.Body.Close()

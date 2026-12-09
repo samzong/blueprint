@@ -13,7 +13,6 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/samzong/blueprint/internal/catalog"
 	"github.com/samzong/blueprint/internal/delivery"
 	"github.com/samzong/blueprint/internal/tui"
 	"github.com/samzong/blueprint/internal/version"
@@ -108,7 +107,7 @@ type dryRunFile struct {
 
 type dryRunReport struct {
 	Worker     string       `json:"worker"`
-	Kind       string       `json:"kind"`
+	Format     string       `json:"format"`
 	Entry      string       `json:"entry"`
 	SingleFile bool         `json:"singleFile"`
 	Files      []dryRunFile `json:"files"`
@@ -288,7 +287,7 @@ func (o Options) deployTarget(ctx context.Context, cmd *cobra.Command, t *target
 		return nil, false, err
 	}
 	defer os.RemoveAll(stage)
-	site, err := stageTarget(ctx, t, stage, true)
+	site, err := stageTarget(ctx, t, stage)
 	if err != nil {
 		return nil, false, err
 	}
@@ -297,17 +296,10 @@ func (o Options) deployTarget(ctx context.Context, cmd *cobra.Command, t *target
 		if err != nil {
 			return nil, false, err
 		}
-		kindName := string(catalog.KindPage)
-		if t.Project != nil {
-			kindName = string(t.Project.Manifest.Kind)
-		} else if t.Kind == kindMarkdown {
-			kindName = string(catalog.KindDocs)
-		} else if t.Kind == kindSVG {
-			kindName = "svg"
-		}
+		formatName := targetFormatString(t)
 		report := dryRunReport{
 			Worker:     worker,
-			Kind:       kindName,
+			Format:     formatName,
 			Entry:      t.Entry,
 			SingleFile: site.SingleFile,
 			Files:      stagedFiles,
@@ -315,7 +307,7 @@ func (o Options) deployTarget(ctx context.Context, cmd *cobra.Command, t *target
 		if cfg.AsJSON && cmd != nil {
 			return nil, false, printReport(cmd, report)
 		}
-		fmt.Fprintf(o.Out, "Dry run for %s (%s, %d files)\n", tui.Line(worker), kindName, len(stagedFiles))
+		fmt.Fprintf(o.Out, "Dry run for %s (%s, %d files)\n", tui.Line(worker), formatName, len(stagedFiles))
 		for _, f := range stagedFiles {
 			fmt.Fprintf(o.Out, "  %s  %d B  %s\n", tui.Line(f.Path), f.Size, f.SHA256[:12])
 		}
@@ -392,9 +384,9 @@ func (o Options) deployTarget(ctx context.Context, cmd *cobra.Command, t *target
 			return nil, false, err
 		}
 	}
-	if !cfg.NoTrack && (t.Project != nil || t.Directory) {
+	if !cfg.NoTrack && (t.Project != nil || (t.Directory && t.Kind != kindMarkdown)) {
 		if t.Project == nil {
-			if _, err := workspace.RecordProject(t.Path, catalog.KindPage, t.Entry, version.Version, workspace.RecordOptions{}); err != nil {
+			if _, err := workspace.RecordProject(t.Path, t.Entry, version.Version, workspace.RecordOptions{}); err != nil {
 				return nil, false, err
 			}
 		}

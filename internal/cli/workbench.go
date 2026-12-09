@@ -12,7 +12,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
-	"github.com/samzong/blueprint/internal/catalog"
 	"github.com/samzong/blueprint/internal/tui"
 	"github.com/samzong/blueprint/internal/workspace"
 )
@@ -87,10 +86,6 @@ func runWorkbench(ctx context.Context, o Options) error {
 		},
 		New: func() tea.Cmd {
 			return action(func(o Options) (string, error) {
-				kind, err := o.chooseKind(ctx)
-				if err != nil {
-					return "", err
-				}
 				directory := ""
 				form := huh.NewForm(huh.NewGroup(huh.NewInput().Title("Artifact directory").Value(&directory).Validate(func(s string) error {
 					if s == "" {
@@ -102,13 +97,8 @@ func runWorkbench(ctx context.Context, o Options) error {
 					return "", err
 				}
 				dirPath := o.path(directory)
-				if err := o.initArtifact(ctx, kind, dirPath, "", false); err != nil {
+				if err := o.initArtifact(ctx, dirPath, "", false); err != nil {
 					return "", err
-				}
-				if kind != catalog.KindPage {
-					if err := o.buildArtifact(ctx, dirPath, kind, "", "", false); err != nil {
-						return "", err
-					}
 				}
 				return "Created " + directory, nil
 			})
@@ -161,7 +151,7 @@ func runQuickStart(ctx context.Context, o Options) error {
 		return err
 	}
 	targetDir := o.path(strings.TrimSpace(directory))
-	if err := o.initArtifact(ctx, catalog.KindPage, targetDir, "", false); err != nil {
+	if err := o.initArtifact(ctx, targetDir, "", false); err != nil {
 		return err
 	}
 	return runForegroundPreview(ctx, o, targetDir)

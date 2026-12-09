@@ -19,9 +19,8 @@ func TestListWorkbenchPickerSurfaceParity(t *testing.T) {
 	pageDir := fixture(t, root, "page")
 	succeed(t, root, "init", pageDir)
 
-	slidesDir := fixture(t, root, "slides")
-	succeed(t, root, "init", "--slides", slidesDir, "--theme", "brand")
-	succeed(t, root, "build", slidesDir)
+	themedDir := filepath.Join(root, "themed-site")
+	succeed(t, root, "init", themedDir, "--theme", "brand")
 
 	deployedDir := filepath.Join(root, "deployed-app")
 	put(t, deployedDir, "index.html", completeHTML)
@@ -49,12 +48,12 @@ func TestListWorkbenchPickerSurfaceParity(t *testing.T) {
 	}
 
 	listOut := succeed(t, root, "list")
-	for _, want := range []string{"ARTIFACT", "KIND", "URL"} {
+	for _, want := range []string{"ARTIFACT", "THEME", "URL"} {
 		if !strings.Contains(listOut, want) {
 			t.Fatalf("list output missing column %q:\n%s", want, listOut)
 		}
 	}
-	for _, noise := range []string{"THEME", "STATUS"} {
+	for _, noise := range []string{"KIND", "STATUS"} {
 		if strings.Contains(listOut, noise) {
 			t.Fatalf("list output should omit redundant column %q:\n%s", noise, listOut)
 		}
@@ -74,17 +73,17 @@ func TestListWorkbenchPickerSurfaceParity(t *testing.T) {
 	}
 
 	for _, row := range rows {
-		if !strings.Contains(listOut, row.Label()) || !strings.Contains(listOut, row.Kind) {
+		if !strings.Contains(listOut, row.Label()) || !strings.Contains(listOut, row.Theme) {
 			t.Fatalf("list output diverged from row %+v:\n%s", row, listOut)
 		}
 		if row.ListURL() != "" && !strings.Contains(listOut, row.ListURL()) {
 			t.Fatalf("list output missing URL/error %q:\n%s", row.ListURL(), listOut)
 		}
-		if !strings.Contains(workbenchView, row.Label()) || !strings.Contains(workbenchView, row.Kind) {
-			t.Fatalf("workbench missing %q / %q:\n%s", row.Label(), row.Kind, workbenchView)
+		if !strings.Contains(workbenchView, row.Label()) || !strings.Contains(workbenchView, row.Theme) {
+			t.Fatalf("workbench missing %q / %q:\n%s", row.Label(), row.Theme, workbenchView)
 		}
-		if !strings.Contains(pickerView, row.Label()) || !strings.Contains(pickerView, row.Kind) {
-			t.Fatalf("picker missing %q / %q:\n%s", row.Label(), row.Kind, pickerView)
+		if !strings.Contains(pickerView, row.Label()) || !strings.Contains(pickerView, row.Theme) {
+			t.Fatalf("picker missing %q / %q:\n%s", row.Label(), row.Theme, pickerView)
 		}
 	}
 
@@ -104,7 +103,7 @@ func TestThemeListDualModeSurface(t *testing.T) {
 	root := isolated(t)
 
 	emptyPlain := succeed(t, root, "theme", "list")
-	for _, want := range []string{"THEME", "KIND", "MODE", "VERSION", "DESCRIPTION"} {
+	for _, want := range []string{"THEME", "MODE", "VERSION", "DESCRIPTION"} {
 		if !strings.Contains(emptyPlain, want) {
 			t.Fatalf("empty plain theme list missing column %q:\n%s", want, emptyPlain)
 		}
@@ -127,7 +126,6 @@ func TestThemeListDualModeSurface(t *testing.T) {
   "id": "briefing",
   "version": "0.3.0",
   "description": "`+longDesc+`",
-  "kind": "page",
   "mode": "light",
   "palettes": {
     "light": {
@@ -146,9 +144,9 @@ func TestThemeListDualModeSurface(t *testing.T) {
 
 	plainOut := succeed(t, root, "theme", "list")
 	for _, want := range []string{
-		"THEME", "KIND", "MODE", "VERSION", "DESCRIPTION",
-		"briefing (default)", "page", "light", "0.3.0", longDesc,
-		"repo-brand (project)", "all", "1.2.0", "First line Second line",
+		"THEME", "MODE", "VERSION", "DESCRIPTION",
+		"briefing (default)", "light", "0.3.0", longDesc,
+		"repo-brand (project)", "1.2.0", "First line Second line",
 		"minimal-md",
 		"broken", "invalid", "error:",
 	} {

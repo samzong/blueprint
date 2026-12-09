@@ -11,7 +11,6 @@ import (
 type ArtifactRow struct {
 	Summary     workspace.ProjectSummary
 	Name        string
-	Kind        string
 	Theme       string
 	Status      string
 	DisplayPath string
@@ -40,17 +39,9 @@ func ProjectRow(root string, p workspace.ProjectSummary) ArtifactRow {
 		}
 		name = Line(base)
 	}
-	kind := Line(strings.TrimSpace(p.Kind))
-	if kind == "" {
-		if errText != "" {
-			kind = "invalid"
-		} else {
-			kind = "-"
-		}
-	}
-	theme := "default"
+	theme := "-"
 	if errText != "" {
-		theme = "-"
+		theme = "invalid"
 	} else if p.Theme != nil && strings.TrimSpace(*p.Theme) != "" {
 		theme = Line(strings.TrimSpace(*p.Theme))
 	} else if p.CustomStyle {
@@ -74,7 +65,6 @@ func ProjectRow(root string, p workspace.ProjectSummary) ArtifactRow {
 	return ArtifactRow{
 		Summary:     p,
 		Name:        name,
-		Kind:        kind,
 		Theme:       theme,
 		Status:      status,
 		DisplayPath: displayPath,
@@ -188,7 +178,6 @@ func (r ArtifactRow) Matches(filter string) bool {
 	}
 	haystack := strings.ToLower(strings.Join([]string{
 		r.Name,
-		r.Kind,
 		r.Theme,
 		r.Status,
 		r.DisplayPath,

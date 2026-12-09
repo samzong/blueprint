@@ -8,13 +8,12 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/samzong/blueprint/internal/catalog"
 	"github.com/samzong/blueprint/internal/delivery"
 	"github.com/samzong/blueprint/internal/diagram"
 	"github.com/samzong/blueprint/internal/llmskit"
+	"github.com/samzong/blueprint/internal/markdown"
 	"github.com/samzong/blueprint/internal/tui"
 	"github.com/samzong/blueprint/internal/workspace"
-	"github.com/samzong/blueprint/presets/archive"
 	"github.com/spf13/cobra"
 )
 
@@ -109,28 +108,6 @@ func (o Options) exportLLMs(ctx context.Context, t *target, output string) (stri
 			if err != nil {
 				return "", err
 			}
-		} else if t.Project.Manifest.Kind == catalog.KindDocs || t.Project.Manifest.Kind == catalog.KindSlides {
-			data, rerr := readProjectRegularFile(siteRoot, "llms.txt", delivery.MaxStaticAssetBytes)
-			if rerr == nil {
-				if verr := llmskit.ValidateCompanion("llms.txt", data); verr != nil {
-					return "", verr
-				}
-				content = string(data)
-			} else if errors.Is(rerr, os.ErrNotExist) {
-				raw, exists, _, _, inspectErr := inspectEntryOwnership(entryAbs, t.Project.Manifest.Kind)
-				if inspectErr != nil {
-					return "", inspectErr
-				}
-				if !exists {
-					return "", fmt.Errorf("not built: %s does not exist; run \"blueprint build\" first", t.Project.Manifest.Entry)
-				}
-				content, err = llmskit.FromHTML(t.Project.Manifest.Name, raw)
-				if err != nil {
-					return "", err
-				}
-			} else {
-				return "", rerr
-			}
 		} else {
 			raw, err := readTargetHTML(entryAbs)
 			if err != nil {
@@ -172,7 +149,7 @@ func (o Options) exportLLMs(ctx context.Context, t *target, output string) (stri
 			return "", err
 		}
 		defer os.RemoveAll(tmp)
-		if _, err := archive.StageMarkdown(ctx, t.Path, tmp); err != nil {
+		if _, err := markdown.StageMarkdown(ctx, t.Path, tmp); err != nil {
 			return "", err
 		}
 		data, err := readProjectRegularFile(tmp, "llms.txt", delivery.MaxStaticAssetBytes)

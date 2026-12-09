@@ -6,19 +6,17 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/samzong/blueprint/internal/catalog"
 	"github.com/samzong/blueprint/internal/themes"
 	"github.com/samzong/blueprint/internal/tui"
 	"github.com/spf13/cobra"
 )
 
 func themeInitCommand(o Options) *cobra.Command {
-	var kind, mode string
+	var mode string
 	cmd := &cobra.Command{Use: "init <id|dir>", Short: "Create a local Theme Kit", Args: cobra.ExactArgs(1)}
-	cmd.Flags().StringVar(&kind, "kind", "", "Limit the Theme to page, slides, or docs")
 	cmd.Flags().StringVar(&mode, "mode", "light", "Palette mode: light, dark, or both")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		theme, err := themes.Init(o.path(strings.ReplaceAll(args[0], "\\", "/")), catalog.Kind(kind), themes.ThemeMode(mode))
+		theme, err := themes.Init(o.path(strings.ReplaceAll(args[0], "\\", "/")), themes.ThemeMode(mode))
 		if err != nil {
 			return err
 		}
@@ -68,10 +66,6 @@ func (o Options) checkThemes(args []string) (*themes.ThemeCheckReport, error) {
 		entry.ID, entry.Valid, entry.SHA256 = theme.ID, true, &theme.SHA256
 		entry.Version, entry.Description, entry.Mode = theme.Metadata.Version, theme.Metadata.Description, theme.Metadata.Mode
 		entry.HasBrandAssets, entry.HasThemeJSON, entry.Contrast = theme.HasBrandAssets, theme.HasThemeJSON, theme.Contrast
-		if theme.Metadata.Kind != "" {
-			kind := theme.Metadata.Kind
-			entry.Kind = &kind
-		}
 	}
 	return &themes.ThemeCheckReport{Pass: entry.Valid, Themes: []themes.ThemeCheckEntry{entry}}, nil
 }
@@ -97,9 +91,6 @@ func themeSyncCommand(o Options) *cobra.Command {
 			return printReport(cmd, ref)
 		}
 		fmt.Fprintln(o.Out, "Synced Theme:", tui.Line(ref.ID))
-		if target.Project.Manifest.Kind != catalog.KindPage {
-			fmt.Fprintf(o.Out, "Build with: blueprint build %q\n", tui.Line(target.Project.Root))
-		}
 		return nil
 	}
 	return cmd

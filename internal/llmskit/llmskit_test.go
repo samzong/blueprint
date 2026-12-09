@@ -86,34 +86,35 @@ func TestFromSVGTopologyAndFallbackLabels(t *testing.T) {
 	}
 }
 
-func TestFromSlidesIndexFullAndSpeakerNotes(t *testing.T) {
-	idx, full, err := FromSlides(SlidesDeck{
-		Title: "Architecture Talk",
-		Lang:  "en",
-		Date:  "2026-12-09",
-		Locales: []SlidesLocale{
-			{
-				Lang:  "en",
-				Label: "EN",
-				Title: "Architecture Talk",
-				HTML: `<section><h1>Opening</h1><p>Key context for reviewers.</p><aside class="notes"><p>Pause for questions.</p></aside></section>
-<section><h2>Metrics</h2><table><tr><th>Kind</th><th>Output</th></tr><tr><td>slides</td><td>llms.txt</td></tr></table><img src="data:image/png;base64,BBBB" alt="Diagram"></section>`,
-			},
-		},
-	})
+func TestFromHTMLRevealDeckSpeakerNotesAndLocales(t *testing.T) {
+	raw := `<!doctype html><html lang="en"><head><title>Architecture Talk</title></head><body>
+<div class="reveal"><div class="slides">
+  <section><h1>Opening</h1><p>Key context for reviewers.</p><aside class="notes"><p>Pause for questions.</p></aside></section>
+  <section><h2>Metrics</h2><table><tr><th>Format</th><th>Output</th></tr><tr><td>html</td><td>llms.txt</td></tr></table><img src="data:image/png;base64,BBBB" alt="Diagram"></section>
+</div></div>
+<template data-slides-lang="fr" data-slides-title="Discours"><section><h1>Bonjour</h1><aside class="notes">Parler lentement.</aside></section></template>
+</body></html>`
+	md, err := FromHTML("Fallback", []byte(raw))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(idx, "1. Opening") || !strings.Contains(idx, "2. Metrics") || !strings.Contains(idx, "llms-full.txt") {
-		t.Fatalf("unexpected slides index:\n%s", idx)
-	}
-	for _, want := range []string{"## Slide 1: Opening", "### Speaker Notes", "Pause for questions.", "| slides | llms.txt |"} {
-		if !strings.Contains(full, want) {
-			t.Fatalf("missing %q in slides full:\n%s", want, full)
+	for _, want := range []string{
+		"# Architecture Talk",
+		"## Slide 1: Opening",
+		"Key context for reviewers.",
+		"Speaker notes:\nPause for questions.",
+		"## Slide 2: Metrics",
+		"| html | llms.txt |",
+		"## Locale: fr — Discours",
+		"## Slide 1: Bonjour",
+		"Speaker notes:\nParler lentement.",
+	} {
+		if !strings.Contains(md, want) {
+			t.Fatalf("missing %q in Reveal deck markdown:\n%s", want, md)
 		}
 	}
-	if strings.Contains(full, "base64") {
-		t.Fatalf("base64 leaked into slides full:\n%s", full)
+	if strings.Contains(md, "base64") {
+		t.Fatalf("base64 leaked into Reveal deck markdown:\n%s", md)
 	}
 }
 
@@ -136,24 +137,14 @@ func TestFromHTMLGenericContainersAndDirectText(t *testing.T) {
 	}
 }
 
-func TestFromSlidesDirectSectionAndDivText(t *testing.T) {
-	idx, full, err := FromSlides(SlidesDeck{
-		Title: "KPI Talk",
-		Lang:  "en",
-		Locales: []SlidesLocale{
-			{
-				Lang:  "en",
-				Label: "EN",
-				Title: "KPI Talk",
-				HTML:  `<section><div class="stat">42% faster</div></section><section>Second vertical slide</section>`,
-			},
-		},
-	})
+func TestFromHTMLRevealDirectSectionAndDivText(t *testing.T) {
+	raw := `<!doctype html><html><head><title>KPI Talk</title></head><body><div class="reveal"><div class="slides"><section><div class="stat">42% faster</div></section><section>Second vertical slide</section></div></div></body></html>`
+	md, err := FromHTML("Fallback", []byte(raw))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(idx, "42% faster") || !strings.Contains(full, "42% faster") || !strings.Contains(full, "Second vertical slide") {
-		t.Fatalf("missing direct container text in slides extraction:\nidx=%s\nfull=%s", idx, full)
+	if !strings.Contains(md, "42% faster") || !strings.Contains(md, "Second vertical slide") {
+		t.Fatalf("missing direct container text in Reveal deck extraction:\n%s", md)
 	}
 }
 

@@ -265,10 +265,6 @@ func checkThemeInStore(store *os.Root, storeDir, id string, scope ThemeScope) Th
 	check.Valid, check.SHA256 = true, &validated.SHA256
 	check.Mode, check.Description, check.Contrast, check.Version = validated.Metadata.Mode, validated.Metadata.Description, validated.Contrast, validated.Metadata.Version
 	check.HasBrandAssets, check.HasThemeJSON = validated.HasBrandAssets, validated.HasThemeJSON
-	if validated.Metadata.Kind != "" {
-		k := validated.Metadata.Kind
-		check.Kind = &k
-	}
 	return check
 }
 
@@ -402,10 +398,6 @@ func ListThemes(workingDir string) ([]ThemeListEntry, error) {
 		if check.Mode != "" {
 			mode := string(check.Mode)
 			entry.Mode = &mode
-		}
-		if check.Kind != nil {
-			k := string(*check.Kind)
-			entry.Kind = &k
 		}
 		entries = append(entries, entry)
 	}

@@ -46,7 +46,6 @@ type ThemeListEntry struct {
 	ID             string     `json:"id"`
 	Scope          ThemeScope `json:"scope,omitempty"`
 	Mode           *string    `json:"mode"`
-	Kind           *string    `json:"kind,omitempty"`
 	SHA256         *string    `json:"sha256"`
 	Valid          bool       `json:"valid"`
 }

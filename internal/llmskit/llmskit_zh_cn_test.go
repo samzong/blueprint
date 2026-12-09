@@ -22,17 +22,11 @@ func TestChineseExtractionAcrossHTMLSVGAndSlides(t *testing.T) {
 		t.Fatalf("unexpected Chinese SVG markdown:\n%s", svgMD)
 	}
 
-	idx, full, err := FromSlides(SlidesDeck{
-		Title: "产品发布演讲",
-		Lang:  "zh-CN",
-		Locales: []SlidesLocale{
-			{Lang: "zh-CN", Label: "中文", Title: "产品发布演讲", HTML: `<section><h1>核心价值</h1><p>零构建依赖</p><aside class="notes"><p>强调单二进制优势</p></aside></section>`},
-		},
-	})
+	deckMD, err := FromHTML("产品发布演讲", []byte(`<!doctype html><html lang="zh-CN"><head><title>产品发布演讲</title></head><body><div class="reveal"><div class="slides"><section><h1>核心价值</h1><p>零构建依赖</p><aside class="notes"><p>强调单二进制优势</p></aside></section></div></div></body></html>`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(idx, "1. 核心价值") || !strings.Contains(full, "强调单二进制优势") {
-		t.Fatalf("unexpected Chinese slides markdown:\n%s\n---\n%s", idx, full)
+	if !strings.Contains(deckMD, "## Slide 1: 核心价值") || !strings.Contains(deckMD, "强调单二进制优势") {
+		t.Fatalf("unexpected Chinese Reveal deck markdown:\n%s", deckMD)
 	}
 }

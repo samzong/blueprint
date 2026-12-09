@@ -27,52 +27,28 @@ func dryRunPaths(t *testing.T, raw string) []string {
 	return out
 }
 
-func TestSlidesDualNativeCompanionsAndFaultInjection(t *testing.T) {
+func TestRevealDeckExportLLMsWithSpeakerNotes(t *testing.T) {
 	root := isolated(t)
 	dir := filepath.Join(root, "talk")
-	succeed(t, root, "init", "--slides", dir, "--no-theme")
-	put(t, dir, "src/slides.html", `<section><h1>System Overview</h1><p>Static single binary.</p><aside class="notes"><p>Mention zero Node runtime.</p></aside></section>
-<section><h2>Benchmarks</h2><table><tr><th>Metric</th><th>Value</th></tr><tr><td>Cold start</td><td>12ms</td></tr></table></section>`)
-	succeed(t, root, "build", dir)
+	succeed(t, root, "init", dir, "--no-theme")
+	put(t, dir, "index.html", `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>System Overview</title><link rel="alternate" type="text/markdown" href="./llms.txt"></head><body>
+<div class="reveal"><div class="slides">
+  <section><h1>System Overview</h1><p>Static single binary.</p><aside class="notes"><p>Mention zero Node runtime.</p></aside></section>
+  <section><h2>Benchmarks</h2><table><tr><th>Metric</th><th>Value</th></tr><tr><td>Cold start</td><td>12ms</td></tr></table></section>
+</div></div></body></html>`)
+	succeed(t, root, "export", dir, "--format", "llms")
 	succeed(t, root, "check", dir)
 
-	htmlOut := string(mustRead(t, filepath.Join(dir, "index.html")))
-	if !strings.Contains(htmlOut, `rel="alternate" type="text/markdown" title="LLMs Summary" href="./llms.txt"`) || !strings.Contains(htmlOut, `href="./llms-full.txt"`) {
-		t.Fatalf("slides index.html missing alternate markdown links")
-	}
-	llmsIdx := string(mustRead(t, filepath.Join(dir, "llms.txt")))
-	llmsFull := string(mustRead(t, filepath.Join(dir, "llms-full.txt")))
-	if !strings.Contains(llmsIdx, "1. System Overview") || !strings.Contains(llmsIdx, "2. Benchmarks") {
-		t.Fatalf("unexpected slides llms.txt:\n%s", llmsIdx)
-	}
-	if !strings.Contains(llmsFull, "Mention zero Node runtime.") || !strings.Contains(llmsFull, "| Cold start | 12ms |") {
-		t.Fatalf("unexpected slides llms-full.txt:\n%s", llmsFull)
+	llmsOut := string(mustRead(t, filepath.Join(dir, "llms.txt")))
+	for _, want := range []string{"## Slide 1: System Overview", "Speaker notes:\nMention zero Node runtime.", "## Slide 2: Benchmarks", "| Cold start | 12ms |"} {
+		if !strings.Contains(llmsOut, want) {
+			t.Fatalf("unexpected Reveal deck llms.txt missing %q:\n%s", want, llmsOut)
+		}
 	}
 
 	paths := dryRunPaths(t, succeed(t, root, "deploy", dir, "--dry-run", "--json"))
-	if strings.Join(paths, ",") != "index.html,llms-full.txt,llms.txt" {
-		t.Fatalf("expected slides dry-run to stage index.html + companions only, got %v", paths)
-	}
-
-	put(t, dir, "llms.txt", "# Hand edited companion\n")
-	if code, _, errOut := runCLI(t, root, "build", dir); code == 0 || !strings.Contains(errOut, "refusing to overwrite modified llms.txt") {
-		t.Fatalf("expected build to refuse overwriting modified slides llms.txt, got code=%d err=%q", code, errOut)
-	}
-	if code, _, errOut := runCLI(t, root, "check", dir); code == 0 || !strings.Contains(errOut, "llms.txt was modified") {
-		t.Fatalf("expected check to fail on modified slides llms.txt, got code=%d err=%q", code, errOut)
-	}
-}
-
-func TestDocsAlternateMarkdownDiscovery(t *testing.T) {
-	root := isolated(t)
-	dir := filepath.Join(root, "handbook")
-	succeed(t, root, "init", "--docs", dir, "--no-theme")
-	succeed(t, root, "build", dir)
-	succeed(t, root, "check", dir)
-
-	htmlOut := string(mustRead(t, filepath.Join(dir, "index.html")))
-	if !strings.Contains(htmlOut, `rel="alternate" type="text/markdown" title="LLMs Summary" href="./llms.txt"`) || !strings.Contains(htmlOut, `href="./llms-full.txt"`) {
-		t.Fatalf("docs index.html missing alternate markdown links")
+	if strings.Join(paths, ",") != "index.html,llms.txt" {
+		t.Fatalf("expected dry-run to stage index.html + llms.txt, got %v", paths)
 	}
 }
 
@@ -198,11 +174,9 @@ func TestExportLLMsSecurityBoundariesAndRegressions(t *testing.T) {
 		t.Fatalf("expected invalid format error to mention llms, got code=%d err=%q", code, errOut)
 	}
 
-	docsDir := filepath.Join(root, "docs-code-examples")
-	succeed(t, root, "init", "--docs", docsDir, "--no-theme")
-	put(t, docsDir, "src/docs/security.md", "# Security\n\nNever link `file://` paths or `{{version}}`.\n\n```html\n<img src=\"file:///etc/passwd\">\n```\n")
-	succeed(t, root, "build", docsDir)
-	succeed(t, root, "check", docsDir)
+	mdDir := filepath.Join(root, "docs-code-examples")
+	put(t, mdDir, "security.md", "# Security\n\nNever link `file://` paths or `{{version}}`.\n\n```html\n<img src=\"file:///etc/passwd\">\n```\n")
+	succeed(t, root, "check", mdDir)
 
 	unmanagedDir := filepath.Join(root, "unmanaged")
 	unmanagedHTML := filepath.Join(unmanagedDir, "index.html")

@@ -12,8 +12,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-
-	"github.com/samzong/blueprint/internal/catalog"
 )
 
 const ManifestFilename = ".blueprint.json"
@@ -41,15 +39,13 @@ type ThemeRef struct {
 }
 
 type Manifest struct {
-	SchemaVersion int          `json:"schemaVersion"`
-	ProjectID     string       `json:"projectId"`
-	Name          string       `json:"name"`
-	Entry         string       `json:"entry"`
-	CreatedWith   string       `json:"createdWith"`
-	Kind          catalog.Kind `json:"kind,omitempty"`
-	LegacyPreset  string       `json:"preset,omitempty"`
-	Deployment    *Deployment  `json:"deployment"`
-	Theme         *ThemeRef    `json:"theme,omitempty"`
+	SchemaVersion int         `json:"schemaVersion"`
+	ProjectID     string      `json:"projectId"`
+	Name          string      `json:"name"`
+	Entry         string      `json:"entry"`
+	CreatedWith   string      `json:"createdWith"`
+	Deployment    *Deployment `json:"deployment"`
+	Theme         *ThemeRef   `json:"theme,omitempty"`
 }
 
 type FoundProject struct {
@@ -98,23 +94,6 @@ func normalizeManifest(m *Manifest) error {
 	}
 	if !filepath.IsLocal(filepath.FromSlash(m.Entry)) {
 		return fmt.Errorf("project entry must stay inside the project")
-	}
-	if m.Kind != "" {
-		if !catalog.IsValidKind(string(m.Kind)) {
-			return fmt.Errorf("invalid blueprint project metadata")
-		}
-		if m.LegacyPreset != "" {
-			normalized, ok := catalog.NormalizeLegacyPreset(m.LegacyPreset)
-			if !ok || normalized != m.Kind {
-				return fmt.Errorf("invalid blueprint project metadata")
-			}
-		}
-	} else {
-		normalized, ok := catalog.NormalizeLegacyPreset(m.LegacyPreset)
-		if !ok {
-			return fmt.Errorf("invalid blueprint project metadata")
-		}
-		m.Kind = normalized
 	}
 	if m.Theme != nil {
 		if err := ValidateThemeRef(m.Theme); err != nil {
@@ -176,7 +155,7 @@ func ResolveEffectiveSite(projectRoot string, manifest *Manifest) (string, strin
 		entryRel = filepath.ToSlash(manifest.Entry)
 	}
 	defaultAbs := filepath.Join(projectRoot, filepath.FromSlash(entryRel))
-	if manifest == nil || manifest.Kind != catalog.KindPage || entryRel != "index.html" {
+	if manifest == nil || entryRel != "index.html" {
 		return projectRoot, entryRel, defaultAbs, nil
 	}
 	root, err := OpenSafeRoot(projectRoot)
@@ -210,7 +189,6 @@ func WriteManifest(projectRoot string, manifest *Manifest) error {
 	if err := normalizeManifest(&persisted); err != nil {
 		return err
 	}
-	persisted.LegacyPreset = ""
 	if manifest.Deployment != nil {
 		deployment := *manifest.Deployment
 		deployment.Credentials = nil
@@ -260,10 +238,7 @@ func FindProject(target string) (*FoundProject, error) {
 	}
 }
 
-func RecordProject(projectRoot string, kind catalog.Kind, entry, createdWith string, options ...RecordOptions) (*Manifest, error) {
-	if !catalog.IsValidKind(string(kind)) {
-		return nil, fmt.Errorf("invalid blueprint project metadata")
-	}
+func RecordProject(projectRoot, entry, createdWith string, options ...RecordOptions) (*Manifest, error) {
 	root, err := filepath.Abs(projectRoot)
 	if err != nil {
 		return nil, err
@@ -280,9 +255,6 @@ func RecordProject(projectRoot string, kind catalog.Kind, entry, createdWith str
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
-	if manifest != nil && manifest.Kind != kind {
-		return nil, fmt.Errorf("%s: kind is %s, not %s", ManifestFilename, manifest.Kind, kind)
-	}
 	if manifest != nil && manifest.Deployment != nil && manifest.Deployment.Credentials != nil {
 		return nil, fmt.Errorf("legacy deployment credentials must be migrated before updating the project (run \"blueprint deploy\")")
 	}
@@ -292,7 +264,6 @@ func RecordProject(projectRoot string, kind catalog.Kind, entry, createdWith str
 			SchemaVersion: SchemaVersion,
 			ProjectID:     fmt.Sprintf("%s-%s-4%s-a%s-%s", id[:8], id[8:12], id[13:16], id[17:20], id[20:]),
 			Name:          filepath.Base(root),
-			Kind:          kind,
 			CreatedWith:   createdWith,
 		}
 	}

@@ -13,7 +13,7 @@ func (r *pageRunner) runPass(viewport string, width int, mode, locale, slide, do
 	cfg := map[string]any{
 		"viewportWidth":           width,
 		"mode":                    mode,
-		"checkCollapsedLandmarks": r.spec.Kind != "slides" && r.spec.Kind != "svg",
+		"checkCollapsedLandmarks": !r.deckMode && r.spec.Format != "svg",
 	}
 	cfgJSON, err := json.Marshal(cfg)
 	if err != nil {
@@ -41,7 +41,7 @@ func (r *pageRunner) runPass(viewport string, width int, mode, locale, slide, do
 	}
 	domOut.SupportsDarkMedia = themeOut.SupportsDarkMedia
 
-	if domOut.Overflows && r.spec.Kind != "slides" {
+	if domOut.Overflows && !r.deckMode {
 		sel := "html"
 		actual := fmt.Sprintf("scrollWidth=%dpx", domOut.PageWidth)
 		if domOut.OverflowCulprit != nil {
@@ -156,7 +156,7 @@ func (r *pageRunner) runPass(viewport string, width int, mode, locale, slide, do
 	svgCfgJSON, _ := json.Marshal(map[string]any{
 		"viewportWidth":   width,
 		"mode":            mode,
-		"isStandaloneSVG": r.spec.Kind == "svg",
+		"isStandaloneSVG": r.spec.Format == "svg",
 	})
 	var svgOut svgProbeOutput
 	if err := r.evalIsolated("("+probeSVGScript+")("+string(svgCfgJSON)+")", &svgOut); err != nil {

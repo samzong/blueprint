@@ -238,6 +238,9 @@ func FromHTML(titleFallback string, htmlBytes []byte) (string, error) {
 	if root == nil {
 		root = doc
 	}
+	if slidesRoot := findRevealSlidesContainer(root); slidesRoot != nil {
+		return renderRevealDeck(doc, slidesRoot, title), nil
+	}
 
 	var blocks []string
 	renderBlocks(root, &blocks, 0)

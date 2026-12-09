@@ -207,12 +207,4 @@ func TestProjectScopedThemesLifecycle(t *testing.T) {
 		t.Fatal("theme sync did not update from .blueprint/themes")
 	}
 	c.run(t, true, "check", "page")
-
-	put(t, c.root, "deck/src/slides.json", `{"title":"Scoped Deck","theme":"repo-brand"}`)
-	put(t, c.root, "deck/src/slides.html", "<section><h1>Scoped</h1></section>")
-	c.run(t, true, "init", "--slides", "deck")
-	c.run(t, true, "build", "deck")
-	if !strings.Contains(read(t, c.root, "deck/index.html"), "--bp-accent:#003399") {
-		t.Fatal("slides build did not resolve project-scoped theme")
-	}
 }

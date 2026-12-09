@@ -203,7 +203,7 @@ func TestLegacyPresetProjectsRemainFirstClass(t *testing.T) {
 		t.Fatalf("expected 3 legacy deployed projects, got %d:\n%s", len(deployed), listRaw)
 	}
 	for _, p := range deployed {
-		if p.Error != "" || !p.Deployed || p.Kind != "page" {
+		if p.Error != "" || !p.Deployed {
 			t.Fatalf("unexpected legacy project summary: %+v", p)
 		}
 	}

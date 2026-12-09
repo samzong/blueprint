@@ -4,7 +4,7 @@ BINDIR          ?= $(if $(GOBIN),$(GOBIN),$(or $(GOPATH),$(HOME)/go)/bin)
 COMPLETIONS_DIR ?= $(HOME)/.zsh/completions
 VERSION         ?=
 LDFLAGS         := -s -w $(if $(VERSION),-X github.com/samzong/blueprint/internal/version.Version=$(VERSION),)
-GO_PATHS        := embed.go cmd internal presets e2e
+GO_PATHS        := embed.go cmd internal e2e
 
 BOLD  := \033[1m
 CYAN  := \033[36m
@@ -101,7 +101,7 @@ clean: ## Remove build artifacts
 .PHONY: help
 
 help: ## Show available targets
-	@awk 'BEGIN {FS = ":.*## "; printf "\n$(BOLD)blueprint$(RESET) — validate, preview, build, and publish static web Artifacts\n"} \
+	@awk 'BEGIN {FS = ":.*## "; printf "\n$(BOLD)blueprint$(RESET) — validate, preview, and publish static web Artifacts\n"} \
 		/^# ── / {n = $$0; gsub(/(^# ── | (─)+$$)/, "", n); printf "\n$(BOLD)%s$(RESET)\n", n} \
 		/^[a-zA-Z0-9_-]+:.*## / {printf "  $(CYAN)make %-15s$(RESET) %s\n", $$1, $$2} \
 		END {printf "\n"}' $(MAKEFILE_LIST)
