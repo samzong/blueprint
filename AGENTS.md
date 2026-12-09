@@ -7,9 +7,10 @@
 
 ## Live architecture diagram
 
-- `docs/architecture/live/blueprint.mmd` is the system-boundary source of truth.
-- Any change that alters Skill ↔ CLI ownership, Preset/Theme catalog boundaries, compiler/validator/chrome ownership, `.blueprint.json`, or the preview/deploy path MUST update that diagram in the same change.
-- A change that alters the architecture but leaves the diagram stale is incomplete. See `docs/architecture/live/README.md`.
+- `docs/architecture/live/blueprint.mmd` is the canonical system-boundary map. Code and `CONTEXT.md` own CLI flags, schemas, libraries, and limits.
+- Update `docs/architecture/live/blueprint.mmd` in the same change only when durable ownership, persistence, trust, or delivery boundaries change.
+- Replace or regroup existing nodes before adding new ones. Keep L0 within `12` nodes, `16` edges, natural width `<= 1100px`, height `<= 1400px`, at most `3` rendered lines per node, and labels on at most half of all edges.
+- Do not append CLI flags, library inventories, numeric constants, or subcommand lists to `blueprint.mmd`. See `docs/architecture/live/README.md`.
 
 ## Localization
 
