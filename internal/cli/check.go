@@ -280,7 +280,7 @@ func checkCommand(o Options) *cobra.Command {
 			}
 		}
 		if err != nil {
-			if rendered && asJSON {
+			if asJSON {
 				_ = printReport(cmd, checkReport{
 					Pass:     false,
 					Kind:     checkReportKindString(t),
@@ -308,6 +308,20 @@ func checkCommand(o Options) *cobra.Command {
 		if rendered {
 			spec, cleanup, prepErr := prepareRenderedTarget(cmd.Context(), t, timeout)
 			if prepErr != nil {
+				if asJSON {
+					_ = printReport(cmd, checkReport{
+						Pass:     false,
+						Kind:     checkReportKindString(t),
+						Entry:    t.Entry,
+						Status:   "static-error",
+						Rendered: "skipped",
+						Diagnostics: []render.Diagnostic{{
+							Code:     "static-check-failed",
+							Severity: "error",
+							Message:  prepErr.Error(),
+						}},
+					})
+				}
 				return prepErr
 			}
 			defer cleanup()
