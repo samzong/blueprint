@@ -171,3 +171,44 @@ func TestSVGAndStandaloneExportLLMsAndCopyForAI(t *testing.T) {
 		t.Fatal("loose Markdown export --format llms missing heading")
 	}
 }
+
+func TestExportLLMsSecurityBoundariesAndRegressions(t *testing.T) {
+	root := isolated(t)
+
+	outside := t.TempDir()
+	put(t, outside, "sub/secret.html", `<!doctype html><html><head><title>Secret</title></head><body><h1>Top Secret</h1></body></html>`)
+	proj := filepath.Join(root, "symlink-proj")
+	if err := os.MkdirAll(proj, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(proj, "link")); err != nil {
+		t.Fatal(err)
+	}
+	put(t, proj, ".blueprint.json", `{"schemaVersion":1,"projectId":"p1","name":"symlink-proj","entry":"link/sub/secret.html","createdWith":"0.4.0","kind":"page","deployment":null}`)
+	if code, _, errOut := runCLI(t, root, "export", proj, "--format", "llms"); code == 0 || !strings.Contains(errOut, "symbolic link") {
+		t.Fatalf("expected export --format llms to reject symlinked entry dir, got code=%d err=%q", code, errOut)
+	}
+
+	pageDir := filepath.Join(root, "protect-page")
+	succeed(t, root, "init", pageDir, "--no-theme")
+	if code, _, errOut := runCLI(t, root, "export", pageDir, "--format", "llms", "--output", filepath.Join(pageDir, "index.html")); code == 0 || !strings.Contains(errOut, "refusing to overwrite source file") {
+		t.Fatalf("expected export --format llms to refuse overwriting index.html, got code=%d err=%q", code, errOut)
+	}
+	if code, _, errOut := runCLI(t, root, "export", pageDir, "--format", "bogus"); code == 0 || !strings.Contains(errOut, "svg, png, or llms") {
+		t.Fatalf("expected invalid format error to mention llms, got code=%d err=%q", code, errOut)
+	}
+
+	docsDir := filepath.Join(root, "docs-code-examples")
+	succeed(t, root, "init", "--docs", docsDir, "--no-theme")
+	put(t, docsDir, "src/docs/security.md", "# Security\n\nNever link `file://` paths or `{{version}}`.\n\n```html\n<img src=\"file:///etc/passwd\">\n```\n")
+	succeed(t, root, "build", docsDir)
+	succeed(t, root, "check", docsDir)
+
+	unmanagedDir := filepath.Join(root, "unmanaged")
+	unmanagedHTML := filepath.Join(unmanagedDir, "index.html")
+	put(t, unmanagedDir, "index.html", `<!doctype html><html><head><title>Standalone</title><link rel="alternate" type="text/markdown" href="./llms.txt"></head><body><h1>Standalone</h1></body></html>`)
+	put(t, unmanagedDir, "llms.txt", "# Standalone\n")
+	if code, _, errOut := runCLI(t, root, "deploy", unmanagedHTML, "--dry-run"); code == 0 || !strings.Contains(errOut, "local relative companions") {
+		t.Fatalf("expected unmanaged single-file deploy with local companion link to fail, got code=%d err=%q", code, errOut)
+	}
+}

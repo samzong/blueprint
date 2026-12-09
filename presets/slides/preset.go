@@ -150,7 +150,7 @@ func (Handler) Check(ctx catalog.CheckContext) error {
 		for _, companion := range []string{"llms.txt", "llms-full.txt"} {
 			data, err := workspace.ReadRegularFile(outRoot, companion, 0)
 			if err != nil {
-				return fmt.Errorf("slides: missing or unreadable %s: %w", companion, err)
+				return fmt.Errorf("slides: missing or unreadable %s; rebuild with blueprint build: %w", companion, err)
 			}
 			if err := llmskit.ValidateCompanion(companion, data); err != nil {
 				return fmt.Errorf("slides: %w", err)

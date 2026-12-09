@@ -117,6 +117,68 @@ func TestFromSlidesIndexFullAndSpeakerNotes(t *testing.T) {
 	}
 }
 
+func TestFromHTMLGenericContainersAndDirectText(t *testing.T) {
+	raw := `<!doctype html><html><head><title>KPI Dashboard</title></head><body>
+  <div class="kpi">Revenue grew 40% <strong>YoY</strong></div>
+  <dl><dt>ARR</dt><dd>$12.4M</dd></dl>
+  <figure><figcaption>Quarterly trend</figcaption></figure>
+  <details><summary>Methodology</summary><div>Measured weekly</div></details>
+  <section>Direct section copy</section>
+</body></html>`
+	md, err := FromHTML("Fallback", []byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Revenue grew 40% YoY", "ARR", "$12.4M", "Quarterly trend", "Methodology", "Measured weekly", "Direct section copy"} {
+		if !strings.Contains(md, want) {
+			t.Fatalf("missing %q in generic container extraction:\n%s", want, md)
+		}
+	}
+}
+
+func TestFromSlidesDirectSectionAndDivText(t *testing.T) {
+	idx, full, err := FromSlides(SlidesDeck{
+		Title: "KPI Talk",
+		Lang:  "en",
+		Locales: []SlidesLocale{
+			{
+				Lang:  "en",
+				Label: "EN",
+				Title: "KPI Talk",
+				HTML:  `<section><div class="stat">42% faster</div></section><section>Second vertical slide</section>`,
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(idx, "42% faster") || !strings.Contains(full, "42% faster") || !strings.Contains(full, "Second vertical slide") {
+		t.Fatalf("missing direct container text in slides extraction:\nidx=%s\nfull=%s", idx, full)
+	}
+}
+
+func TestValidateCompanionAllowsCodeBlocksAndInlineBackticks(t *testing.T) {
+	valid := []string{
+		"# Docs\n\nNever use `file://` URLs or `{{version}}` in output.\n",
+		"# Docs\n\n```html\n<img src=\"file:///etc/passwd\">\n<p>{{title}}</p>\n```\n",
+		"# Docs\n\n~~~markdown\nfile:///tmp/example and __PROJECT_TITLE__\n~~~\n",
+	}
+	for _, doc := range valid {
+		if err := ValidateCompanion("llms.txt", []byte(doc)); err != nil {
+			t.Fatalf("expected valid markdown with code examples to pass, got %v for:\n%s", err, doc)
+		}
+	}
+}
+
+func TestResolveLocalCompanionPathRejectsNetworkPrefix(t *testing.T) {
+	for _, raw := range []string{"//example.com/llms.txt", `\\host\share\llms.txt`, "https://example.com/llms.txt"} {
+		_, isLocal, err := ResolveLocalCompanionPath(raw)
+		if err != nil || isLocal {
+			t.Fatalf("expected %q to be treated as non-local, got isLocal=%v err=%v", raw, isLocal, err)
+		}
+	}
+}
+
 func TestValidateCompanionRejectsBadInputs(t *testing.T) {
 	if err := ValidateCompanion("llms.txt", []byte("# Valid\n\n```go\n{{ .Title }}\n```\n")); err != nil {
 		t.Fatalf("valid markdown with fenced template failed: %v", err)

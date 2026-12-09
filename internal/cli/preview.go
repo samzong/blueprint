@@ -14,6 +14,7 @@ import (
 	"github.com/samzong/blueprint/internal/delivery"
 	"github.com/samzong/blueprint/internal/diagram"
 	"github.com/samzong/blueprint/internal/htmlkit"
+	"github.com/samzong/blueprint/internal/llmskit"
 	"github.com/samzong/blueprint/internal/themes"
 	"github.com/samzong/blueprint/internal/tui"
 	"github.com/samzong/blueprint/internal/workspace"
@@ -85,6 +86,17 @@ func stageTarget(ctx context.Context, t *target, dst string, requireFresh bool) 
 		}
 		if _, checkErr := htmlkit.CheckExternalHTML(t.Entry, raw, false); checkErr != nil {
 			return catalog.SiteOutput{}, checkErr
+		}
+		var localCompanions []string
+		for _, href := range llmskit.AlternateMarkdownHrefs(raw) {
+			if _, isLocal, relErr := llmskit.ResolveLocalCompanionPath(href); relErr != nil {
+				return catalog.SiteOutput{}, fmt.Errorf("%s: invalid markdown companion link %q: %w", t.Entry, href, relErr)
+			} else if isLocal {
+				localCompanions = append(localCompanions, href)
+			}
+		}
+		if len(localCompanions) > 0 {
+			return catalog.SiteOutput{}, fmt.Errorf("%s: local relative companions (%s) cannot upload with a single HTML file; deploy the containing folder instead", t.Entry, strings.Join(localCompanions, ", "))
 		}
 		_, err = delivery.StageSingleFile(t.Entry, dst, false)
 	}

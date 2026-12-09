@@ -236,9 +236,31 @@ func extractSingleSlide(sec *xnethtml.Node) parsedSlide {
 				return
 			}
 		}
-		for c := n.FirstChild; c != nil; c = c.NextSibling {
-			walk(c)
+		var inlineBuf strings.Builder
+		flushInline := func() {
+			txt := collapseSpace(inlineBuf.String())
+			inlineBuf.Reset()
+			if txt != "" {
+				if summary == "" {
+					summary = truncateText(txt, 120)
+				}
+				bodyBlocks = append(bodyBlocks, txt)
+			}
 		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			if shouldSkipNode(c) {
+				continue
+			}
+			if c.Type == xnethtml.ElementNode && isBlockTag(strings.ToLower(c.Data)) {
+				flushInline()
+				walk(c)
+				continue
+			}
+			if c.Type == xnethtml.TextNode || c.Type == xnethtml.ElementNode {
+				inlineBuf.WriteString(renderInline(c))
+			}
+		}
+		flushInline()
 	}
 	walk(sec)
 

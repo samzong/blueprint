@@ -133,7 +133,7 @@ func RenderPreviewHTML(src Source) []byte {
 		llmsMD = "# " + src.Title + "\n"
 	}
 	llmsJSONBytes, _ := json.Marshal(llmsMD)
-	llmsJSON := strings.ReplaceAll(strings.ReplaceAll(string(llmsJSONBytes), "\u2028", `\u2028`), "\u2029", `\u2029`)
+	llmsJSON := string(llmsJSONBytes)
 	var b strings.Builder
 	b.WriteString("<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"UTF-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n<link rel=\"icon\" href=\"data:,\">\n<title>")
 	b.WriteString(html.EscapeString(src.Title))

@@ -215,13 +215,17 @@ func exportCommand(o Options) *cobra.Command {
 			}
 		}
 		normalizedFormat := strings.ToLower(strings.TrimSpace(format))
-		if normalizedFormat == "llms" {
+		switch normalizedFormat {
+		case "llms":
 			exported, err := o.exportLLMs(cmd.Context(), t, output)
 			if err != nil {
 				return err
 			}
 			fmt.Fprintln(o.Out, "Exported", tui.Line(exported))
 			return nil
+		case "svg", "png":
+		default:
+			return fmt.Errorf("unsupported export format %q: expected svg, png, or llms", format)
 		}
 		targetPath := t.Path
 		if t.Project != nil {
@@ -258,18 +262,23 @@ func exportCommand(o Options) *cobra.Command {
 
 func (o Options) exportLLMs(ctx context.Context, t *target, output string) (string, error) {
 	var (
-		content    string
-		defaultOut string
-		baseRoot   string
+		content        string
+		defaultOut     string
+		baseRoot       string
+		protectedPaths []string
 	)
 	switch {
 	case t.Project != nil:
-		siteRoot, _, entryAbs, err := workspace.ResolveEffectiveSite(t.Project.Root, &t.Project.Manifest)
+		siteRoot, entryRel, entryAbs, err := workspace.ResolveEffectiveSite(t.Project.Root, &t.Project.Manifest)
 		if err != nil {
+			return "", err
+		}
+		if _, err := validateManagedEntryPath(siteRoot, entryRel); err != nil {
 			return "", err
 		}
 		baseRoot = siteRoot
 		defaultOut = filepath.Join(siteRoot, "llms.txt")
+		protectedPaths = append(protectedPaths, entryAbs, filepath.Join(t.Project.Root, workspace.ManifestFilename))
 		if strings.EqualFold(filepath.Ext(entryAbs), ".svg") {
 			src, err := diagram.CheckFile(ctx, entryAbs)
 			if err != nil {
@@ -316,6 +325,7 @@ func (o Options) exportLLMs(ctx context.Context, t *target, output string) (stri
 		if err != nil {
 			return "", err
 		}
+		protectedPaths = append(protectedPaths, t.Entry)
 		content, err = llmskit.FromSVG(src.Title, []byte(src.SVG))
 		if err != nil {
 			return "", err
@@ -331,6 +341,7 @@ func (o Options) exportLLMs(ctx context.Context, t *target, output string) (stri
 		dir := t.Path
 		if !t.Directory {
 			dir = filepath.Dir(t.Path)
+			protectedPaths = append(protectedPaths, t.Entry)
 		}
 		if err := workspace.AssertSafeSiteDirectory(dir); err != nil {
 			return "", err
@@ -360,6 +371,7 @@ func (o Options) exportLLMs(ctx context.Context, t *target, output string) (stri
 		if err != nil {
 			return "", err
 		}
+		protectedPaths = append(protectedPaths, t.Entry)
 		fallback := strings.TrimSuffix(filepath.Base(t.Entry), filepath.Ext(t.Entry))
 		content, err = llmskit.FromHTML(fallback, raw)
 		if err != nil {
@@ -374,6 +386,9 @@ func (o Options) exportLLMs(ctx context.Context, t *target, output string) (stri
 		}
 	}
 
+	if err := llmskit.ValidateCompanion("llms.txt", []byte(content)); err != nil {
+		return "", err
+	}
 	outPath := defaultOut
 	if output != "" {
 		var err error
@@ -384,7 +399,7 @@ func (o Options) exportLLMs(ctx context.Context, t *target, output string) (stri
 	} else if info, lerr := os.Lstat(outPath); lerr == nil && info.Mode()&os.ModeSymlink != 0 {
 		return "", fmt.Errorf("output must not be a symbolic link: %s", outPath)
 	}
-	if err := llmskit.ValidateCompanion(filepath.Base(outPath), []byte(content)); err != nil {
+	if err := assertNotOverwritingProtected(outPath, protectedPaths, t.Project); err != nil {
 		return "", err
 	}
 	if err := os.MkdirAll(filepath.Dir(outPath), 0o755); err != nil {
@@ -399,4 +414,46 @@ func (o Options) exportLLMs(ctx context.Context, t *target, output string) (stri
 		return "", err
 	}
 	return outPath, nil
+}
+
+func assertNotOverwritingProtected(outPath string, protected []string, project *workspace.FoundProject) error {
+	absOut, err := filepath.Abs(outPath)
+	if err != nil {
+		return err
+	}
+	outDirReal := filepath.Dir(absOut)
+	if resolved, rerr := filepath.EvalSymlinks(outDirReal); rerr == nil {
+		absOut = filepath.Join(resolved, filepath.Base(absOut))
+	}
+	outInfo, outStatErr := os.Stat(absOut)
+	for _, p := range protected {
+		if p == "" {
+			continue
+		}
+		absP, perr := filepath.Abs(p)
+		if perr != nil {
+			continue
+		}
+		if resolved, rerr := filepath.EvalSymlinks(absP); rerr == nil {
+			absP = resolved
+		}
+		if absOut == absP {
+			return fmt.Errorf("refusing to overwrite source file %s; choose another --output path", filepath.Base(p))
+		}
+		if outStatErr == nil {
+			if pInfo, serr := os.Stat(absP); serr == nil && os.SameFile(outInfo, pInfo) {
+				return fmt.Errorf("refusing to overwrite source file %s; choose another --output path", filepath.Base(p))
+			}
+		}
+	}
+	if project != nil {
+		srcDir := filepath.Join(project.Root, "src")
+		if resolved, rerr := filepath.EvalSymlinks(srcDir); rerr == nil {
+			srcDir = resolved
+		}
+		if rel, rerr := filepath.Rel(srcDir, absOut); rerr == nil && filepath.IsLocal(rel) {
+			return fmt.Errorf("refusing to write export inside src/; choose another --output path")
+		}
+	}
+	return nil
 }

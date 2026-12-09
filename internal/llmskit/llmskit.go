@@ -30,24 +30,96 @@ func ValidateCompanion(name string, data []byte) error {
 	if trimmed == "" {
 		return fmt.Errorf("%s: must not be empty", name)
 	}
-	if fileURLPattern.MatchString(trimmed) {
-		return fmt.Errorf("%s: contains file:// URL", name)
-	}
-	inFence := false
+	var fenceChar byte
+	fenceLen := 0
 	for _, line := range strings.Split(trimmed, "\n") {
 		s := strings.TrimSpace(line)
-		if strings.HasPrefix(s, "```") || strings.HasPrefix(s, "~~~") {
-			inFence = !inFence
+		if ch, n := parseFence(s); n >= 3 {
+			if fenceLen == 0 {
+				fenceChar, fenceLen = ch, n
+				continue
+			}
+			if ch == fenceChar && n >= fenceLen && strings.TrimSpace(s[n:]) == "" {
+				fenceChar, fenceLen = 0, 0
+				continue
+			}
+		}
+		if fenceLen > 0 {
 			continue
 		}
-		if inFence {
-			continue
+		outsideCode := stripInlineCodeSpans(line)
+		if fileURLPattern.MatchString(outsideCode) {
+			return fmt.Errorf("%s: contains file:// URL", name)
 		}
-		if projectTokenPattern.MatchString(line) || braceTokenPattern.MatchString(line) {
+		if projectTokenPattern.MatchString(outsideCode) || braceTokenPattern.MatchString(outsideCode) {
 			return fmt.Errorf("%s: contains unresolved template placeholder", name)
 		}
 	}
 	return nil
+}
+
+func parseFence(trimmed string) (byte, int) {
+	if len(trimmed) < 3 {
+		return 0, 0
+	}
+	ch := trimmed[0]
+	if ch != '`' && ch != '~' {
+		return 0, 0
+	}
+	n := 0
+	for n < len(trimmed) && trimmed[n] == ch {
+		n++
+	}
+	if n < 3 {
+		return 0, 0
+	}
+	if ch == '`' && strings.ContainsRune(trimmed[n:], '`') {
+		return 0, 0
+	}
+	return ch, n
+}
+
+func stripInlineCodeSpans(line string) string {
+	var out strings.Builder
+	out.Grow(len(line))
+	i := 0
+	for i < len(line) {
+		if line[i] != '`' {
+			out.WriteByte(line[i])
+			i++
+			continue
+		}
+		start := i
+		for i < len(line) && line[i] == '`' {
+			i++
+		}
+		ticks := i - start
+		closeIdx := findMatchingBackticks(line, i, ticks)
+		if closeIdx < 0 {
+			out.WriteString(line[start:i])
+			continue
+		}
+		out.WriteByte(' ')
+		i = closeIdx + ticks
+	}
+	return out.String()
+}
+
+func findMatchingBackticks(s string, from, count int) int {
+	for i := from; i < len(s); {
+		if s[i] != '`' {
+			i++
+			continue
+		}
+		start := i
+		for i < len(s) && s[i] == '`' {
+			i++
+		}
+		if i-start == count {
+			return start
+		}
+	}
+	return -1
 }
 
 func AlternateMarkdownHrefs(htmlBytes []byte) []string {
@@ -93,6 +165,9 @@ func AlternateMarkdownHrefs(htmlBytes []byte) []string {
 func ResolveLocalCompanionPath(raw string) (string, bool, error) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+		return "", false, nil
+	}
+	if strings.HasPrefix(trimmed, "//") || strings.HasPrefix(trimmed, `\\`) {
 		return "", false, nil
 	}
 	parsed, err := url.Parse(trimmed)
@@ -226,6 +301,16 @@ func shouldSkipNode(n *xnethtml.Node) bool {
 	return false
 }
 
+func isBlockTag(tag string) bool {
+	switch tag {
+	case "address", "article", "aside", "blockquote", "dd", "details", "dialog", "div", "dl", "dt",
+		"fieldset", "figcaption", "figure", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6",
+		"header", "hr", "li", "main", "nav", "ol", "p", "pre", "section", "summary", "svg", "table", "ul":
+		return true
+	}
+	return false
+}
+
 func renderBlocks(n *xnethtml.Node, out *[]string, listDepth int) {
 	if shouldSkipNode(n) {
 		return
@@ -289,11 +374,28 @@ func renderBlocks(n *xnethtml.Node, out *[]string, listDepth int) {
 			return
 		}
 	}
-	for c := n.FirstChild; c != nil; c = c.NextSibling {
-		if c.Type == xnethtml.ElementNode {
-			renderBlocks(c, out, listDepth)
+	var inlineBuf strings.Builder
+	flushInline := func() {
+		txt := collapseSpace(inlineBuf.String())
+		inlineBuf.Reset()
+		if txt != "" {
+			*out = append(*out, txt)
 		}
 	}
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if shouldSkipNode(c) {
+			continue
+		}
+		if c.Type == xnethtml.ElementNode && isBlockTag(strings.ToLower(c.Data)) {
+			flushInline()
+			renderBlocks(c, out, listDepth)
+			continue
+		}
+		if c.Type == xnethtml.TextNode || c.Type == xnethtml.ElementNode {
+			inlineBuf.WriteString(renderInline(c))
+		}
+	}
+	flushInline()
 }
 
 func renderList(n *xnethtml.Node, ordered bool, depth int) string {
