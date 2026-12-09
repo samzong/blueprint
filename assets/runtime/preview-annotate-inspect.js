@@ -146,8 +146,8 @@ function createAnnotateInspector(targetLabel) {
       const sel = buildSelector(el);
       if (seen.has(sel)) continue;
       seen.add(sel);
-      const txt = (el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 48);
-      found.push(txt ? "`" + sel + '` ("' + txt + '")' : "`" + sel + "`");
+      const txt = (el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 48).replace(/"/g, '\\"');
+      found.push(txt ? inlineCode(sel) + ' ("' + txt + '")' : inlineCode(sel));
     }
     return {
       kind: "region",
@@ -164,32 +164,40 @@ function createAnnotateInspector(targetLabel) {
     };
   }
 
+  function inlineCode(value) {
+    const s = String(value || "");
+    const runs = s.match(/`+/g);
+    const fence = "`".repeat(runs ? Math.max(...runs.map(r => r.length)) + 1 : 1);
+    const pad = s.startsWith("`") || s.endsWith("`") ? " " : "";
+    return fence + pad + s + pad + fence;
+  }
+
   function formatMarkdown(notes) {
     const lines = [
       "Please update this Blueprint Artifact based on these preview annotations:",
       "",
-      "- Target: `" + (targetLabel || location.pathname) + "`",
-      "- Viewport: `" + window.innerWidth + "x" + window.innerHeight + "` (" + detectColorScheme() + ")",
-      "- Route: `" + (location.pathname + location.hash) + "`"
+      "- Target: " + inlineCode(targetLabel || location.pathname),
+      "- Viewport: " + inlineCode(window.innerWidth + "x" + window.innerHeight) + " (" + detectColorScheme() + ")",
+      "- Route: " + inlineCode(location.pathname + location.hash)
     ];
     const deckSlide = detectSlideContext(document.body);
-    if (deckSlide) lines.push("- Current slide: `" + deckSlide + "`");
+    if (deckSlide) lines.push("- Current slide: " + inlineCode(deckSlide));
     notes.forEach((item, index) => {
       lines.push("");
       if (item.kind === "region") {
-        lines.push("### " + (index + 1) + ". Region (`" + item.bbox.w + "x" + item.bbox.h + "` at `" + item.bbox.x + "," + item.bbox.y + "`)");
-        lines.push("- Box: `x=" + item.bbox.x + ", y=" + item.bbox.y + ", w=" + item.bbox.w + ", h=" + item.bbox.h + "`");
+        lines.push("### " + (index + 1) + ". Region (" + inlineCode(item.bbox.w + "x" + item.bbox.h) + " at " + inlineCode(item.bbox.x + "," + item.bbox.y) + ")");
+        lines.push("- Box: " + inlineCode("x=" + item.bbox.x + ", y=" + item.bbox.y + ", w=" + item.bbox.w + ", h=" + item.bbox.h));
         if (item.regionElements && item.regionElements.length) {
           lines.push("- Elements in region: " + item.regionElements.join(", "));
         }
       } else {
-        lines.push("### " + (index + 1) + ". `" + item.selector + "`");
+        lines.push("### " + (index + 1) + ". " + inlineCode(item.selector));
         if (item.text) lines.push('- Text: "' + item.text.replace(/"/g, '\\"') + '"');
-        lines.push("- Box: `x=" + item.bbox.x + ", y=" + item.bbox.y + ", w=" + item.bbox.w + ", h=" + item.bbox.h + "`");
-        if (item.styles) lines.push("- Style: `" + item.styles.font + "`, color `" + item.styles.color + "`, bg `" + item.styles.bg + "`");
-        if (item.anomalies && item.anomalies.length) lines.push("- Overflow: `" + item.anomalies.join(", ") + "`");
+        lines.push("- Box: " + inlineCode("x=" + item.bbox.x + ", y=" + item.bbox.y + ", w=" + item.bbox.w + ", h=" + item.bbox.h));
+        if (item.styles) lines.push("- Style: " + inlineCode(item.styles.font) + ", color " + inlineCode(item.styles.color) + ", bg " + inlineCode(item.styles.bg));
+        if (item.anomalies && item.anomalies.length) lines.push("- Overflow: " + inlineCode(item.anomalies.join(", ")));
       }
-      if (item.slide) lines.push("- Slide: `" + item.slide + "`");
+      if (item.slide) lines.push("- Slide: " + inlineCode(item.slide));
       const noteLines = String(item.note || "").split(/\r?\n/);
       if (noteLines.length === 1) {
         lines.push("- Note: " + noteLines[0]);
@@ -201,5 +209,5 @@ function createAnnotateInspector(targetLabel) {
     return lines.join("\n") + "\n";
   }
 
-  return { buildSelector, inspectElement, inspectRegion, formatMarkdown };
+  return { buildSelector, detectSlideContext, inspectElement, inspectRegion, formatMarkdown };
 }

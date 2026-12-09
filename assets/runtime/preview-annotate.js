@@ -178,11 +178,21 @@ function mountPreviewAnnotator(styleText, makeInspector) {
     document.documentElement.style.cursor = active ? "crosshair" : "";
   }
 
+  function isElementVisible(el) {
+    for (let cur = el; cur && cur.nodeType === 1; cur = cur.parentElement) {
+      const cs = getComputedStyle(cur);
+      if (cs.display === "none" || cs.visibility === "hidden" || Number(cs.opacity) === 0) return false;
+      if (cur.localName === "section" && (cur.classList.contains("past") || cur.classList.contains("future"))) return false;
+    }
+    return true;
+  }
+
   function resolveNoteRect(item) {
     if (item.kind === "element" && item.selector) {
       try {
         const el = document.querySelector(item.selector);
         if (el) {
+          if (!isElementVisible(el)) return null;
           const r = el.getBoundingClientRect();
           if (r.width > 0 || r.height > 0) {
             return { left: r.left, top: r.top, width: r.width, height: r.height };
@@ -196,8 +206,11 @@ function mountPreviewAnnotator(styleText, makeInspector) {
 
   function renderPins() {
     pinsLayer.textContent = "";
+    const currentSlide = inspector.detectSlideContext(document.body);
     notes.forEach((item, index) => {
+      if (currentSlide && item.slide && item.slide !== currentSlide) return;
       const rect = resolveNoteRect(item);
+      if (!rect) return;
       if (item.kind === "region" && rect.width > 0 && rect.height > 0) {
         const box = document.createElement("div");
         box.className = "bp-region-box";
@@ -213,10 +226,12 @@ function mountPreviewAnnotator(styleText, makeInspector) {
       pin.textContent = String(index + 1);
       pin.title = "#" + (index + 1) + ": " + item.note;
       pin.setAttribute("aria-label", "Edit annotation " + (index + 1));
-      const pinX = item.kind === "region" ? rect.left : rect.left + rect.width;
-      const pinY = rect.top;
-      pin.style.left = Math.max(14, Math.min(window.innerWidth - 14, pinX)) + "px";
-      pin.style.top = Math.max(14, Math.min(window.innerHeight - 14, pinY)) + "px";
+      const rawX = item.kind === "region" ? rect.left : rect.left + rect.width;
+      const rawY = rect.top;
+      const pinX = Math.max(14, Math.min(window.innerWidth - 14, rawX));
+      const pinY = Math.max(14, Math.min(window.innerHeight - 14, rawY));
+      pin.style.left = pinX + "px";
+      pin.style.top = pinY + "px";
       pin.addEventListener("click", ev => {
         ev.stopPropagation();
         openComposer(item, item.id, { x: pinX, y: pinY });
@@ -248,11 +263,15 @@ function mountPreviewAnnotator(styleText, makeInspector) {
     const compRect = composer.getBoundingClientRect();
     const width = compRect.width || 312;
     const height = compRect.height || 180;
+    const maxLeft = Math.max(12, window.innerWidth - width - 12);
+    const maxTop = Math.max(12, window.innerHeight - height - 12);
     const ax = anchor ? anchor.x : (data.bbox ? data.bbox.x : 24);
     const ay = anchor ? anchor.y : (data.bbox ? data.bbox.y + data.bbox.h + 8 : 24);
-    const left = Math.max(12, Math.min(window.innerWidth - width - 12, ax));
-    let top = ay + 10;
-    if (top + height + 12 > window.innerHeight) top = Math.max(12, ay - height - 12);
+    const clampedAy = Math.max(12, Math.min(window.innerHeight - 12, ay));
+    const left = Math.max(12, Math.min(maxLeft, ax));
+    let top = clampedAy + 10;
+    if (top > maxTop) top = clampedAy - height - 12;
+    top = Math.max(12, Math.min(maxTop, top));
     composer.style.left = left + "px";
     composer.style.top = top + "px";
     textarea.focus();
@@ -304,6 +323,7 @@ function mountPreviewAnnotator(styleText, makeInspector) {
     ta.setAttribute("readonly", "");
     ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0;";
     shadow.appendChild(ta);
+    ta.focus({ preventScroll: true });
     ta.select();
     let ok = false;
     try {
@@ -352,16 +372,21 @@ function mountPreviewAnnotator(styleText, makeInspector) {
   cancelBtn.addEventListener("click", closeComposer);
   deleteBtn.addEventListener("click", deleteCurrentNote);
 
+  for (const type of ["keydown", "keyup", "keypress"]) {
+    composer.addEventListener(type, ev => {
+      ev.stopPropagation();
+    });
+  }
+
   textarea.addEventListener("keydown", ev => {
+    ev.stopPropagation();
     if (ev.key === "Escape") {
       ev.preventDefault();
-      ev.stopPropagation();
       closeComposer();
       return;
     }
     if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing && ev.keyCode !== 229) {
       ev.preventDefault();
-      ev.stopPropagation();
       commitComposer();
     }
   });
@@ -385,6 +410,12 @@ function mountPreviewAnnotator(styleText, makeInspector) {
   });
 
   grip.addEventListener("pointerup", () => {
+    dockDrag = null;
+  });
+  grip.addEventListener("pointercancel", () => {
+    dockDrag = null;
+  });
+  grip.addEventListener("lostpointercapture", () => {
     dockDrag = null;
   });
 
@@ -447,9 +478,18 @@ function mountPreviewAnnotator(styleText, makeInspector) {
     const target = state.target || pickElement(ev.clientX, ev.clientY);
     if (target) {
       const rect = target.getBoundingClientRect();
-      openComposer(inspector.inspectElement(target), null, { x: rect.left, y: rect.bottom });
+      const anchorY = rect.bottom <= window.innerHeight && rect.bottom >= 0 ? rect.bottom : ev.clientY;
+      openComposer(inspector.inspectElement(target), null, { x: ev.clientX, y: anchorY });
     }
   }, true);
+
+  function cancelDrag() {
+    if (!dragState) return;
+    dragState = null;
+    dragBox.style.display = "none";
+  }
+  window.addEventListener("pointercancel", cancelDrag, true);
+  window.addEventListener("blur", cancelDrag);
 
   window.addEventListener("click", ev => {
     if (!active || isOwnEvent(ev)) return;
