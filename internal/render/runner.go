@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"os"
 	"strings"
 	"sync"
 	"time"
@@ -36,7 +35,7 @@ func Check(ctx context.Context, spec TargetSpec) Result {
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	executable, err := DiscoverBrowser(os.Getenv)
+	executable, err := DiscoverBrowser(nil)
 	if err != nil {
 		return Result{
 			Status: "unverified",

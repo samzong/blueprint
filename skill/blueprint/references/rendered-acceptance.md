@@ -13,7 +13,7 @@ Run the CLI rendered gate first:
 blueprint check <output> --rendered --json
 ```
 
-The command starts an isolated local server, launches a local headless Chrome, Chromium, or Edge process with an ephemeral profile, and blocks local or private network probes.
+The command starts an isolated local server, launches a local headless Chromium-based browser (auto-discovered across Chrome, Chromium, Edge, Brave, Arc, Helium, Vivaldi, Dia, and Ego Lite, or configured with `blueprint browser <path>` / `BLUEPRINT_BROWSER`) with an ephemeral profile, and blocks local or private network probes.
 It evaluates the rendered output across these built-in checks:
 
 - `1280x900` and `375x812` viewports (and `prefers-color-scheme: dark` when the Artifact or active Theme supports dark mode)
@@ -30,7 +30,7 @@ Fix every entry in `diagnostics` and rerun `blueprint check <output> --rendered 
 
 Inspect the `unverified` array in the JSON output:
 
-- If `rendered` is `"unverified"` (for example, no Chrome, Chromium, or Edge binary is installed, or the browser sandbox cannot start), the command exits non-zero. Do not treat `unverified` as a pass.
+- If `rendered` is `"unverified"` (for example, no local Chromium-based browser binary is installed, a wrapper CLI such as `ego-browser` was configured instead of the browser app/binary, or the browser sandbox cannot start), the command exits non-zero. Do not treat `unverified` as a pass. Configure a custom browser path with `blueprint browser <path>` (macOS `.app` bundles unwrap automatically).
 - If `themeInvariants` is `"unverified"`, the active `THEME.md` contains prose rules without structured frontmatter `invariants`. Verify those spacing, typography, and `Avoid` rules during screenshot inspection.
 - If `unverified` lists contrast selectors (such as text over `background-image`, gradients, filters, or transparent dark canvases), inspect those exact selectors visually or resolve their colors before delivery.
 
