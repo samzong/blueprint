@@ -130,7 +130,6 @@ type ThemeRow struct {
 	Entry   themes.ThemeListEntry
 	ID      string
 	TagText string
-	Mode    string
 	Version string
 	Detail  string
 	Default bool
@@ -171,11 +170,10 @@ func NewThemeRow(entry themes.ThemeListEntry) ThemeRow {
 	if len(tags) > 0 {
 		tagText = "(" + strings.Join(tags, ", ") + ")"
 	}
-	mode := "-"
 	version := "-"
 	detail := ""
 	if !entry.Valid {
-		mode = "invalid"
+		version = "invalid"
 		errText := cleanInline(entry.Error)
 		if errText != "" {
 			detail = "error: " + errText
@@ -183,9 +181,6 @@ func NewThemeRow(entry themes.ThemeListEntry) ThemeRow {
 			detail = "error: invalid theme"
 		}
 	} else {
-		if entry.Mode != nil && strings.TrimSpace(*entry.Mode) != "" {
-			mode = Line(strings.TrimSpace(*entry.Mode))
-		}
 		if entry.Version != nil && strings.TrimSpace(*entry.Version) != "" {
 			version = Line(strings.TrimSpace(*entry.Version))
 		}
@@ -197,7 +192,6 @@ func NewThemeRow(entry themes.ThemeListEntry) ThemeRow {
 		Entry:   entry,
 		ID:      id,
 		TagText: tagText,
-		Mode:    mode,
 		Version: version,
 		Detail:  detail,
 		Default: entry.Default,
@@ -250,13 +244,10 @@ func RenderThemeTable(rows []ThemeRow, width int) string {
 		return b.String()
 	}
 
-	labelW, modeW, verW := 1, 1, 1
+	labelW, verW := 1, 1
 	for _, r := range rows {
 		if w := ansi.StringWidth(r.Label()); w > labelW {
 			labelW = w
-		}
-		if w := ansi.StringWidth(r.Mode); w > modeW {
-			modeW = w
 		}
 		if w := ansi.StringWidth(r.Version); w > verW {
 			verW = w
@@ -265,14 +256,11 @@ func RenderThemeTable(rows []ThemeRow, width int) string {
 	if labelW > 48 {
 		labelW = 48
 	}
-	if modeW > 12 {
-		modeW = 12
-	}
 	if verW > 20 {
 		verW = 20
 	}
 
-	used := 4 + labelW + 2 + modeW + 2 + verW
+	used := 4 + labelW + 2 + verW
 	availDetail := width - used - 2
 
 	for _, r := range rows {
@@ -294,12 +282,11 @@ func RenderThemeTable(rows []ThemeRow, width int) string {
 			}
 		}
 
-		modeText := truncateEllipsis(r.Mode, modeW)
-		modeStyled := p.Kind.Render(modeText)
+		verText := truncateEllipsis(r.Version, verW)
+		verStyled := p.Muted.Render(verText)
 		if !r.Valid {
-			modeStyled = p.Error.Render(modeText)
+			verStyled = p.Error.Render(verText)
 		}
-		verStyled := p.Muted.Render(truncateEllipsis(r.Version, verW))
 
 		var detailStyled string
 		if r.Detail != "" && availDetail >= 4 {
@@ -315,8 +302,6 @@ func RenderThemeTable(rows []ThemeRow, width int) string {
 		b.WriteString(dot)
 		b.WriteString(" ")
 		b.WriteString(padRight(labelStyled, labelW))
-		b.WriteString("  ")
-		b.WriteString(padRight(modeStyled, modeW))
 		b.WriteString("  ")
 		if detailStyled != "" {
 			b.WriteString(padRight(verStyled, verW))

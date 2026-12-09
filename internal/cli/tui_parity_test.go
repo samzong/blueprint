@@ -103,7 +103,7 @@ func TestThemeListDualModeSurface(t *testing.T) {
 	root := isolated(t)
 
 	emptyPlain := succeed(t, root, "theme", "list")
-	for _, want := range []string{"THEME", "MODE", "VERSION", "DESCRIPTION"} {
+	for _, want := range []string{"THEME", "VERSION", "DESCRIPTION"} {
 		if !strings.Contains(emptyPlain, want) {
 			t.Fatalf("empty plain theme list missing column %q:\n%s", want, emptyPlain)
 		}
@@ -144,8 +144,8 @@ func TestThemeListDualModeSurface(t *testing.T) {
 
 	plainOut := succeed(t, root, "theme", "list")
 	for _, want := range []string{
-		"THEME", "MODE", "VERSION", "DESCRIPTION",
-		"briefing (default)", "light", "0.3.0", longDesc,
+		"THEME", "VERSION", "DESCRIPTION",
+		"briefing (default)", "0.3.0", longDesc,
 		"repo-brand (project)", "1.2.0", "First line Second line",
 		"minimal-md",
 		"broken", "invalid", "error:",
@@ -153,6 +153,12 @@ func TestThemeListDualModeSurface(t *testing.T) {
 		if !strings.Contains(plainOut, want) {
 			t.Fatalf("plain theme list missing %q:\n%s", want, plainOut)
 		}
+	}
+	if strings.Contains(plainOut, "MODE") {
+		t.Fatalf("plain theme list should omit MODE column:\n%s", plainOut)
+	}
+	if !strings.Contains(succeed(t, root, "theme", "list", "--json"), `"mode": "light"`) {
+		t.Fatal("theme list --json should retain mode metadata")
 	}
 	if strings.Contains(plainOut, "First lineSecond line") {
 		t.Fatalf("plain theme list glued multiline description words:\n%s", plainOut)
