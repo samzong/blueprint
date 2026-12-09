@@ -214,9 +214,13 @@ func prepareRenderedTarget(ctx context.Context, t *target, timeout time.Duration
 			}
 			if len(localAssets) > 0 {
 				cleanup()
+				parentDir := filepath.Dir(t.Entry)
+				if err := workspace.AssertSafeSiteDirectory(parentDir); err != nil {
+					return render.TargetSpec{}, nil, err
+				}
 				return render.TargetSpec{
 					Kind:      kindStr,
-					RootDir:   filepath.Dir(t.Entry),
+					RootDir:   parentDir,
 					EntryFile: t.Entry,
 					Theme:     activeTheme,
 					Timeout:   timeout,

@@ -77,6 +77,7 @@ func isUnsafeLocalHost(hostname string) bool {
 type sessionTracker struct {
 	mu              sync.Mutex
 	allowedHostPort string
+	primaryTargetID string
 	viewport        string
 	mode            string
 	locale          string
@@ -97,6 +98,18 @@ func newSessionTracker(allowedHostPort string) *sessionTracker {
 		skippedURLs:     map[string]struct{}{},
 		seenDiag:        map[string]struct{}{},
 	}
+}
+
+func (t *sessionTracker) setPrimaryTarget(targetID string) {
+	t.mu.Lock()
+	t.primaryTargetID = targetID
+	t.mu.Unlock()
+}
+
+func (t *sessionTracker) isPrimaryTarget(targetID string) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.primaryTargetID != "" && targetID == t.primaryTargetID
 }
 
 func (t *sessionTracker) setScope(viewport, mode, locale, slide, document string) {
@@ -148,15 +161,74 @@ func (t *sessionTracker) handleEvent(ctx context.Context, client *cdpClient, ev 
 	switch ev.Method {
 	case "Target.attachedToTarget":
 		var payload struct {
-			SessionID string `json:"sessionId"`
+			SessionID  string `json:"sessionId"`
+			TargetInfo struct {
+				TargetID string `json:"targetId"`
+				Type     string `json:"type"`
+				URL      string `json:"url"`
+			} `json:"targetInfo"`
 		}
 		if json.Unmarshal(ev.Params, &payload) == nil && payload.SessionID != "" {
+			if payload.TargetInfo.Type == "page" && payload.TargetInfo.TargetID != "" && !t.isPrimaryTarget(payload.TargetInfo.TargetID) {
+				targetURL := strings.TrimSpace(payload.TargetInfo.URL)
+				if targetURL != "" && !strings.EqualFold(targetURL, "about:blank") {
+					disp, reason := classifyRequestURL(targetURL, "GET", t.allowedHostPort)
+					if disp == urlBlockUnsafe {
+						t.addDiagnostic(Diagnostic{
+							Code:     "blocked-unsafe-request",
+							Severity: "error",
+							URL:      targetURL,
+							Message:  fmt.Sprintf("Blocked unsafe popup target %s: %s", targetURL, reason),
+						})
+					} else if disp == urlSkipExternal {
+						t.mu.Lock()
+						t.skippedURLs[targetURL] = struct{}{}
+						t.mu.Unlock()
+					}
+				}
+				go func(targetID string) {
+					_ = client.Call(ctx, "", "Target.closeTarget", map[string]any{"targetId": targetID}, nil)
+				}(payload.TargetInfo.TargetID)
+				return
+			}
 			go func(sid string) {
 				_ = client.Call(ctx, sid, "Fetch.enable", map[string]any{"patterns": []map[string]any{{"urlPattern": "*"}}}, nil)
 				_ = client.Call(ctx, sid, "Network.enable", nil, nil)
 				_ = client.Call(ctx, sid, "Runtime.enable", nil, nil)
+				_ = client.Call(ctx, sid, "Target.setAutoAttach", map[string]any{"autoAttach": true, "waitForDebuggerOnStart": true, "flatten": true}, nil)
 				_ = client.Call(ctx, sid, "Runtime.runIfWaitingForDebugger", nil, nil)
 			}(payload.SessionID)
+		}
+
+	case "Network.webSocketCreated":
+		var payload struct {
+			RequestID string `json:"requestId"`
+			URL       string `json:"url"`
+		}
+		if err := json.Unmarshal(ev.Params, &payload); err != nil {
+			return
+		}
+		disp, reason := classifyRequestURL(payload.URL, "GET", t.allowedHostPort)
+		switch disp {
+		case urlSkipExternal:
+			t.mu.Lock()
+			if payload.RequestID != "" {
+				t.skippedReqIDs[payload.RequestID] = struct{}{}
+			}
+			t.skippedURLs[payload.URL] = struct{}{}
+			t.mu.Unlock()
+		case urlBlockUnsafe:
+			t.mu.Lock()
+			if payload.RequestID != "" {
+				t.blockedReqIDs[payload.RequestID] = struct{}{}
+			}
+			t.mu.Unlock()
+			t.addDiagnostic(Diagnostic{
+				Code:     "blocked-unsafe-request",
+				Severity: "error",
+				URL:      payload.URL,
+				Message:  fmt.Sprintf("Blocked unsafe WebSocket to %s: %s", payload.URL, reason),
+			})
 		}
 
 	case "Fetch.requestPaused":

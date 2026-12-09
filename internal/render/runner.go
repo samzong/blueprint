@@ -65,7 +65,12 @@ func Check(ctx context.Context, spec TargetSpec) Result {
 	}
 	defer server.Close()
 
-	browser, err := launchBrowser(runCtx, executable)
+	parsedEntry, err := url.Parse(server.URL())
+	if err != nil {
+		return unverifiedResult("", fmt.Sprintf("invalid preview URL: %v", err))
+	}
+
+	browser, err := launchBrowser(runCtx, executable, parsedEntry.Host)
 	if err != nil {
 		return Result{
 			Status: "unverified",
@@ -77,23 +82,25 @@ func Check(ctx context.Context, spec TargetSpec) Result {
 	}
 	defer browser.Close()
 
-	parsedEntry, err := url.Parse(server.URL())
-	if err != nil {
-		return unverifiedResult(browser.product, fmt.Sprintf("invalid preview URL: %v", err))
-	}
-
 	tracker := newSessionTracker(parsedEntry.Host)
 
 	var loadMu sync.Mutex
 	var loadCh chan struct{}
+	var sidMu sync.Mutex
+	var primarySID string
 	browser.client.OnEvent(func(ev cdpEvent) {
 		if ev.Method == "Page.loadEventFired" {
-			loadMu.Lock()
-			if loadCh != nil {
-				close(loadCh)
-				loadCh = nil
+			sidMu.Lock()
+			match := primarySID != "" && ev.SessionID == primarySID
+			sidMu.Unlock()
+			if match {
+				loadMu.Lock()
+				if loadCh != nil {
+					close(loadCh)
+					loadCh = nil
+				}
+				loadMu.Unlock()
 			}
-			loadMu.Unlock()
 		}
 		tracker.handleEvent(runCtx, browser.client, ev)
 	})
@@ -104,6 +111,7 @@ func Check(ctx context.Context, spec TargetSpec) Result {
 	if err := browser.client.Call(runCtx, "", "Target.createTarget", map[string]any{"url": "about:blank"}, &targetRes); err != nil {
 		return unverifiedResult(browser.product, fmt.Sprintf("create browser target: %v", err))
 	}
+	tracker.setPrimaryTarget(targetRes.TargetID)
 	var attachRes struct {
 		SessionID string `json:"sessionId"`
 	}
@@ -114,6 +122,17 @@ func Check(ctx context.Context, spec TargetSpec) Result {
 		return unverifiedResult(browser.product, fmt.Sprintf("attach browser target: %v", err))
 	}
 	sid := attachRes.SessionID
+	sidMu.Lock()
+	primarySID = sid
+	sidMu.Unlock()
+
+	if err := browser.client.Call(runCtx, "", "Target.setAutoAttach", map[string]any{
+		"autoAttach":             true,
+		"waitForDebuggerOnStart": true,
+		"flatten":                true,
+	}, nil); err != nil {
+		return unverifiedResult(browser.product, fmt.Sprintf("enable browser Target.setAutoAttach: %v", err))
+	}
 
 	for _, initCall := range []struct {
 		method string

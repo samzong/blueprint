@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -188,15 +189,37 @@ type browserInstance struct {
 	cmd        *exec.Cmd
 	handle     *processHandle
 	client     *cdpClient
+	stopProxy  func()
 	stderr     *lockedBuffer
 	waitDone   chan error
 	closeOnce  sync.Once
 }
 
-func launchBrowser(ctx context.Context, executable string) (*browserInstance, error) {
+func startDenyProxy() (string, func(), error) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return "", nil, err
+	}
+	go func() {
+		for {
+			conn, acceptErr := ln.Accept()
+			if acceptErr != nil {
+				return
+			}
+			go func(c net.Conn) {
+				defer c.Close()
+				_ = c.SetWriteDeadline(time.Now().Add(200 * time.Millisecond))
+				_, _ = c.Write([]byte("HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"))
+			}(conn)
+		}
+	}()
+	return ln.Addr().String(), func() { _ = ln.Close() }, nil
+}
+
+func launchBrowser(ctx context.Context, executable, allowedHostPort string) (*browserInstance, error) {
 	var lastErr error
 	for attempt := 0; attempt < 2; attempt++ {
-		inst, err := launchBrowserOnce(ctx, executable)
+		inst, err := launchBrowserOnce(ctx, executable, allowedHostPort)
 		if err == nil {
 			return inst, nil
 		}
@@ -211,10 +234,19 @@ func launchBrowser(ctx context.Context, executable string) (*browserInstance, er
 	return nil, lastErr
 }
 
-func launchBrowserOnce(ctx context.Context, executable string) (*browserInstance, error) {
+func launchBrowserOnce(ctx context.Context, executable, allowedHostPort string) (*browserInstance, error) {
 	profileDir, err := os.MkdirTemp("", "blueprint-cdp-*")
 	if err != nil {
 		return nil, fmt.Errorf("create browser profile dir: %w", err)
+	}
+	denyProxyAddr, stopProxy, err := startDenyProxy()
+	if err != nil {
+		_ = os.RemoveAll(profileDir)
+		return nil, fmt.Errorf("start deny proxy: %w", err)
+	}
+	bypassList := "<-loopback>"
+	if allowedHostPort != "" {
+		bypassList += ";" + allowedHostPort
 	}
 	args := []string{
 		"--headless=new",
@@ -223,13 +255,15 @@ func launchBrowserOnce(ctx context.Context, executable string) (*browserInstance
 		"--user-data-dir=" + profileDir,
 		"--remote-debugging-address=127.0.0.1",
 		"--remote-debugging-port=0",
+		"--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
+		"--proxy-server=http://" + denyProxyAddr,
+		"--proxy-bypass-list=" + bypassList,
 		"--no-first-run",
 		"--no-default-browser-check",
 		"--disable-extensions",
 		"--disable-background-networking",
 		"--disable-sync",
 		"--disable-translate",
-		"--disable-popup-blocking",
 		"--disable-component-update",
 		"--disable-default-apps",
 		"--disable-background-timer-throttling",
@@ -248,6 +282,7 @@ func launchBrowserOnce(ctx context.Context, executable string) (*browserInstance
 	cmd.Stderr = stderrBuf
 
 	if err := cmd.Start(); err != nil {
+		stopProxy()
 		_ = os.RemoveAll(profileDir)
 		return nil, fmt.Errorf("%w: start %s: %v", ErrBrowserUnavailable, executable, err)
 	}
@@ -262,6 +297,7 @@ func launchBrowserOnce(ctx context.Context, executable string) (*browserInstance
 		profileDir: profileDir,
 		cmd:        cmd,
 		handle:     handle,
+		stopProxy:  stopProxy,
 		stderr:     stderrBuf,
 		waitDone:   waitDone,
 	}
@@ -361,6 +397,9 @@ func (b *browserInstance) Close() error {
 		}
 		if b.handle != nil {
 			b.handle.release()
+		}
+		if b.stopProxy != nil {
+			b.stopProxy()
 		}
 		if b.profileDir != "" {
 			_ = os.RemoveAll(b.profileDir)

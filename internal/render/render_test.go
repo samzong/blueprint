@@ -60,10 +60,15 @@ func TestRenderedFaultInjection_SandboxBlocksLocalAndAllowsExternalSkip(t *testi
 	defer canary.Close()
 
 	dir := t.TempDir()
+	wsURL := "ws" + strings.TrimPrefix(canary.URL, "http") + "/ws"
 	badHTML := `<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="icon" href="data:,"><title>Probe</title>
 <style>body{background:#fff;color:#111;font:16px/1.5 sans-serif;margin:0;padding:16px}</style></head>
 <body><main><h1>Security Test</h1><img src="http://169.254.169.254/latest/meta-data/" alt="meta"></main>
-<script>fetch(` + "`" + canary.URL + "/secret`" + `).catch(()=>{});</script></body></html>`
+<script>
+fetch(` + "`" + canary.URL + "/secret`" + `).catch(()=>{});
+try { new WebSocket(` + "`" + wsURL + "`" + `); } catch(e) {}
+try { window.open(` + "`" + canary.URL + "/popup`" + `); } catch(e) {}
+</script></body></html>`
 	entry := writeFile(t, dir, "index.html", badHTML)
 
 	res := Check(context.Background(), TargetSpec{Kind: "page", RootDir: dir, EntryFile: entry})
@@ -72,6 +77,15 @@ func TestRenderedFaultInjection_SandboxBlocksLocalAndAllowsExternalSkip(t *testi
 	}
 	if res.Status != "failed" || !hasDiagCode(res.Diagnostics, "blocked-unsafe-request") {
 		t.Fatalf("expected blocked-unsafe-request failure, got status=%s diags=%+v", res.Status, res.Diagnostics)
+	}
+	wsBlocked := false
+	for _, d := range res.Diagnostics {
+		if d.Code == "blocked-unsafe-request" && strings.Contains(d.URL, "/ws") {
+			wsBlocked = true
+		}
+	}
+	if !wsBlocked {
+		t.Fatalf("expected WebSocket blocked-unsafe-request diagnostic, got %+v", res.Diagnostics)
 	}
 
 	goodHTML := `<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="icon" href="data:,"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter"><title>Clean</title>
@@ -265,7 +279,7 @@ func TestRenderedFaultInjection_DocsBuiltAndThemeInvariants(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer srv.Close()
-	br, err := launchBrowser(context.Background(), exe)
+	br, err := launchBrowser(context.Background(), exe, srv.Addr())
 	if err != nil {
 		t.Fatal(err)
 	}

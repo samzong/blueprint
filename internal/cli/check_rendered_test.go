@@ -100,3 +100,30 @@ func TestCheckRenderedCLIEndToEndWithBrowser(t *testing.T) {
 		t.Fatalf("expected pass=false rendered=failed with diagnostics, got %+v", failRep)
 	}
 }
+
+func TestPrepareRenderedTargetRejectsUnsafeParentDirForStandaloneAssets(t *testing.T) {
+	f, err := os.CreateTemp(os.TempDir(), "blueprint-unsafe-*.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	htmlPath := f.Name()
+	defer os.Remove(htmlPath)
+	if _, err := f.WriteString(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Unsafe</title><link rel="stylesheet" href="./app.css"></head><body><main><p>Hi</p></main></body></html>`); err != nil {
+		f.Close()
+		t.Fatal(err)
+	}
+	f.Close()
+
+	_, cleanup, prepErr := prepareRenderedTarget(t.Context(), &target{
+		Kind:      kindHTML,
+		Directory: false,
+		Path:      htmlPath,
+		Entry:     htmlPath,
+	}, 0)
+	if cleanup != nil {
+		cleanup()
+	}
+	if prepErr == nil {
+		t.Fatalf("expected unsafe temp root parent directory to be rejected for standalone HTML with local assets")
+	}
+}
