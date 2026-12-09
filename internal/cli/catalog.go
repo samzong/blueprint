@@ -3,15 +3,26 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"strings"
 	"text/tabwriter"
 
+	"github.com/charmbracelet/x/term"
 	"github.com/samzong/blueprint/internal/palette"
 	"github.com/samzong/blueprint/internal/themes"
 	"github.com/samzong/blueprint/internal/tui"
 	"github.com/samzong/blueprint/internal/workspace"
 	"github.com/spf13/cobra"
 )
+
+func (o Options) termWidth() int {
+	if f, ok := o.ttyOutput().(*os.File); ok {
+		if w, _, err := term.GetSize(f.Fd()); err == nil && w > 0 {
+			return w
+		}
+	}
+	return 100
+}
 
 func printReport(cmd *cobra.Command, value any) error {
 	encoder := json.NewEncoder(cmd.OutOrStdout())
@@ -76,24 +87,18 @@ func themeCommand(o Options) *cobra.Command {
 		if asJSON {
 			return printReport(cmd, entries)
 		}
-		for _, entry := range entries {
-			var tags []string
-			if entry.Scope == themes.ThemeScopeProject {
-				tags = append(tags, "project")
-			}
-			if entry.Default {
-				tags = append(tags, "default")
-			}
-			marker := ""
-			if len(tags) > 0 {
-				marker = " (" + strings.Join(tags, ", ") + ")"
-			}
-			fmt.Fprintln(o.Out, tui.Line(entry.ID)+marker)
-			if entry.Error != "" {
-				fmt.Fprintln(o.Out, "  "+tui.Line(entry.Error))
-			}
+		rows := tui.ThemeRows(entries)
+		_, isPlain := o.Out.(plainWriter)
+		if o.Interactive && !isPlain {
+			_, err := fmt.Fprint(o.Out, tui.RenderThemeTable(rows, o.termWidth()))
+			return err
 		}
-		return nil
+		w := tabwriter.NewWriter(o.Out, 0, 4, 2, ' ', 0)
+		fmt.Fprintln(w, "THEME\tKIND\tMODE\tVERSION\tDESCRIPTION")
+		for _, row := range rows {
+			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", row.Label(), row.Kind, row.Mode, row.Version, row.Detail)
+		}
+		return w.Flush()
 	}}
 	check := &cobra.Command{Use: "check [id|dir]", Short: "Validate saved or local Themes", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		report, err := o.checkThemes(args)
