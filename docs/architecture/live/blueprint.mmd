@@ -18,11 +18,11 @@ flowchart TB
     subgraph CLI["blueprint / bp Single Static Binary (Go, CGO_ENABLED=0)"]
         direction TB
         Entry["CLI & Dual-Mode UX<br/>cmd/blueprint · bp [target] · init [new] · build · preview · check · export · deploy [--dry-run] · list · theme init/check/list/use/dir/sync/pack/install [--project]<br/>cobra + fang/v2 · bubbletea/v2 minimal TUI · sacred index.html ownership · disk-only preview & deploy"]:::cli
-        Catalog["Kind Registry (internal/catalog)<br/>Handler interface: Init · Build · Check · SourceHash<br/>Closed Kinds: page · slides (Reveal.js) · docs (goldmark + Mermaid)"]:::cli
+        Catalog["Kind Registry (internal/catalog)<br/>Handler interface: Init · Build · Check · SourceHash<br/>Closed Kinds: page (+ llms.txt companion) · slides (Reveal.js + llms.txt/llms-full.txt) · docs (goldmark + Mermaid + llms.txt)"]:::cli
         Workspace["Workspace & Themes (internal/workspace · themes · palette)<br/>os.Root boundary · schemaVersion 1 (.blueprint.json kind + legacy preset read)<br/>Vite dist/ resolution · mount-safe pruned index · OKLab/CVD · THEME.md frontmatter + theme.json id/version<br/>Theme Kit browser asset allowlist · portable CSS · no host scripts"]:::cli
-        HtmlSvg["Validation & Diagrams (internal/htmlkit · diagram · svgkit)<br/>tdewolff/parse/v2 CSS/URL · x/net/html · blueprint:stamp & blueprint:outputs<br/>.svg init adoption + standalone check/preview/export · wazero AOT resvg.wasm + CJK font check"]:::cli
+        HtmlSvg["Validation, LLMs & Diagrams (internal/htmlkit · llmskit · diagram · svgkit)<br/>tdewolff/parse/v2 CSS/URL · x/net/html · blueprint:stamp & blueprint:outputs<br/>Dual-native llms.txt extraction (HTML · SVG topology · slides + notes) · export --format svg|png|llms<br/>.svg init adoption + standalone check/preview (Copy for AI)/export · wazero AOT resvg.wasm + CJK font check"]:::cli
         Delivery["Delivery Engine (internal/delivery)<br/>127.0.0.1 HTTP + fsnotify + SSE live reload + in-memory preview annotations<br/>.assetsignore staging · HTTP/2 Cloudflare Direct Upload · Delete · OAuth 2.0 PKCE"]:::cli
-        Embed["Embedded Assets (embed.go)<br/>skill/blueprint · assets/templates/html · reveal.js · archive-runtime.js · preview-annotate.js"]:::catalog
+        Embed["Embedded Assets (embed.go)<br/>skill/blueprint · assets/templates/html (index.html + llms.txt) · reveal.js · archive-runtime.js · preview-annotate.*"]:::catalog
 
         Entry --> Catalog
         Entry --> Workspace

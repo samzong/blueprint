@@ -1,0 +1,11 @@
+# __PROJECT_TITLE__
+
+> Blueprint page Artifact (`__PROJECT_NAME__`).
+
+## Summary
+
+Start with one clear idea. Shape this page around the people who will use it.
+
+## Make it yours
+
+Edit `index.html`, preview your changes, and keep this `llms.txt` companion synchronized with the page content.

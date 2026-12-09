@@ -130,6 +130,12 @@ func inspectDocument(htmlBytes []byte) documentMeta {
 					}
 				}
 			}
+			var linkRel, linkType, linkHref string
+			type rawAttr struct {
+				key string
+				val string
+			}
+			var attrs []rawAttr
 			for hasAttr {
 				kBytes, vBytes, more := z.TagAttr()
 				hasAttr = more
@@ -137,14 +143,41 @@ func inspectDocument(htmlBytes []byte) documentMeta {
 					meta.inspection.HasUnresolvedMarker = true
 				}
 				key := strings.ToLower(string(kBytes))
-				if _, isURL := urlAttributeSet[key]; isURL {
-					recordURL(string(vBytes))
-				} else if key == "srcset" || key == "imagesrcset" {
-					for _, candidate := range parseSrcsetURLs(string(vBytes)) {
+				val := string(vBytes)
+				if tag == "link" {
+					switch key {
+					case "rel":
+						linkRel = val
+					case "type":
+						linkType = val
+					case "href":
+						linkHref = val
+					}
+				}
+				attrs = append(attrs, rawAttr{key: key, val: val})
+			}
+			skipCompanionHref := tag == "link" && isAlternateMarkdownCompanion(linkRel, linkType, linkHref)
+			for _, attr := range attrs {
+				if _, isURL := urlAttributeSet[attr.key]; isURL {
+					if skipCompanionHref && attr.key == "href" {
+						trimmed := strings.TrimSpace(attr.val)
+						if IsFileURL(trimmed) {
+							meta.inspection.HasFileURL = true
+						} else if hasHiddenSegment(trimmed) {
+							if _, ok := seenHidden[trimmed]; !ok {
+								seenHidden[trimmed] = struct{}{}
+								meta.inspection.HiddenAssets = append(meta.inspection.HiddenAssets, trimmed)
+							}
+						}
+						continue
+					}
+					recordURL(attr.val)
+				} else if attr.key == "srcset" || attr.key == "imagesrcset" {
+					for _, candidate := range parseSrcsetURLs(attr.val) {
 						recordURL(candidate)
 					}
-				} else if key == "style" {
-					recordCSS(vBytes)
+				} else if attr.key == "style" {
+					recordCSS([]byte(attr.val))
 				}
 			}
 		case html.EndTagToken:
@@ -233,6 +266,28 @@ func CheckExternalHTML(entry string, htmlBytes []byte, allowLocalAssets bool) ([
 		)
 	}
 	return ins.LocalAssets, nil
+}
+
+func isAlternateMarkdownCompanion(rel, mediaType, href string) bool {
+	hasAlternate := false
+	for _, field := range strings.Fields(strings.ToLower(rel)) {
+		if field == "alternate" {
+			hasAlternate = true
+			break
+		}
+	}
+	if !hasAlternate {
+		return false
+	}
+	mt := strings.ToLower(strings.TrimSpace(mediaType))
+	if semi := strings.IndexByte(mt, ';'); semi >= 0 {
+		mt = strings.TrimSpace(mt[:semi])
+	}
+	if mt != "text/markdown" {
+		return false
+	}
+	clean := strings.TrimPrefix(strings.TrimSpace(href), "./")
+	return clean == "llms.txt" || clean == "llms-full.txt"
 }
 
 func hasTemplateMarker(b []byte) bool {

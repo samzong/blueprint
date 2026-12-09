@@ -1,12 +1,14 @@
 package html
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 
 	"github.com/samzong/blueprint/internal/catalog"
+	"github.com/samzong/blueprint/internal/llmskit"
 	"github.com/samzong/blueprint/internal/workspace"
 )
 
@@ -64,7 +66,18 @@ func (h Handler) Init(ctx catalog.BuildContext) (catalog.InitResult, error) {
 	if err != nil {
 		return catalog.InitResult{}, err
 	}
-	if err := h.Check(catalog.CheckContext{Context: ctx.Context, ProjectRoot: ctx.ProjectRoot, EntryPath: entry}); err != nil {
+	if adopted {
+		data, err := ReadEntry(ctx.ProjectRoot, entry)
+		if err != nil {
+			return catalog.InitResult{}, err
+		}
+		if err := CheckContent(entry, data, true); err != nil {
+			return catalog.InitResult{}, err
+		}
+		if err := checkPresentCompanionsOnly(entry, filepath.Dir(entry)); err != nil {
+			return catalog.InitResult{}, err
+		}
+	} else if err := h.Check(catalog.CheckContext{Context: ctx.Context, ProjectRoot: ctx.ProjectRoot, EntryPath: entry}); err != nil {
 		return catalog.InitResult{}, err
 	}
 	return catalog.InitResult{EntryPath: entry, Adopted: adopted, Scaffold: scaffolded}, nil
@@ -90,7 +103,88 @@ func (Handler) Check(ctx catalog.CheckContext) error {
 			return err
 		}
 	}
-	return CheckContent(entry, data, true)
+	if err := CheckContent(entry, data, true); err != nil {
+		return err
+	}
+	entryDir := ctx.ProjectRoot
+	if ctx.EntryPath != "" {
+		resolved := ctx.EntryPath
+		if !filepath.IsAbs(resolved) && ctx.ProjectRoot != "" {
+			resolved = filepath.Join(ctx.ProjectRoot, resolved)
+		}
+		entryDir = filepath.Dir(resolved)
+	}
+	return checkCompanions(entry, data, entryDir, ctx.ProjectRoot)
+}
+
+func checkCompanions(entry string, htmlBytes []byte, entryDir, projectRoot string) error {
+	checked := map[string]bool{}
+	for _, href := range llmskit.AlternateMarkdownHrefs(htmlBytes) {
+		rel, isLocal, err := llmskit.ResolveLocalCompanionPath(href)
+		if err != nil {
+			return fmt.Errorf("%s: invalid markdown companion link %q: %w", entry, href, err)
+		}
+		if !isLocal {
+			continue
+		}
+		checked[rel] = true
+		data, rerr := readCompanionWithFallback(entryDir, projectRoot, rel)
+		if rerr != nil {
+			return fmt.Errorf("%s: missing or unreadable linked markdown companion %q: %w", entry, href, rerr)
+		}
+		if verr := llmskit.ValidateCompanion(href, data); verr != nil {
+			return fmt.Errorf("%s: %w", entry, verr)
+		}
+	}
+	return checkPresentCompanionsWithSkip(entry, entryDir, checked)
+}
+
+func checkPresentCompanionsOnly(entry, entryDir string) error {
+	return checkPresentCompanionsWithSkip(entry, entryDir, nil)
+}
+
+func checkPresentCompanionsWithSkip(entry, entryDir string, checked map[string]bool) error {
+	if entryDir == "" {
+		return nil
+	}
+	for _, companion := range []string{"llms.txt", "llms-full.txt"} {
+		if checked[companion] {
+			continue
+		}
+		data, err := readRegularCompanion(entryDir, companion)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("%s: unreadable %s: %w", entry, companion, err)
+		}
+		if verr := llmskit.ValidateCompanion(companion, data); verr != nil {
+			return fmt.Errorf("%s: %w", entry, verr)
+		}
+	}
+	return nil
+}
+
+func readCompanionWithFallback(entryDir, projectRoot, rel string) ([]byte, error) {
+	if entryDir != "" {
+		data, err := readRegularCompanion(entryDir, rel)
+		if err == nil || !errors.Is(err, os.ErrNotExist) {
+			return data, err
+		}
+	}
+	if projectRoot != "" && projectRoot != entryDir {
+		return readRegularCompanion(projectRoot, rel)
+	}
+	return nil, os.ErrNotExist
+}
+
+func readRegularCompanion(dir, rel string) ([]byte, error) {
+	root, err := workspace.OpenSafeRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	return workspace.ReadRegularFile(root, filepath.FromSlash(rel), 0)
 }
 
 func (Handler) SourceHash(projectRoot string) (string, error) {

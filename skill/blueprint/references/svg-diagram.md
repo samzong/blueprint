@@ -37,7 +37,8 @@ Do not ask the user to provide nodes, coordinates, colors, or a Theme. Infer the
 ```bash
 blueprint export diagram.svg --format svg --output exported.svg
 blueprint export diagram.svg --format png --output diagram.png
+blueprint export diagram.svg --format llms --output diagram.llms.txt
 ```
 
 `blueprint export` accepts a `.svg` file, a managed `.svg`-entry Artifact directory, or legacy project directories containing `src/diagram.svg`.
-SVG export preserves the canonical drawing (refusing to overwrite the source file). PNG export renders that same SVG via `wazero` `resvg`. When a diagram belongs inside a `page`, `slides`, or `docs` Artifact, validate and visually inspect the SVG first, then embed it directly or export PNG/SVG.
+SVG export preserves the canonical drawing (refusing to overwrite the source file). PNG export renders that same SVG via `wazero` `resvg`. LLMs export extracts `<title>`, `<desc>`, `viewBox`, optional `data-bp-node` / `data-bp-edge` (`data-bp-from`, `data-bp-to`, `data-bp-label`) topology, and text labels into Markdown; the preview viewer also exposes a `Copy for AI` button for the same Markdown payload. When a diagram belongs inside a `page`, `slides`, or `docs` Artifact, validate and visually inspect the SVG first, then embed it directly or export PNG/SVG.

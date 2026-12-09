@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/samzong/blueprint/internal/catalog"
 	"github.com/samzong/blueprint/internal/htmlkit"
+	"github.com/samzong/blueprint/internal/llmskit"
 	"github.com/samzong/blueprint/internal/workspace"
 	xnethtml "golang.org/x/net/html"
 )
@@ -132,6 +134,31 @@ func (Handler) Check(ctx catalog.CheckContext) error {
 	}
 	if !htmlkit.VerifyFastCheck(content, string(catalog.KindSlides), hash) {
 		return fmt.Errorf("slides: sources changed or output was modified; rebuild with blueprint build")
+	}
+	if ctx.EntryPath != "" && strings.EqualFold(filepath.Base(ctx.EntryPath), "index.html") {
+		entry := ctx.EntryPath
+		if !filepath.IsAbs(entry) {
+			entry = filepath.Join(ctx.ProjectRoot, entry)
+		}
+		outDir := filepath.Dir(entry)
+		outRoot, err := workspace.OpenSafeRoot(outDir)
+		if err != nil {
+			return err
+		}
+		defer outRoot.Close()
+		expectedOutputs := htmlkit.InspectOutputsMeta(content)
+		for _, companion := range []string{"llms.txt", "llms-full.txt"} {
+			data, err := workspace.ReadRegularFile(outRoot, companion, 0)
+			if err != nil {
+				return fmt.Errorf("slides: missing or unreadable %s; rebuild with blueprint build: %w", companion, err)
+			}
+			if err := llmskit.ValidateCompanion(companion, data); err != nil {
+				return fmt.Errorf("slides: %w", err)
+			}
+			if expectedHash, ok := expectedOutputs[companion]; ok && sha256Hex(data) != expectedHash {
+				return fmt.Errorf("slides: %s was modified; remove it or rebuild with blueprint build", companion)
+			}
+		}
 	}
 	return nil
 }
