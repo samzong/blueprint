@@ -15,7 +15,6 @@ import (
 	"github.com/samzong/blueprint/internal/htmlkit"
 	"github.com/samzong/blueprint/internal/llmskit"
 	"github.com/samzong/blueprint/internal/markdown"
-	"github.com/samzong/blueprint/internal/themes"
 	"github.com/samzong/blueprint/internal/tui"
 	"github.com/samzong/blueprint/internal/workspace"
 	"github.com/spf13/cobra"
@@ -34,9 +33,6 @@ func stageTarget(ctx context.Context, t *target, dst string) (delivery.SiteOutpu
 			return delivery.SiteOutput{}, fmt.Errorf("Artifact manifest disappeared")
 		}
 		t.Project.Manifest = *manifest
-		if err := themes.VerifySnapshot(t.Project.Root, manifest.Theme); err != nil {
-			return delivery.SiteOutput{}, err
-		}
 		return stageManagedProject(ctx, t, dst)
 	}
 	if t.Kind == kindSVG {
@@ -281,13 +277,7 @@ func (o Options) preview(ctx context.Context, t *target, additional string, port
 		return err
 	}
 	defer server.Close()
-	if opts.Rebuild != nil && t.Project != nil {
-		stop, err := watchTheme(ctx, t.Project.Root, opts.Rebuild, server.TriggerReload, opts.OnError)
-		if err != nil {
-			return err
-		}
-		defer stop()
-	}
+
 	fmt.Fprintln(o.Out, "Open", server.URL())
 	if open {
 		if err := openPreviewBrowser(server.URL()); err != nil {

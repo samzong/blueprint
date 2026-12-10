@@ -200,6 +200,11 @@ func Check(ctx context.Context, spec TargetSpec) Result {
 		}
 	}
 
+	if spec.ThemeUnavailable != "" {
+		result.ThemeInvariants = "unverified"
+		result.Unverified = append(result.Unverified, UnverifiedItem{Scope: "theme-invariants", Reason: spec.ThemeUnavailable})
+	}
+
 	for _, d := range result.Diagnostics {
 		if d.Severity == "" || d.Severity == "error" {
 			result.Status = "failed"

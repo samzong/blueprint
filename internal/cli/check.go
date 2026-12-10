@@ -29,9 +29,6 @@ func checkTargetWithStatus(ctx context.Context, t *target) (string, error) {
 		if err := workspace.AssertSafeSiteDirectory(t.Project.Root); err != nil {
 			return "", err
 		}
-		if err := themes.VerifySnapshot(t.Project.Root, t.Project.Manifest.Theme); err != nil {
-			return "", err
-		}
 		siteRoot, entryRel, entryAbs, err := workspace.ResolveEffectiveSite(t.Project.Root, &t.Project.Manifest)
 		if err != nil {
 			return "", err
@@ -139,12 +136,9 @@ func targetFormatString(t *target) string {
 
 func prepareRenderedTarget(ctx context.Context, t *target, timeout time.Duration) (render.TargetSpec, func(), error) {
 	var activeTheme *themes.ValidatedTheme
+	var themeUnavailable string
 	if t.Project != nil && t.Project.Manifest.Theme != nil {
-		loaded, err := themes.LoadSnapshot(t.Project.Root, t.Project.Manifest.Theme)
-		if err != nil {
-			return render.TargetSpec{}, nil, err
-		}
-		activeTheme = loaded
+		activeTheme, themeUnavailable = themes.LoadAppliedTheme("", t.Project.Root, t.Project.Manifest.Theme)
 	}
 
 	formatStr := targetFormatString(t)
@@ -173,11 +167,12 @@ func prepareRenderedTarget(ctx context.Context, t *target, timeout time.Duration
 					return render.TargetSpec{}, nil, err
 				}
 				return render.TargetSpec{
-					Format:    formatStr,
-					RootDir:   parentDir,
-					EntryFile: t.Entry,
-					Theme:     activeTheme,
-					Timeout:   timeout,
+					Format:           formatStr,
+					RootDir:          parentDir,
+					EntryFile:        t.Entry,
+					Theme:            activeTheme,
+					ThemeUnavailable: themeUnavailable,
+					Timeout:          timeout,
 				}, func() {}, nil
 			}
 			if _, stageErr := delivery.StageSingleFile(t.Entry, tmpDir, false); stageErr != nil {
@@ -193,20 +188,22 @@ func prepareRenderedTarget(ctx context.Context, t *target, timeout time.Duration
 			}
 		}
 		return render.TargetSpec{
-			Format:    formatStr,
-			RootDir:   site.RootDir,
-			EntryFile: site.EntryFile,
-			Theme:     activeTheme,
-			Timeout:   timeout,
+			Format:           formatStr,
+			RootDir:          site.RootDir,
+			EntryFile:        site.EntryFile,
+			Theme:            activeTheme,
+			ThemeUnavailable: themeUnavailable,
+			Timeout:          timeout,
 		}, cleanup, nil
 	}
 
 	return render.TargetSpec{
-		Format:    formatStr,
-		RootDir:   t.Path,
-		EntryFile: t.Entry,
-		Theme:     activeTheme,
-		Timeout:   timeout,
+		Format:           formatStr,
+		RootDir:          t.Path,
+		EntryFile:        t.Entry,
+		Theme:            activeTheme,
+		ThemeUnavailable: themeUnavailable,
+		Timeout:          timeout,
 	}, func() {}, nil
 }
 

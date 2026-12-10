@@ -59,7 +59,7 @@ func (o Options) checkThemes(args []string) (*themes.ThemeCheckReport, error) {
 		return themes.CheckProjectTheme(o.CWD, filepath.Base(dir))
 	}
 	theme, err := themes.LoadSourceTheme(dir)
-	entry := themes.ThemeCheckEntry{ID: filepath.Base(dir), Failures: []string{}}
+	entry := themes.ThemeCheckEntry{Directory: dir, ID: filepath.Base(dir), Failures: []string{}}
 	if err != nil {
 		entry.Failures = append(entry.Failures, err.Error())
 	} else {

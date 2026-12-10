@@ -65,6 +65,7 @@ type ValidatedTheme struct {
 }
 
 type ThemeCheckEntry struct {
+	Directory      string               `json:"directory,omitempty"`
 	Version        string               `json:"version,omitempty"`
 	ID             string               `json:"id"`
 	Scope          ThemeScope           `json:"scope,omitempty"`
@@ -334,7 +335,7 @@ func validateFiles(files []ThemeFile, id, directory string) (*ValidatedTheme, er
 }
 
 func EvaluateThemeDirectory(directory, id string) EvaluatedTheme {
-	check := ThemeCheckEntry{ID: id, Failures: []string{}}
+	check := ThemeCheckEntry{Directory: directory, ID: id, Failures: []string{}}
 	if err := AssertValidThemeID(id); err != nil {
 		check.Failures = append(check.Failures, err.Error())
 		return EvaluatedTheme{Check: check}

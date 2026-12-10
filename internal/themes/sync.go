@@ -229,35 +229,37 @@ func SyncIn(workingDir, project string) (result *workspace.ThemeRef, resultErr e
 		return nil, fmt.Errorf("theme sync requires a project with a Theme")
 	}
 	if strings.EqualFold(filepath.Ext(manifest.Entry), ".svg") {
-		return nil, fmt.Errorf("SVG diagram Artifacts do not use Theme snapshots")
+		return nil, fmt.Errorf("SVG diagram Artifacts do not use Themes")
 	}
-	if err := CheckManagedAssets(project, manifest.Theme); err != nil {
-		return nil, err
-	}
-	if err := VerifySnapshot(project, manifest.Theme); err != nil {
-		return nil, err
-	}
-	theme, err := LoadScopedTheme(ProjectScopeForTarget(workingDir, project), manifest.Theme.ID)
+	legacy, exists, err := legacySnapshot(project, manifest.Theme)
 	if err != nil {
 		return nil, err
 	}
-	parent, err := snapshotParent(project, false)
+	baseline := *manifest.Theme
+	if exists && len(baseline.Assets) == 0 {
+		if _, err := os.Lstat(filepath.Join(project, "assets", "theme")); err == nil {
+			baseline.Assets = ExportedAssets(legacy)
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+	}
+	if err := CheckManagedAssets(project, &baseline); err != nil {
+		return nil, err
+	}
+	theme, ref, err := ResolveProjectTheme(workingDir, project, manifest.Theme)
 	if err != nil {
 		return nil, err
 	}
-	snapshot, err := stageTree(parent, "theme", theme.Files)
-	if err != nil {
-		parent.Close()
-		return nil, err
-	}
-	trees := []*treeReplacement{snapshot}
+	var trees []*treeReplacement
 	commit := false
 	defer func() {
 		for i := len(trees) - 1; i >= 0; i-- {
 			resultErr = errors.Join(resultErr, trees[i].finish(commit))
 		}
+		if commit && resultErr == nil {
+			resultErr = pruneThemeMetadata(project)
+		}
 	}()
-	ref := &workspace.ThemeRef{ID: theme.ID, Version: theme.Metadata.Version, SHA256: theme.SHA256}
 	root, err := workspace.OpenSafeRoot(project)
 	if err != nil {
 		return nil, err
@@ -276,7 +278,18 @@ func SyncIn(workingDir, project string) (result *workspace.ThemeRef, resultErr e
 		return nil, err
 	}
 	trees = append(trees, export)
-	ref.Assets = ExportedAssets(theme)
+	if exists {
+		parent, err := snapshotParent(project, false)
+		if err != nil {
+			return nil, err
+		}
+		removal, err := stageTree(parent, "theme", nil)
+		if err != nil {
+			parent.Close()
+			return nil, err
+		}
+		trees = append(trees, removal)
+	}
 	for _, tree := range trees {
 		if err := tree.replace(); err != nil {
 			return nil, err
@@ -288,4 +301,45 @@ func SyncIn(workingDir, project string) (result *workspace.ThemeRef, resultErr e
 	}
 	commit = true
 	return ref, nil
+}
+
+func legacySnapshot(project string, ref *workspace.ThemeRef) (*ValidatedTheme, bool, error) {
+	parent, err := snapshotParent(project, false)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	_, err = parent.Lstat("theme")
+	parent.Close()
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	theme, err := LoadSnapshot(project, ref)
+	return theme, true, err
+}
+
+func pruneThemeMetadata(project string) error {
+	root, err := workspace.OpenSafeRoot(project)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	metadata, err := workspace.OpenDirectory(root, ".blueprint")
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	entries, err := fs.ReadDir(metadata.FS(), ".")
+	metadata.Close()
+	if err != nil || len(entries) != 0 {
+		return err
+	}
+	return root.Remove(".blueprint")
 }

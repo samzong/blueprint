@@ -32,6 +32,9 @@ func TestThemeKitLifecycle(t *testing.T) {
 	c.run(t, true, "init", "page")
 	c.run(t, true, "check", "page")
 	page := filepath.Join(c.root, "page")
+	if _, err := os.Lstat(filepath.Join(page, ".blueprint")); !os.IsNotExist(err) {
+		t.Fatal("new Artifact contains a Theme snapshot directory")
+	}
 	originalHTML := read(t, page, "index.html")
 	cssLink, customLink := strings.Index(originalHTML, "./assets/theme/theme.css"), strings.Index(originalHTML, "./assets/custom.css")
 	if cssLink < 0 || customLink <= cssLink || !strings.Contains(originalHTML, `<script src="./assets/theme/theme.js" defer></script>`) {
@@ -96,7 +99,6 @@ func TestThemeSyncConflictClosure(t *testing.T) {
 			c.run(t, true, "init", "page", "--theme", "calm")
 			page := filepath.Join(c.root, "page")
 			beforeManifest := read(t, page, ".blueprint.json")
-			beforeSnapshot := read(t, page, ".blueprint/theme/theme.json")
 			file := "assets/theme/theme.css"
 			switch mutation {
 			case "edit":
@@ -115,7 +117,7 @@ func TestThemeSyncConflictClosure(t *testing.T) {
 				put(t, page, file, "body{color:red}")
 			}
 			out := c.run(t, false, "theme", "sync", "page")
-			if !strings.Contains(out, file) || read(t, page, ".blueprint.json") != beforeManifest || read(t, page, ".blueprint/theme/theme.json") != beforeSnapshot {
+			if !strings.Contains(out, file) || read(t, page, ".blueprint.json") != beforeManifest {
 				t.Fatal("conflict did not fail closed")
 			}
 			if mutation == "edit" || mutation == "untracked" {
@@ -149,5 +151,112 @@ func TestThemeSyncPreservesLegacyCredentials(t *testing.T) {
 	c.run(t, false, "theme", "sync", "page")
 	if read(t, page, ".blueprint.json") != string(data) || read(t, page, "assets/theme/theme.css") != beforeCSS {
 		t.Fatal("sync changed a project before legacy credential migration")
+	}
+}
+
+func TestThemeLibraryMigration(t *testing.T) {
+	for _, variant := range []string{"clean", "no-digests", "modified", "extra-file", "empty-parent", "no-public-assets"} {
+		t.Run(variant, func(t *testing.T) {
+			c := isolated(t)
+			source := filepath.Join(c.root, "config/themes/calm")
+			c.run(t, true, "theme", "init", source)
+			c.run(t, true, "init", "page", "--theme", "calm")
+			page := filepath.Join(c.root, "page")
+			if err := os.CopyFS(filepath.Join(page, ".blueprint/theme"), os.DirFS(source)); err != nil {
+				t.Fatal(err)
+			}
+			var manifest map[string]any
+			requireJSON(t, read(t, page, ".blueprint.json"), &manifest)
+			ref := manifest["theme"].(map[string]any)
+			delete(ref, "source")
+			if variant == "no-digests" || variant == "no-public-assets" {
+				delete(ref, "assets")
+			}
+			data, err := json.Marshal(manifest)
+			if err != nil {
+				t.Fatal(err)
+			}
+			put(t, page, ".blueprint.json", string(data))
+			if variant != "empty-parent" {
+				put(t, page, ".blueprint/themes/keep/THEME.md", "# Keep\nProject library.\n")
+			}
+			if variant == "modified" {
+				put(t, page, ".blueprint/theme/THEME.md", "# Local\nKeep the author changes.\n")
+			}
+			if variant == "extra-file" {
+				put(t, page, ".blueprint/theme/notes.txt", "Keep the author notes.")
+			}
+			beforeHTML := read(t, page, "index.html")
+			beforeCSS := read(t, page, "assets/theme/theme.css")
+			c.run(t, true, "check", "page")
+			if variant == "no-public-assets" {
+				if err := os.RemoveAll(filepath.Join(page, "assets/theme")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			clean := variant != "modified" && variant != "extra-file"
+			c.run(t, clean, "theme", "sync", "page")
+			if read(t, page, "index.html") != beforeHTML || read(t, page, "assets/theme/theme.css") != beforeCSS {
+				t.Fatal("migration changed authored HTML or unchanged Theme resources")
+			}
+			if clean {
+				if _, err := os.Lstat(filepath.Join(page, ".blueprint/theme")); !os.IsNotExist(err) {
+					t.Fatal("legacy Theme snapshot remains")
+				}
+				if variant == "empty-parent" {
+					if _, err := os.Lstat(filepath.Join(page, ".blueprint")); !os.IsNotExist(err) {
+						t.Fatal("empty metadata directory remains")
+					}
+				}
+				c.run(t, true, "theme", "sync", "page")
+			} else if read(t, page, ".blueprint.json") != string(data) {
+				t.Fatal("conflicted migration changed the manifest")
+			}
+			if variant != "empty-parent" && read(t, page, ".blueprint/themes/keep/THEME.md") != "# Keep\nProject library.\n" {
+				t.Fatal("migration changed the project Theme library")
+			}
+			if variant == "modified" && read(t, page, ".blueprint/theme/THEME.md") != "# Local\nKeep the author changes.\n" {
+				t.Fatal("migration lost the author changes")
+			}
+			if variant == "extra-file" && read(t, page, ".blueprint/theme/notes.txt") != "Keep the author notes." {
+				t.Fatal("migration lost the author notes")
+			}
+		})
+	}
+}
+
+func TestThemeSourceStaysPinned(t *testing.T) {
+	c := isolated(t)
+	userTheme := filepath.Join(c.root, "config/themes/calm")
+	c.run(t, true, "theme", "init", userTheme)
+	c.run(t, true, "init", "user-page", "--theme", "calm")
+	c.run(t, true, "theme", "install", userTheme, "--project")
+	projectTheme := filepath.Join(c.root, ".blueprint/themes/calm")
+	put(t, projectTheme, "theme.json", strings.ReplaceAll(read(t, projectTheme, "theme.json"), "0.1.0", "2.0.0"))
+	put(t, userTheme, "theme.json", strings.ReplaceAll(read(t, userTheme, "theme.json"), "0.1.0", "0.2.0"))
+	c.run(t, true, "theme", "sync", "user-page")
+	var manifest struct {
+		Theme struct{ Source, SourceRoot, Version string }
+	}
+	requireJSON(t, read(t, c.root, "user-page/.blueprint.json"), &manifest)
+	if manifest.Theme.Source != "user" || manifest.Theme.Version != "0.2.0" {
+		t.Fatalf("user Theme source changed: %+v", manifest)
+	}
+	c.run(t, true, "init", "project-page", "--theme", "calm")
+	elsewhere := t.TempDir()
+	other := cli{root: elsewhere, env: c.env}
+	other.run(t, true, "theme", "sync", filepath.Join(c.root, "project-page"))
+	requireJSON(t, read(t, c.root, "project-page/.blueprint.json"), &manifest)
+	if manifest.Theme.Source != "project" || manifest.Theme.SourceRoot != ".." || manifest.Theme.Version != "2.0.0" {
+		t.Fatalf("project Theme source changed: %+v", manifest)
+	}
+	before := read(t, c.root, "project-page/.blueprint.json")
+	if err := os.Rename(projectTheme, filepath.Join(c.root, "removed-project-theme")); err != nil {
+		t.Fatal(err)
+	}
+	other.run(t, false, "theme", "sync", filepath.Join(c.root, "project-page"))
+	other.run(t, true, "check", filepath.Join(c.root, "project-page"))
+	if read(t, c.root, "project-page/.blueprint.json") != before {
+		t.Fatal("missing project Theme fell back to the user library")
 	}
 }

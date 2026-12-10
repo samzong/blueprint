@@ -19,7 +19,7 @@ func TestMain(m *testing.M) {
 
 func TestInitAndAdopt(t *testing.T) {
 	root := t.TempDir()
-	res, err := Init(context.Background(), root, "")
+	res, err := Init(context.Background(), root, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func TestInitAndAdopt(t *testing.T) {
 	if layerOrder < 0 || themeBlock < 0 || layerOrder >= themeBlock {
 		t.Fatalf("expected @layer runtime, theme; before @layer theme {, got:\n%s", original)
 	}
-	res2, err := Init(context.Background(), root, "")
+	res2, err := Init(context.Background(), root, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestInitAndAdopt(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, ".git"), []byte("gitdir: elsewhere"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Init(context.Background(), root, ""); err == nil {
+	if _, err := Init(context.Background(), root, nil); err == nil {
 		t.Fatal("adopted a Git root")
 	}
 }
@@ -66,7 +66,7 @@ func TestExternalAdoptionPreservesBytes(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "index.html"), data, 0644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Init(context.Background(), root, ""); err != nil {
+	if _, err := Init(context.Background(), root, nil); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(root, "index.html"))
@@ -105,7 +105,7 @@ func TestWriteOutputRejectsSymlinkAndTraversal(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := Init(ctx, root, ""); err == nil {
+	if _, err := Init(ctx, root, nil); err == nil {
 		t.Fatal("ignored cancellation")
 	}
 }
@@ -120,7 +120,7 @@ func TestOutputsThroughAncestorAlias(t *testing.T) {
 	if err := os.Mkdir(root, 0755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Init(context.Background(), root, ""); err != nil {
+	if _, err := Init(context.Background(), root, nil); err != nil {
 		t.Fatal(err)
 	}
 	for _, output := range []string{"build/page.html", filepath.Join(root, "absolute/page.html"), filepath.Join(alias, "external/nested/page.html")} {
@@ -148,7 +148,7 @@ func TestOutputAliasesRejectProjectLinks(t *testing.T) {
 			if err := os.Symlink(project, alias); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := Init(context.Background(), project, ""); err != nil {
+			if _, err := Init(context.Background(), project, nil); err != nil {
 				t.Fatal(err)
 			}
 			outside := t.TempDir()
@@ -189,7 +189,7 @@ func TestExternalAliasToProjectSymlink(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			project := t.TempDir()
-			if _, err := Init(context.Background(), project, ""); err != nil {
+			if _, err := Init(context.Background(), project, nil); err != nil {
 				t.Fatal(err)
 			}
 			outside := t.TempDir()
@@ -231,7 +231,7 @@ func TestRawDotSegmentsRejectProjectLinks(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if _, err := Init(context.Background(), project, ""); err != nil {
+			if _, err := Init(context.Background(), project, nil); err != nil {
 				t.Fatal(err)
 			}
 			if err := os.Symlink(outside, filepath.Join(project, ".dotlink")); err != nil {
@@ -281,24 +281,20 @@ func TestInitWithProjectMetadata(t *testing.T) {
 	if theme.Validated == nil {
 		t.Fatal(theme.Check.Failures)
 	}
-	if _, err := themes.ApplySnapshot(root, theme.Validated); err != nil {
-		t.Fatal(err)
-	}
 	for _, name := range []string{workspace.ManifestFilename, ".DS_Store"} {
 		if err := os.WriteFile(filepath.Join(root, name), []byte("metadata"), 0644); err != nil {
 			t.Fatal(err)
 		}
 	}
-	res, err := Init(context.Background(), root, "")
+	res, err := Init(context.Background(), root, theme.Validated)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := Check(context.Background(), root, res.EntryPath, nil); err != nil {
 		t.Fatal(err)
 	}
-	data, err := os.ReadFile(filepath.Join(root, ".blueprint/theme/THEME.md"))
-	if err != nil || string(data) != "Use a quiet visual style." {
-		t.Fatalf("changed theme snapshot: %s %v", data, err)
+	if _, err := os.Stat(filepath.Join(root, ".blueprint")); !os.IsNotExist(err) {
+		t.Fatal("HTML initialization wrote a Theme snapshot")
 	}
 }
 
@@ -325,7 +321,7 @@ func TestScaffoldPreservesNonemptyDirectories(t *testing.T) {
 
 func TestCheckExternalEntry(t *testing.T) {
 	root := t.TempDir()
-	res, err := Init(context.Background(), root, "")
+	res, err := Init(context.Background(), root, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -379,7 +375,7 @@ func TestReadEntryIsReadOnlyAndLocal(t *testing.T) {
 							t.Fatal(err)
 						}
 					}
-					res, err := Init(context.Background(), project, "")
+					res, err := Init(context.Background(), project, nil)
 					if err != nil {
 						t.Fatal(err)
 					}

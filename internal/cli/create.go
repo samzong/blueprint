@@ -28,7 +28,7 @@ func initCommand(o Options) *cobra.Command {
 		Args:    cobra.MaximumNArgs(1),
 	}
 	cmd.Flags().StringVar(&theme, "theme", "", "Apply a user Theme")
-	cmd.Flags().BoolVar(&noTheme, "no-theme", false, "Remove the user Theme snapshot")
+	cmd.Flags().BoolVar(&noTheme, "no-theme", false, "Clear the project Theme reference and managed assets")
 	cmd.MarkFlagsMutuallyExclusive("theme", "no-theme")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		dir := o.CWD
@@ -121,7 +121,7 @@ func (o Options) initArtifact(ctx context.Context, dir, theme string, noTheme bo
 		return err
 	}
 	hasManagedAssets := existing != nil && existing.Theme != nil && len(existing.Theme.Assets) > 0
-	if plan.ValidatedTheme != nil || (plan.RemoveSnapshot && hasManagedAssets) {
+	if plan.ValidatedTheme != nil || (plan.ClearTheme && hasManagedAssets) {
 		var previousTheme *workspace.ThemeRef
 		if existing != nil {
 			previousTheme = existing.Theme
@@ -129,7 +129,7 @@ func (o Options) initArtifact(ctx context.Context, dir, theme string, noTheme bo
 		if err := themes.CheckManagedAssets(dir, previousTheme); err != nil {
 			return err
 		}
-		if plan.RemoveSnapshot {
+		if plan.ClearTheme {
 			root, err := workspace.OpenSafeRoot(dir)
 			if err != nil {
 				return err
@@ -141,17 +141,19 @@ func (o Options) initArtifact(ctx context.Context, dir, theme string, noTheme bo
 			}
 		}
 	}
-	if plan.RemoveSnapshot {
+	if plan.ClearTheme {
 		if err := themes.RemoveSnapshot(dir); err != nil {
 			return err
 		}
 	}
 	if plan.ValidatedTheme != nil {
-		if _, err := themes.ApplySnapshot(dir, plan.ValidatedTheme); err != nil {
+		if _, err := os.Lstat(filepath.Join(dir, ".blueprint", "theme")); err == nil {
+			return fmt.Errorf("run blueprint theme sync %q to migrate the legacy Theme snapshot before applying a Theme", dir)
+		} else if !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
 	}
-	initRes, err := htmlsite.Init(ctx, dir, plan.AnnouncedThemeID)
+	initRes, err := htmlsite.Init(ctx, dir, plan.ValidatedTheme)
 	if err != nil {
 		return err
 	}
@@ -182,7 +184,7 @@ func (o Options) initArtifact(ctx context.Context, dir, theme string, noTheme bo
 	}
 	if _, err := workspace.RecordProject(dir, initRes.EntryPath, version.Version, workspace.RecordOptions{
 		Theme:      plan.ThemeRecord,
-		ClearTheme: plan.RemoveSnapshot,
+		ClearTheme: plan.ClearTheme,
 	}); err != nil {
 		return err
 	}
@@ -202,7 +204,7 @@ func (o Options) initArtifact(ctx context.Context, dir, theme string, noTheme bo
 
 func (o Options) adoptSVGArtifact(ctx context.Context, dir, svgRel, theme string, noTheme bool) error {
 	if theme != "" {
-		return fmt.Errorf("SVG diagram Artifacts do not use user Theme snapshots; omit --theme")
+		return fmt.Errorf("SVG diagram Artifacts do not use Themes; omit --theme")
 	}
 	boundary, err := workspace.OpenSafeRoot(dir)
 	if err != nil {

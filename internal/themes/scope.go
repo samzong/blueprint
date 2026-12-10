@@ -256,7 +256,7 @@ func readStoreThemeNames(store *os.Root) ([]string, error) {
 }
 
 func checkThemeInStore(store *os.Root, storeDir, id string, scope ThemeScope) ThemeCheckEntry {
-	check := ThemeCheckEntry{ID: id, Scope: scope, Failures: []string{}}
+	check := ThemeCheckEntry{Directory: filepath.Join(storeDir, id), ID: id, Scope: scope, Failures: []string{}}
 	validated, err := loadThemeFromStore(store, storeDir, id)
 	if err != nil {
 		check.Failures = append(check.Failures, err.Error())
@@ -382,6 +382,7 @@ func ListThemes(workingDir string) ([]ThemeListEntry, error) {
 		entry := ThemeListEntry{
 			ID:             check.ID,
 			Scope:          check.Scope,
+			Directory:      check.Directory,
 			Valid:          check.Valid,
 			SHA256:         check.SHA256,
 			HasBrandAssets: check.HasBrandAssets,

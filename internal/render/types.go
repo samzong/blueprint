@@ -40,12 +40,13 @@ type Result struct {
 }
 
 type TargetSpec struct {
-	Format         string
-	RootDir        string
-	AdditionalRoot string
-	EntryFile      string
-	Theme          *themes.ValidatedTheme
-	Timeout        time.Duration
+	Format           string
+	RootDir          string
+	AdditionalRoot   string
+	EntryFile        string
+	Theme            *themes.ValidatedTheme
+	ThemeUnavailable string
+	Timeout          time.Duration
 }
 
 type colorPair struct {
