@@ -182,6 +182,13 @@ func readPackage(filename string) (*ValidatedTheme, error) {
 	if err != nil {
 		return nil, err
 	}
+	return readPackageBytes(data, absolute)
+}
+
+func readPackageBytes(data []byte, source string) (*ValidatedTheme, error) {
+	if len(data) > maxThemeBytes {
+		return nil, fmt.Errorf("theme exceeds 10 MiB")
+	}
 	archive, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
 		return nil, err
@@ -223,7 +230,7 @@ func readPackage(filename string) (*ValidatedTheme, error) {
 		remaining -= int64(len(content))
 		files = append(files, ThemeFile{RelativePath: entry.Name, Content: content})
 	}
-	return packageTheme(files, "", absolute)
+	return packageTheme(files, "", source)
 }
 
 func Pack(directory, output string) (*PackageResult, error) {

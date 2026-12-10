@@ -151,6 +151,7 @@ blueprint theme init ./example --mode both
 blueprint theme check ./example --json
 blueprint theme pack ./example -o example.bptheme
 blueprint theme install example.bptheme
+blueprint theme install https://example.com/themes/example.bptheme
 blueprint theme list --json
 blueprint theme use example
 blueprint theme use --clear
@@ -161,7 +162,7 @@ blueprint theme use --clear
 `theme list --json` exposes `id`, `scope`, `version`, `description`, `mode`, `default`, and `valid`. Invalid entries include an error and must not be selected.
 
 `theme pack [src-dir] [-o <file>.bptheme]` defaults to `.` and writes a deterministic Zip (`<id>-<version>.bptheme` or `<id>.bptheme`, sorted paths, 1980 timestamps, mode `0644`). Missing source IDs are recorded in packaged `theme.json`.
-`theme install <file.bptheme|src-dir> [--project] [--force]` reads the ID from internal metadata, rejects links, traversal, hidden or duplicate paths, case collisions, and sizes over 64 files or 10 MiB, validates staged files, and uses per-ID locks with backup rollback. An existing destination requires `--force`. Remove stale `.install-lock-<id>` only after confirming no installer is active. Both commands support `--json`.
+`theme install <file.bptheme|url.bptheme|src-dir> [--project] [--force]` installs a local source directory, a `.bptheme` file, or an `https://` `.bptheme` URL. Plain `http://` works only on `localhost` or a loopback address. Installation reads the ID from internal metadata, rejects links, traversal, hidden or duplicate paths, case collisions, unsafe redirects, and sizes over 64 files or 10 MiB, validates staged files, and uses per-ID locks with backup rollback. An existing destination requires `--force`. Remove stale `.install-lock-<id>` only after confirming no installer is active. Both commands support `--json`.
 
 ## Update an Artifact without losing customizations
 

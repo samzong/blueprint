@@ -21,7 +21,7 @@ flowchart TB
   subgraph Binary["blueprint single binary (Go)"]
     Skill["Embedded Skill<br/>authoring & acceptance"]:::policy
     CLI["CLI & TUI<br/>command dispatch"]:::execution
-    ThemesMod["Workspace & Themes<br/>.blueprint.json · sync"]:::execution
+    ThemesMod["Workspace & Themes<br/>.blueprint.json · sync · HTTPS fetch"]:::execution
     Validation["Format & Render<br/>HTML · MD · SVG"]:::execution
     Delivery["Delivery engine<br/>SSE preview · upload"]:::execution
   end

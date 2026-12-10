@@ -1,16 +1,21 @@
 package themes
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/http"
 	"os"
 	"path/filepath"
 
 	"github.com/samzong/blueprint/internal/workspace"
 )
 
-func loadInstallSource(source string) (*ValidatedTheme, error) {
+func loadInstallSource(ctx context.Context, client *http.Client, source string) (*ValidatedTheme, error) {
+	if IsURLSource(source) {
+		return fetchRemotePackage(ctx, client, source)
+	}
 	info, err := os.Lstat(filepath.Clean(source))
 	if err != nil {
 		return nil, err
@@ -19,13 +24,17 @@ func loadInstallSource(source string) (*ValidatedTheme, error) {
 		return LoadSourceTheme(source)
 	}
 	if filepath.Ext(source) != ".bptheme" {
-		return nil, fmt.Errorf("install requires a source directory or .bptheme file")
+		return nil, fmt.Errorf("install requires a source directory, .bptheme file, or https:// .bptheme URL")
 	}
 	return readPackage(source)
 }
 
 func Install(source string, force bool) (*PackageResult, error) {
-	theme, err := loadInstallSource(source)
+	return InstallContext(context.Background(), nil, source, force)
+}
+
+func InstallContext(ctx context.Context, client *http.Client, source string, force bool) (*PackageResult, error) {
+	theme, err := loadInstallSource(ctx, client, source)
 	if err != nil {
 		return nil, err
 	}
@@ -38,7 +47,11 @@ func Install(source string, force bool) (*PackageResult, error) {
 }
 
 func InstallProject(workingDir, source string, force bool) (*PackageResult, error) {
-	theme, err := loadInstallSource(source)
+	return InstallProjectContext(context.Background(), nil, workingDir, source, force)
+}
+
+func InstallProjectContext(ctx context.Context, client *http.Client, workingDir, source string, force bool) (*PackageResult, error) {
+	theme, err := loadInstallSource(ctx, client, source)
 	if err != nil {
 		return nil, err
 	}

@@ -37,16 +37,20 @@ func themePackCommand(o Options) *cobra.Command {
 
 func themeInstallCommand(o Options) *cobra.Command {
 	var force, project bool
-	cmd := &cobra.Command{Use: "install <file.bptheme|src-dir>", Short: "Install a validated Theme Kit", Args: cobra.ExactArgs(1)}
+	cmd := &cobra.Command{Use: "install <file.bptheme|url.bptheme|src-dir>", Short: "Install a validated Theme Kit", Args: cobra.ExactArgs(1)}
 	cmd.Flags().BoolVar(&force, "force", false, "Replace an existing installed Theme")
 	cmd.Flags().BoolVar(&project, "project", false, "Install into .blueprint/themes in the current directory")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		source := args[0]
+		if !themes.IsURLSource(source) {
+			source = o.path(source)
+		}
 		var result *themes.PackageResult
 		var err error
 		if project {
-			result, err = themes.InstallProject(o.CWD, o.path(args[0]), force)
+			result, err = themes.InstallProjectContext(cmd.Context(), o.HTTPClient, o.CWD, source, force)
 		} else {
-			result, err = themes.Install(o.path(args[0]), force)
+			result, err = themes.InstallContext(cmd.Context(), o.HTTPClient, source, force)
 		}
 		if err != nil {
 			return err

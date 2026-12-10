@@ -129,7 +129,7 @@ Let `blueprint init` own `.blueprint.json`; never add, remove, or rename fields 
 Follow [user themes](references/user-themes.md) to save a reusable Theme across Artifacts.
 Scaffold locally with `blueprint theme init <id|dir> [--mode light|dark|both]`.
 Draft and check the kit, then show the files before installation unless the exact Theme and destination are already authorized.
-Install the source or a `.bptheme` package, using `--force` only for authorized replacement. Set the default only when requested.
+Install a source, `.bptheme` file, or `https://` `.bptheme` URL. Use `--force` or set a default only when authorized.
 
 Do not copy third-party logos or scan repo paths outside `.blueprint/themes/`.
 

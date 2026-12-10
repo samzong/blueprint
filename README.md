@@ -171,10 +171,12 @@ Create, install, and apply a Theme from the terminal:
 blueprint theme init ./my-theme --mode both
 blueprint theme check ./my-theme
 blueprint theme install ./my-theme
+blueprint theme install https://example.com/themes/my-theme.bptheme
 blueprint init .local/report --theme my-theme
 ```
 
 Pass `--project` to `blueprint theme install` to store a Theme in `./.blueprint/themes/<id>/` for the current directory instead of your user directory.
+Remote packages require an `https://` URL that ends with `.bptheme` (or `http://` on `localhost` for local testing).
 Run `blueprint theme use my-theme` to set a default Theme.
 Run `blueprint theme pack ./my-theme` to package a Theme into a `.bptheme` file.
 Artifacts copy browser resources into `assets/theme/` and record the source, version, Theme digest, and per-file resource digests in `.blueprint.json`.
