@@ -320,7 +320,10 @@ func legacySnapshot(project string, ref *workspace.ThemeRef) (*ValidatedTheme, b
 		return nil, false, err
 	}
 	theme, err := LoadSnapshot(project, ref)
-	return theme, true, err
+	if err != nil {
+		return nil, true, fmt.Errorf("%w. Back up the legacy snapshot at %q before resolving this conflict. Then rerun blueprint theme sync %q.", err, filepath.Join(project, ".blueprint", "theme"), project)
+	}
+	return theme, true, nil
 }
 
 func pruneThemeMetadata(project string) error {
