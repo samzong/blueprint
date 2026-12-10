@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+	"charm.land/huh/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/samzong/blueprint/internal/themes"
 	"github.com/samzong/blueprint/internal/tui"
@@ -206,5 +208,25 @@ func TestThemeListDualModeSurface(t *testing.T) {
 		if w := ansi.StringWidth(line); w > 72 {
 			t.Fatalf("line width %d exceeds terminal width 72: %q", w, line)
 		}
+	}
+}
+
+func TestDirectoryInputFormEscCancelAndWhitespace(t *testing.T) {
+	dir := ""
+	form := newDirectoryInputForm("Artifact directory", &dir, strings.NewReader(""), &bytes.Buffer{})
+	form.Init()
+	if view := ansi.Strip(form.View()); !strings.Contains(view, "esc cancel") {
+		t.Fatalf("expected esc cancel hint in form view:\n%s", view)
+	}
+	for range 3 {
+		form.Update(tea.KeyPressMsg(tea.Key{Text: " ", Code: tea.KeySpace}))
+	}
+	form.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter}))
+	if form.State != huh.StateNormal || len(form.Errors()) == 0 {
+		t.Fatalf("expected whitespace-only directory to fail validation, state=%v errs=%v", form.State, form.Errors())
+	}
+	form.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEsc}))
+	if form.State != huh.StateAborted {
+		t.Fatalf("expected esc to abort directory input form, got state=%v", form.State)
 	}
 }
