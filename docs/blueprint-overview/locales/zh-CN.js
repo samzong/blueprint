@@ -247,7 +247,6 @@ window.__BP_ZH_LOCALE__ = {
   },
   labels: {
     archRegionLabel: "Blueprint 工作方式与能力全景图",
-    archActionsLabel: "架构图导出与复制操作",
     targetsRegionLabel: "Blueprint 四种常见交付物对照表",
     capDomainsLabel: "Blueprint 内置能力分类"
   },
@@ -266,22 +265,5 @@ window.__BP_ZH_LOCALE__ = {
     mobileNav: "移动端章节导航",
     backToTop: "回到顶部 ↑",
     nextChapter: "下一章 ↓"
-  },
-  archLLMs: [
-    "# Blueprint 工作方式与能力全景",
-    "",
-    "> Blueprint SVG diagram (`viewBox: 0 0 1360 820`)",
-    "> 展示你、AI 编码 Agent、内置创作指引与主题包以及 blueprint 命令行工具如何协作，把草稿或本地文件变成经过排版检查的静态网页、16:9 演示稿、可搜索文档站与高清 PNG 架构图。",
-    "",
-    "## Labels",
-    "",
-    "- **band-1-actors**: 你（终端或浏览器） · 用 bp <文件> 直接打开现成文件预览 · 预览页内点选元素批注修改意见 · AI 编码 Agent · 生成或修改 HTML、Markdown 与 SVG · 调用 bp 自动查排版并导出伴侣文件 · 内置 Skill 与主题包 · 内置页面创作、图表与视觉验收规范 · 可跨项目复用的 .bptheme 主题风格",
-    "- **band-2-core-binary**: blueprint / bp 命令行工具 · ① 项目与现成文件直通 · 两种打开方式 · 管理正式项目，或直接打开现成文件 · 交互与自动化 · 终端列表浏览，也支持 --json 输出 · 常用命令 · init · check · preview · export · deploy · ② 四类形态与 AI 文本版 · 网页与 16:9 演示稿 · 保留手改原件；支持演讲者视图与 PDF · Markdown 搜索文档站 · 免建项目直览，支持小节检索与流程图 · 配套 llms.txt · 自动生成给 AI 读取的纯文本版 · ③ 自动排版与可读性检查 · 多端自适应巡检 · 检查桌面、移动端与全屏幻灯片排版 · 对比度与链接 · 拦下浅色难认文字、色弱冲突与断链 · 架构图检查与导图 · 防文字重叠越界，离线导出高清 PNG · ④ 实时预览与加密发布 · 保存即刷新与批注 · 内存点选批注，绝不改坏原文件 · 单文件隔离 · 预览单个文件时不暴露同级目录 · 一键线上分享 · 发布公开或带访问密码的线上链接 · ⑤ 本地安全边界与跨项目盘点 · 目录保护 · 拒绝挂载用户主目录或下载文件夹 · 主题同步护原件 · 发现本地改动先提示冲突并停手 · 密码本机保存 · 不写进项目配置 · bp list 一键盘点",
-    "- **band-3-inputs-outputs**: 本地输入 · 受管项目：项目清单 + 页面与主题文件 · 现成文件：单个 .html、Markdown 目录或 .svg · 本地产出 · 本地实时预览与点选批注复制 · 高清 .png 导出图与 llms.txt 纯文本版 · 线上分享（Cloudflare Workers） · 可直接打开的 *.workers.dev 静态链接 · 支持 --protect 访问密码与 --rm 随时下线",
-    "- **footer-principles**: 风格自由 · 不锁死固定模板与皮肤 · 开箱即用 · 单一命令行文件，零额外运行环境 · 纯静态可移植 · 脱离工具也能直接打开或托管",
-    "- **connectors**: 想法 · 规范与主题 · bp 命令 · 自动自检 · 写入本地文件 · 安全读写 · 预览与导出 · 发布上线",
-    "- BLUEPRINT · PRODUCT ARCHITECTURE",
-    "- 角色、命令、本地文件与线上发布四层流向",
-    "- 从上到下：协作角色 → 本地 blueprint 命令 → 磁盘输入与产物 → Cloudflare Workers 托管"
-  ].join("\n") + "\n"
+  }
 };

@@ -1,4 +1,8 @@
 (() => {
+  const scriptSrc =
+    document.currentScript?.src ||
+    document.querySelector('script[src*="theme.js"]')?.src ||
+    "";
   const head = document.head;
   if (head) {
     const stylesheets = [
@@ -50,6 +54,16 @@
 
   const start = () => {
     const root = document.documentElement;
+    if (
+      root.dataset.diagramActions !== "off" &&
+      document.querySelector(".diagram-shell") &&
+      !document.querySelector("script[data-bp-diagram-actions]")
+    ) {
+      const loader = document.createElement("script");
+      loader.dataset.bpDiagramActions = "true";
+      loader.src = new URL("./diagram-actions.js", scriptSrc || window.location.href).href;
+      (document.head || root).appendChild(loader);
+    }
     if (root.dataset.deckRail === "off") return;
     const selector = root.dataset.deckSelector || "main > .chapter[id], main > .slide[id], main > section[id]";
     const sections = [...document.querySelectorAll(selector)].filter((el) => el instanceof HTMLElement);

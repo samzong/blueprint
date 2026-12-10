@@ -236,83 +236,6 @@
   margin-top: 28px;
 }
 
-.diagram-stage {
-  position: relative;
-}
-
-.diagram-actions {
-  position: absolute;
-  top: 42px;
-  right: 42px;
-  z-index: 3;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 150ms ease;
-}
-
-.diagram-stage:hover .diagram-actions,
-.diagram-stage:focus-within .diagram-actions {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.diagram-action-btn {
-  appearance: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 5px 8px;
-  border: 1px solid #cfd3dc;
-  border-radius: 6px;
-  background: #ffffff;
-  color: #0a0a0f;
-  font-family: var(--font-sans);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1;
-  cursor: pointer;
-  box-shadow: 0 2px 6px rgb(10 10 15 / 5%);
-}
-
-.diagram-action-btn:hover,
-.diagram-action-btn:focus-visible {
-  border-color: var(--accent);
-  color: var(--accent-dark);
-  background: var(--accent-tint);
-}
-
-.diagram-action-btn:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.diagram-action-btn[data-state="copied"] {
-  border-color: var(--role-a);
-  color: var(--role-a);
-  background: #ecf8f2;
-}
-
-.diagram-action-icon {
-  width: 11.5px;
-  height: 11.5px;
-  flex-shrink: 0;
-}
-
-@media (hover: none) {
-  .diagram-actions {
-    position: static;
-    opacity: 1;
-    pointer-events: auto;
-    transition: none;
-    display: flex;
-    flex-wrap: wrap;
-    margin-bottom: 10px;
-  }
-}
-
 .diagram-scroll {
   max-width: 100%;
   overflow-x: auto;
@@ -359,7 +282,7 @@
 
 .cmd-inline {
   display: block;
-  margin-top: 8px;
+  margin: 8px 0 0;
   padding: 10px 14px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--line);
@@ -368,7 +291,15 @@
   font-size: 13px;
   line-height: 1.65;
   color: var(--fg);
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.cmd-inline code {
+  font: inherit;
+  color: inherit;
+  background: none;
+  padding: 0;
 }
 
 .matrix-cmd {
@@ -785,6 +716,11 @@
     margin-top: 14px;
   }
 
+  #architecture .diagram-actions {
+    top: 42px;
+    right: 42px;
+  }
+
   .mobile-only-hint {
     display: none;
   }
@@ -823,16 +759,6 @@
 
   .diagram-shell {
     margin-top: 24px;
-  }
-
-  .diagram-actions {
-    position: static;
-    opacity: 1;
-    pointer-events: auto;
-    transition: none;
-    display: flex;
-    flex-wrap: wrap;
-    margin-bottom: 10px;
   }
 
   .callout-box.caution {

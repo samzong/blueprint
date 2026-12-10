@@ -743,6 +743,96 @@
     margin-top: 28px;
   }
 
+  .diagram-stage {
+    position: relative;
+  }
+
+  .diagram-actions {
+    position: absolute;
+    top: 22px;
+    right: 22px;
+    z-index: 3;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 150ms ease;
+  }
+
+  .diagram-stage:hover .diagram-actions,
+  .diagram-stage:focus-within .diagram-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .diagram-action-btn {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 28px;
+    padding: 5px 9px;
+    border: 1px solid var(--border-box);
+    border-radius: 6px;
+    background: #ffffff;
+    color: var(--fg);
+    font-family: var(--font-sans);
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .diagram-action-btn:hover,
+  .diagram-action-btn:focus-visible {
+    border-color: var(--accent);
+    color: var(--accent-dark);
+    background: var(--accent-tint);
+  }
+
+  .diagram-action-btn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .diagram-action-btn[data-state="copied"] {
+    border-color: var(--role-a);
+    color: var(--role-a);
+    background: var(--role-a-soft);
+  }
+
+  .diagram-action-btn[data-state="error"] {
+    border-color: var(--role-b);
+    color: var(--role-b-text);
+    background: var(--role-b-soft);
+  }
+
+  .diagram-action-icon {
+    width: 12px;
+    height: 12px;
+    flex-shrink: 0;
+  }
+
+  @media (hover: none) {
+    .diagram-actions {
+      position: static;
+      opacity: 1;
+      pointer-events: auto;
+      transition: none;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    .diagram-action-btn {
+      min-height: 44px;
+      padding: 8px 12px;
+    }
+  }
+
   .diagram-scroll {
     max-width: 100%;
     overflow-x: auto;
@@ -753,7 +843,7 @@
   }
 
   .diagram-scroll img,
-  .diagram-scroll svg,
+  .diagram-scroll svg:not(.diagram-action-icon),
   .diagram-scroll .arch-svg {
     display: block;
     width: 100%;
@@ -1804,6 +1894,23 @@
       display: inline;
     }
 
+    .diagram-actions {
+      position: static;
+      opacity: 1;
+      pointer-events: auto;
+      transition: none;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    .diagram-action-btn {
+      min-height: 44px;
+      padding: 8px 12px;
+    }
+
     .cap-domains,
     .cap-domains.cols-4 {
       display: flex;
@@ -1865,6 +1972,7 @@
       scroll-snap-type: none;
     }
 
+    .diagram-actions,
     .deck-rail-fs,
     .deck-rail .deck-rail-tick::before,
     .deck-rail .deck-rail-tip {
@@ -1873,6 +1981,7 @@
   }
 
   @media print {
+    .diagram-actions,
     .deck-rail,
     .mobile-deck-nav {
       display: none;

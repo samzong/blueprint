@@ -132,8 +132,6 @@ PRODUCT ARCHITECTURE
 
 Your coding agent handles content and layout, while Blueprint runs isolated preview, readability checks, PNG export, and publishing locally.
 
-Copy for AI Download SVG Download PNG
-
 [Blueprint product architecture showing how you, your coding agent, bundled guidance, and the blueprint CLI preview, check, export, and publish static sites]
 
 Drawn as a standalone Blueprint SVG and checked automatically for text overlap and readability. Scroll sideways to view the full diagram. [Open full SVG diagram ↗](./assets/blueprint-architecture.svg)
@@ -333,7 +331,10 @@ Installs automatically into Claude Code, Codex, Cursor, Antigravity and other co
 
 Use Homebrew on macOS and Linux, or download prebuilt archives for Windows and offline setups from GitHub Releases.
 
-`brew tap samzong/tap && brew trust samzong/tap && brew install blueprintblueprint skill install --yes`
+```
+brew tap samzong/tap && brew trust samzong/tap && brew install blueprint
+blueprint skill install --yes
+```
 
 02
 
@@ -349,7 +350,10 @@ Starts a local preview with live reload and click-to-annotate feedback while iso
 
 Keep drafts in .local/ or long-lived sites in docs/, and verify desktop and mobile views before sharing.
 
-`blueprint init .local/brief --theme briefingblueprint check .local/brief --rendered && blueprint export .local/brief --format llms`
+```
+blueprint init .local/brief --theme briefing
+blueprint check .local/brief --rendered && blueprint export .local/brief --format llms
+```
 
 04
 
@@ -357,7 +361,10 @@ Keep drafts in .local/ or long-lived sites in docs/, and verify desktop and mobi
 
 --protect saves viewer passwords only in your local state folder, and bp list inventories every published URL.
 
-`blueprint deploy .local/brief --name team-brief --protectblueprint list --deployed`
+```
+blueprint deploy .local/brief --name team-brief --protect
+blueprint list --deployed
+```
 
 LIVE EXAMPLES
 
