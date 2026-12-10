@@ -76,10 +76,13 @@ func runWorkbench(ctx context.Context, o Options) error {
 				defer stop()
 				result, fresh, err := o.deployTarget(deployCtx, nil, t, deployConfig{})
 				if err != nil {
+					if errors.Is(err, context.Canceled) && ctx.Err() == nil {
+						return "Deploy cancelled", nil
+					}
 					return "", err
 				}
 				if fresh {
-					return "Deployed " + result.URL + " (run blueprint credentials for auth)", nil
+					return "Deployed " + result.URL + " (run blueprint deploy credentials for auth)", nil
 				}
 				return "Deployed " + result.URL, nil
 			})
@@ -87,20 +90,19 @@ func runWorkbench(ctx context.Context, o Options) error {
 		New: func() tea.Cmd {
 			return action(func(o Options) (string, error) {
 				directory := ""
-				form := huh.NewForm(huh.NewGroup(huh.NewInput().Title("Artifact directory").Value(&directory).Validate(func(s string) error {
-					if s == "" {
-						return fmt.Errorf("enter a directory")
-					}
-					return nil
-				}))).WithInput(o.In).WithOutput(o.ttyOutput())
+				form := newDirectoryInputForm("Artifact directory", &directory, o.In, o.ttyOutput())
 				if err := form.RunWithContext(ctx); err != nil {
+					if errors.Is(err, huh.ErrUserAborted) || ctx.Err() != nil {
+						return "", nil
+					}
 					return "", err
 				}
-				dirPath := o.path(directory)
+				cleanDir := strings.TrimSpace(directory)
+				dirPath := o.path(cleanDir)
 				if err := o.initArtifact(ctx, dirPath, "", false); err != nil {
 					return "", err
 				}
-				return "Created " + directory, nil
+				return "Created " + cleanDir, nil
 			})
 		},
 	}
@@ -131,19 +133,26 @@ func runForegroundPreview(ctx context.Context, o Options, path string) error {
 	return err
 }
 
-func runQuickStart(ctx context.Context, o Options) error {
-	directory := "my-artifact"
-	form := huh.NewForm(huh.NewGroup(
+func newDirectoryInputForm(title string, directory *string, in io.Reader, out io.Writer) *huh.Form {
+	km := huh.NewDefaultKeyMap()
+	km.Quit.SetKeys("esc", "ctrl+c")
+	km.Input.Submit.SetHelp("enter", "submit  ·  esc cancel")
+	return huh.NewForm(huh.NewGroup(
 		huh.NewInput().
-			Title("No Artifacts here - enter a directory for a new HTML page").
-			Value(&directory).
+			Title(title).
+			Value(directory).
 			Validate(func(s string) error {
 				if strings.TrimSpace(s) == "" {
 					return fmt.Errorf("enter a directory")
 				}
 				return nil
 			}),
-	)).WithInput(o.In).WithOutput(o.ttyOutput())
+	)).WithKeyMap(km).WithInput(in).WithOutput(out)
+}
+
+func runQuickStart(ctx context.Context, o Options) error {
+	directory := "my-artifact"
+	form := newDirectoryInputForm("No Artifacts here - enter a directory for a new HTML page", &directory, o.In, o.ttyOutput())
 	if err := form.RunWithContext(ctx); err != nil {
 		if errors.Is(err, huh.ErrUserAborted) || ctx.Err() != nil {
 			return nil

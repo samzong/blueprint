@@ -135,6 +135,83 @@ func TestWorkbenchNavigationFilterAndActions(t *testing.T) {
 	if _, cmd = m.Update(key("r")); cmd == nil {
 		t.Fatal("refresh ignored")
 	}
+
+	escModel := New(context.Background(), t.TempDir(), Actions{})
+	next, _ = escModel.Update(ProjectsMsg{Projects: reordered})
+	escModel = next.(Model)
+	if !strings.Contains(ansi.Strip(escModel.View().Content), "esc/q quit") {
+		t.Fatalf("workbench footer missing esc/q quit:\n%s", ansi.Strip(escModel.View().Content))
+	}
+	next, _ = escModel.Update(key("G"))
+	escModel = next.(Model)
+	if escModel.currentPath() != "/beta" {
+		t.Fatalf("G did not jump to last item: %q", escModel.currentPath())
+	}
+	next, _ = escModel.Update(key("g"))
+	escModel = next.(Model)
+	if escModel.currentPath() != "/zero" {
+		t.Fatalf("g did not jump to first item: %q", escModel.currentPath())
+	}
+	next, _ = escModel.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyPgDown}))
+	escModel = next.(Model)
+	if escModel.currentPath() != "/beta" {
+		t.Fatalf("pgdown did not move to last item: %q", escModel.currentPath())
+	}
+	next, _ = escModel.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyPgUp}))
+	escModel = next.(Model)
+	if escModel.currentPath() != "/zero" {
+		t.Fatalf("pgup did not move back to first item: %q", escModel.currentPath())
+	}
+
+	next, _ = escModel.Update(key("/"))
+	escModel = next.(Model)
+	if !strings.Contains(ansi.Strip(escModel.View().Content), "enter apply   esc done") {
+		t.Fatalf("filtering footer mismatch:\n%s", ansi.Strip(escModel.View().Content))
+	}
+	next, _ = escModel.Update(key("a"))
+	escModel = next.(Model)
+	next, _ = escModel.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyDown}))
+	escModel = next.(Model)
+	if escModel.currentPath() != "/alpha" {
+		t.Fatalf("down arrow while filtering did not move cursor: %q", escModel.currentPath())
+	}
+	next, cmd = escModel.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEsc}))
+	escModel = next.(Model)
+	if cmd != nil || escModel.filtering || escModel.filter != "a" || escModel.currentPath() != "/alpha" {
+		t.Fatalf("first esc while filtering should keep filter and cursor: filtering=%v filter=%q path=%q", escModel.filtering, escModel.filter, escModel.currentPath())
+	}
+	if !strings.Contains(ansi.Strip(escModel.View().Content), "esc clear   q quit") {
+		t.Fatalf("filtered workbench footer mismatch:\n%s", ansi.Strip(escModel.View().Content))
+	}
+	next, cmd = escModel.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEsc}))
+	escModel = next.(Model)
+	if cmd != nil || escModel.filter != "" {
+		t.Fatalf("second esc should clear active filter without quitting: filter=%q", escModel.filter)
+	}
+	_, cmd = escModel.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEsc}))
+	if cmd == nil {
+		t.Fatal("esc with empty filter should quit workbench")
+	}
+
+	editModel := New(context.Background(), t.TempDir(), Actions{})
+	next, _ = editModel.Update(ProjectsMsg{Projects: reordered})
+	editModel = next.(Model)
+	next, _ = editModel.Update(key("/"))
+	editModel = next.(Model)
+	for _, r := range "foo bar" {
+		next, _ = editModel.Update(key(string(r)))
+		editModel = next.(Model)
+	}
+	next, _ = editModel.Update(tea.KeyPressMsg(tea.Key{Code: 'w', Mod: tea.ModCtrl}))
+	editModel = next.(Model)
+	if editModel.filter != "foo " {
+		t.Fatalf("ctrl+w expected %q, got %q", "foo ", editModel.filter)
+	}
+	next, _ = editModel.Update(tea.KeyPressMsg(tea.Key{Code: 'u', Mod: tea.ModCtrl}))
+	editModel = next.(Model)
+	if editModel.filter != "" {
+		t.Fatalf("ctrl+u expected empty filter, got %q", editModel.filter)
+	}
 }
 
 func TestPickerParityCancellationAndErrorGuard(t *testing.T) {
@@ -268,8 +345,16 @@ func TestPropertyModelStateMachineInvariants(t *testing.T) {
 	keys := []tea.KeyPressMsg{
 		key("j"),
 		key("k"),
+		key("g"),
+		key("G"),
 		tea.KeyPressMsg(tea.Key{Code: tea.KeyDown}),
 		tea.KeyPressMsg(tea.Key{Code: tea.KeyUp}),
+		tea.KeyPressMsg(tea.Key{Code: tea.KeyHome}),
+		tea.KeyPressMsg(tea.Key{Code: tea.KeyEnd}),
+		tea.KeyPressMsg(tea.Key{Code: tea.KeyPgUp}),
+		tea.KeyPressMsg(tea.Key{Code: tea.KeyPgDown}),
+		tea.KeyPressMsg(tea.Key{Code: 'u', Mod: tea.ModCtrl}),
+		tea.KeyPressMsg(tea.Key{Code: 'w', Mod: tea.ModCtrl}),
 		key("/"),
 		key("a"),
 		key("1"),

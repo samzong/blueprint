@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"unicode"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -170,6 +171,18 @@ func (m Model) currentPath() string {
 	return ""
 }
 
+func trimPrevWord(s string) string {
+	r := []rune(s)
+	i := len(r)
+	for i > 0 && unicode.IsSpace(r[i-1]) {
+		i--
+	}
+	for i > 0 && !unicode.IsSpace(r[i-1]) {
+		i--
+	}
+	return string(r[:i])
+}
+
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case ProjectsMsg:
@@ -206,33 +219,67 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width, m.height = msg.Width, msg.Height
 	case tea.KeyPressMsg:
 		key := msg.String()
+		code := msg.Key().Code
 		if key == "ctrl+c" {
 			if m.mode == ModePick {
 				m.cancelled = true
 			}
 			return m, tea.Quit
 		}
+		isEnter := key == "enter" || key == "kpenter" || code == tea.KeyEnter || code == tea.KeyKpEnter
+		isEsc := key == "esc" || key == "escape" || code == tea.KeyEsc || code == tea.KeyEscape
+		isBackspace := key == "backspace" || key == "ctrl+h" || code == tea.KeyBackspace
+		isDown := key == "down" || code == tea.KeyDown
+		isUp := key == "up" || code == tea.KeyUp
 		if m.filtering {
-			switch key {
-			case "enter", "esc":
+			switch {
+			case isEnter || isEsc:
 				m.filtering = false
-			case "backspace":
+				m.clampCursor("")
+			case isDown:
+				items := m.visible()
+				if m.cursor+1 < len(items) {
+					m.cursor++
+					m.status = ""
+					m.statusIsErr = false
+				}
+			case isUp:
+				if m.cursor > 0 {
+					m.cursor--
+					m.status = ""
+					m.statusIsErr = false
+				}
+			case isBackspace:
 				r := []rune(m.filter)
 				if len(r) > 0 {
 					m.filter = string(r[:len(r)-1])
+					m.cursor = 0
+					m.clampCursor("")
+				}
+			case key == "ctrl+u":
+				if m.filter != "" {
+					m.filter = ""
+					m.cursor = 0
+					m.clampCursor("")
+				}
+			case key == "ctrl+w":
+				if next := trimPrevWord(m.filter); next != m.filter {
+					m.filter = next
+					m.cursor = 0
+					m.clampCursor("")
 				}
 			default:
 				if clean := Line(msg.Key().Text); clean != "" {
 					m.filter += clean
+					m.cursor = 0
+					m.clampCursor("")
 				}
 			}
-			m.cursor = 0
-			m.clampCursor("")
 			return m, nil
 		}
 		items := m.visible()
 		m.clampCursor("")
-		isEnter := key == "enter" || key == "kpenter" || msg.Key().Code == tea.KeyEnter
+		pageStep := max(1, m.height-7)
 		switch {
 		case key == "q":
 			if m.mode == ModePick {
@@ -241,26 +288,58 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Quit
 		case key == "/":
 			m.filtering = true
-		case key == "esc":
+		case isEsc:
 			if m.filter != "" {
 				m.filter = ""
 				m.cursor = 0
 				m.clampCursor("")
-			} else if m.mode == ModePick {
-				m.cancelled = true
+			} else {
+				if m.mode == ModePick {
+					m.cancelled = true
+				}
 				return m, tea.Quit
 			}
-		case key == "j" || key == "down":
+		case key == "j" || isDown:
 			if m.cursor+1 < len(items) {
 				m.cursor++
 				m.status = ""
 				m.statusIsErr = false
 			}
-		case key == "k" || key == "up":
+		case key == "k" || isUp:
 			if m.cursor > 0 {
 				m.cursor--
 				m.status = ""
 				m.statusIsErr = false
+			}
+		case key == "g" || key == "home" || code == tea.KeyHome:
+			if len(items) > 0 && m.cursor != 0 {
+				m.cursor = 0
+				m.status = ""
+				m.statusIsErr = false
+			}
+		case key == "G" || key == "end" || code == tea.KeyEnd:
+			if len(items) > 0 && m.cursor != len(items)-1 {
+				m.cursor = len(items) - 1
+				m.status = ""
+				m.statusIsErr = false
+			}
+		case key == "pgup" || key == "ctrl+u" || code == tea.KeyPgUp:
+			if len(items) > 0 {
+				next := max(0, m.cursor-pageStep)
+				if next != m.cursor {
+					m.cursor = next
+					m.status = ""
+					m.statusIsErr = false
+				}
+			}
+		case key == "pgdown" || key == "ctrl+d" || code == tea.KeyPgDown:
+			if len(items) > 0 {
+				next := min(len(items)-1, m.cursor+pageStep)
+				if next != m.cursor {
+					m.cursor = next
+					m.status = ""
+					m.statusIsErr = false
+				}
 			}
 		case m.mode == ModePick && isEnter:
 			if len(items) == 0 {
@@ -509,19 +588,44 @@ func (m Model) View() tea.View {
 	keyPair := func(k, label string) string {
 		return p.Key.Render(k) + " " + p.Muted.Render(label)
 	}
-	footer := "  " + strings.Join([]string{
-		keyPair("enter", "preview"),
-		keyPair("d", "deploy"),
-		keyPair("c", "check"),
-		keyPair("n", "new"),
-		keyPair("/", "filter"),
-		keyPair("q", "quit"),
-	}, "   ")
-	if m.mode == ModePick {
+	var footer string
+	switch {
+	case m.filtering:
+		footer = "  " + strings.Join([]string{
+			keyPair("enter", "apply"),
+			keyPair("esc", "done"),
+		}, "   ")
+	case m.mode == ModePick && m.filter != "":
 		footer = "  " + strings.Join([]string{
 			keyPair("enter", "select"),
 			keyPair("/", "filter"),
-			keyPair("esc", "cancel"),
+			keyPair("esc", "clear"),
+			keyPair("q", "cancel"),
+		}, "   ")
+	case m.mode == ModePick:
+		footer = "  " + strings.Join([]string{
+			keyPair("enter", "select"),
+			keyPair("/", "filter"),
+			keyPair("esc/q", "cancel"),
+		}, "   ")
+	case m.filter != "":
+		footer = "  " + strings.Join([]string{
+			keyPair("enter", "preview"),
+			keyPair("d", "deploy"),
+			keyPair("c", "check"),
+			keyPair("n", "new"),
+			keyPair("/", "filter"),
+			keyPair("esc", "clear"),
+			keyPair("q", "quit"),
+		}, "   ")
+	default:
+		footer = "  " + strings.Join([]string{
+			keyPair("enter", "preview"),
+			keyPair("d", "deploy"),
+			keyPair("c", "check"),
+			keyPair("n", "new"),
+			keyPair("/", "filter"),
+			keyPair("esc/q", "quit"),
 		}, "   ")
 	}
 
