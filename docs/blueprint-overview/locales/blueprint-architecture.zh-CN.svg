@@ -1,0 +1,193 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" data-blueprint-diagram="true" viewBox="0 0 1360 820" role="img" aria-labelledby="bp-arch-zh-title bp-arch-zh-desc" font-family="'MiSans', 'PingFang SC', 'Noto Sans CJK SC', 'Hiragino Sans GB', 'Helvetica Neue', system-ui, sans-serif" text-rendering="geometricPrecision">
+  <title id="bp-arch-zh-title">Blueprint 工作方式与能力全景</title>
+  <desc id="bp-arch-zh-desc">展示你、AI 编码 Agent、内置创作指引与主题包以及 blueprint 命令行工具如何协作，把草稿或本地文件变成经过排版检查的静态网页、16:9 演示稿、可搜索文档站与高清 PNG 架构图。</desc>
+  <defs>
+    <pattern id="bg-dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#94a3b8" opacity="0.22"/>
+    </pattern>
+    <marker id="arr-ink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#334155"/>
+    </marker>
+    <marker id="arr-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#0033ff"/>
+    </marker>
+    <marker id="arr-loop" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#6b4aa8"/>
+    </marker>
+    <marker id="arr-cyan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#0369a1"/>
+    </marker>
+    <marker id="arr-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#0a7a4e"/>
+    </marker>
+    <marker id="arr-green-start" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M10 0 0 5 10 10Z" fill="#0a7a4e"/>
+    </marker>
+    <marker id="arr-caution" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#9e5c00"/>
+    </marker>
+    <marker id="arr-caution-start" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M10 0 0 5 10 10Z" fill="#9e5c00"/>
+    </marker>
+    <style>
+      .kicker { font-size: 12px; font-weight: 700; letter-spacing: 1.5px; fill: #0033ff; font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .title { font-size: 23px; font-weight: 700; fill: #0a0a0f; }
+      .subtitle { font-size: 13.5px; font-weight: 500; fill: #4a4a57; }
+      .band-title { font-size: 15px; font-weight: 700; }
+      .bin-title { font-size: 15px; font-weight: 700; fill: #0a0a0f; }
+      .stage-title { font-size: 14px; font-weight: 700; }
+      .sub-h { font-size: 12.5px; font-weight: 700; fill: #0a0a0f; }
+      .body { font-size: 12.2px; font-weight: 400; fill: #334155; }
+      .flow-lbl { font-size: 11px; font-weight: 700; }
+      .rail-k { font-size: 12.5px; font-weight: 700; fill: #9eb0ff; }
+      .rail-v { font-size: 12.5px; font-weight: 400; fill: #f1f5f9; }
+      .conn { fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    </style>
+  </defs>
+
+  <rect width="1360" height="820" fill="#ffffff"/>
+  <rect width="1360" height="820" fill="url(#bg-dots)"/>
+  <path d="M36 24H1324" stroke="#0a0a0f" stroke-width="3" stroke-linecap="round"/>
+
+  <text x="36" y="50" class="kicker">BLUEPRINT · PRODUCT ARCHITECTURE</text>
+  <text x="36" y="82" class="title">角色、命令、本地文件与线上发布四层流向</text>
+  <text x="36" y="106" class="subtitle">从上到下：协作角色 → 本地 blueprint 命令 → 磁盘输入与产物 → Cloudflare Workers 托管</text>
+
+  <g id="band-1-actors">
+    <rect x="36" y="128" width="386" height="104" rx="12" fill="#ffffff" stroke="#334155" stroke-width="1.6"/>
+    <text x="54" y="158" class="band-title" fill="#0a0a0f">你（终端或浏览器）</text>
+    <text x="54" y="186" class="body">· 用 bp &lt;文件&gt; 直接打开现成文件预览</text>
+    <text x="54" y="210" class="body">· 预览页内点选元素批注修改意见</text>
+
+    <rect x="486" y="128" width="388" height="104" rx="12" fill="#ffffff" stroke="#334155" stroke-width="1.6"/>
+    <text x="504" y="158" class="band-title" fill="#0a0a0f">AI 编码 Agent</text>
+    <text x="504" y="186" class="body">· 生成或修改 HTML、Markdown 与 SVG</text>
+    <text x="504" y="210" class="body">· 调用 bp 自动查排版并导出伴侣文件</text>
+
+    <rect x="938" y="128" width="386" height="104" rx="12" fill="#f5f3ff" stroke="#6b4aa8" stroke-width="1.6"/>
+    <text x="956" y="158" class="band-title" fill="#4c1d95">内置 Skill 与主题包</text>
+    <text x="956" y="186" class="body">· 内置页面创作、图表与视觉验收规范</text>
+    <text x="956" y="210" class="body">· 可跨项目复用的 .bptheme 主题风格</text>
+  </g>
+
+  <g id="band-2-core-binary">
+    <rect x="36" y="276" width="1288" height="354" rx="16" fill="#f5f6fa" stroke="#0a0a0f" stroke-width="2"/>
+    <text x="58" y="306" class="bin-title">blueprint / bp 命令行工具</text>
+
+    <rect x="56" y="324" width="294" height="202" rx="12" fill="#eef2ff" stroke="#0033ff" stroke-width="1.5"/>
+    <text x="72" y="352" class="stage-title" fill="#001f99">① 项目与现成文件直通</text>
+    <line x1="72" y1="366" x2="334" y2="366" stroke="#94a3b8" stroke-width="1"/>
+    <text x="72" y="390" class="sub-h">两种打开方式</text>
+    <text x="72" y="410" class="body">管理正式项目，或直接打开现成文件</text>
+    <text x="72" y="440" class="sub-h">交互与自动化</text>
+    <text x="72" y="460" class="body">终端列表浏览，也支持 --json 输出</text>
+    <text x="72" y="490" class="sub-h">常用命令</text>
+    <text x="72" y="510" class="body">init · check · preview · export · deploy</text>
+
+    <rect x="374" y="324" width="294" height="202" rx="12" fill="#f5f3ff" stroke="#6b4aa8" stroke-width="1.5"/>
+    <text x="390" y="352" class="stage-title" fill="#4c1d95">② 四类形态与 AI 文本版</text>
+    <line x1="390" y1="366" x2="652" y2="366" stroke="#9b8fb8" stroke-width="1"/>
+    <text x="390" y="390" class="sub-h">网页与 16:9 演示稿</text>
+    <text x="390" y="410" class="body">保留手改原件；支持演讲者视图与 PDF</text>
+    <text x="390" y="440" class="sub-h">Markdown 搜索文档站</text>
+    <text x="390" y="460" class="body">免建项目直览，支持小节检索与流程图</text>
+    <text x="390" y="490" class="sub-h">配套 llms.txt</text>
+    <text x="390" y="510" class="body">自动生成给 AI 读取的纯文本版</text>
+
+    <rect x="692" y="324" width="294" height="202" rx="12" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.5"/>
+    <text x="708" y="352" class="stage-title" fill="#075985">③ 自动排版与可读性检查</text>
+    <line x1="708" y1="366" x2="970" y2="366" stroke="#7ea2b7" stroke-width="1"/>
+    <text x="708" y="390" class="sub-h">多端自适应巡检</text>
+    <text x="708" y="410" class="body">检查桌面、移动端与全屏幻灯片排版</text>
+    <text x="708" y="440" class="sub-h">对比度与链接</text>
+    <text x="708" y="460" class="body">拦下浅色难认文字、色弱冲突与断链</text>
+    <text x="708" y="490" class="sub-h">架构图检查与导图</text>
+    <text x="708" y="510" class="body">防文字重叠越界，离线导出高清 PNG</text>
+
+    <rect x="1010" y="324" width="294" height="202" rx="12" fill="#fff7ed" stroke="#9e5c00" stroke-width="1.5"/>
+    <text x="1026" y="352" class="stage-title" fill="#7c2d12">④ 实时预览与加密发布</text>
+    <line x1="1026" y1="366" x2="1288" y2="366" stroke="#b39268" stroke-width="1"/>
+    <text x="1026" y="390" class="sub-h">保存即刷新与批注</text>
+    <text x="1026" y="410" class="body">内存点选批注，绝不改坏原文件</text>
+    <text x="1026" y="440" class="sub-h">单文件隔离</text>
+    <text x="1026" y="460" class="body">预览单个文件时不暴露同级目录</text>
+    <text x="1026" y="490" class="sub-h">一键线上分享</text>
+    <text x="1026" y="510" class="body">发布公开或带访问密码的线上链接</text>
+
+    <rect x="56" y="542" width="1248" height="72" rx="12" fill="#ecf8f2" stroke="#0a7a4e" stroke-width="1.5"/>
+    <text x="74" y="568" class="stage-title" fill="#065f3d">⑤ 本地安全边界与跨项目盘点</text>
+
+    <text x="74" y="598" class="sub-h">目录保护</text>
+    <text x="142" y="598" class="body">拒绝挂载用户主目录或下载文件夹</text>
+    <line x1="470" y1="582" x2="470" y2="606" stroke="#4b876a" stroke-width="1.2"/>
+
+    <text x="488" y="598" class="sub-h">主题同步护原件</text>
+    <text x="598" y="598" class="body">发现本地改动先提示冲突并停手</text>
+    <line x1="886" y1="582" x2="886" y2="606" stroke="#4b876a" stroke-width="1.2"/>
+
+    <text x="904" y="598" class="sub-h">密码本机保存</text>
+    <text x="996" y="598" class="body">不写进项目配置 · bp list 一键盘点</text>
+  </g>
+
+  <g id="band-3-inputs-outputs">
+    <rect x="36" y="674" width="412" height="82" rx="12" fill="#ecf8f2" stroke="#0a7a4e" stroke-width="1.6"/>
+    <text x="54" y="700" class="band-title" fill="#065f3d">本地输入</text>
+    <text x="54" y="724" class="body">· 受管项目：项目清单 + 页面与主题文件</text>
+    <text x="54" y="744" class="body">· 现成文件：单个 .html、Markdown 目录或 .svg</text>
+
+    <rect x="474" y="674" width="412" height="82" rx="12" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.6"/>
+    <text x="492" y="700" class="band-title" fill="#075985">本地产出</text>
+    <text x="492" y="724" class="body">· 本地实时预览与点选批注复制</text>
+    <text x="492" y="744" class="body">· 高清 .png 导出图与 llms.txt 纯文本版</text>
+
+    <rect x="912" y="674" width="412" height="82" rx="12" fill="#fff7ed" stroke="#9e5c00" stroke-width="1.6"/>
+    <text x="930" y="700" class="band-title" fill="#7c2d12">线上分享（Cloudflare Workers）</text>
+    <text x="930" y="724" class="body">· 可直接打开的 *.workers.dev 静态链接</text>
+    <text x="930" y="744" class="body">· 支持 --protect 访问密码与 --rm 随时下线</text>
+  </g>
+
+  <g id="footer-principles">
+    <rect x="36" y="772" width="1288" height="36" rx="8" fill="#0a0a0f"/>
+    <text x="60" y="795" class="rail-k">风格自由</text>
+    <text x="128" y="795" class="rail-v">不锁死固定模板与皮肤</text>
+    <line x1="464" y1="780" x2="464" y2="800" stroke="#475569" stroke-width="1"/>
+
+    <text x="484" y="795" class="rail-k">开箱即用</text>
+    <text x="552" y="795" class="rail-v">单一命令行文件，零额外运行环境</text>
+    <line x1="956" y1="780" x2="956" y2="800" stroke="#475569" stroke-width="1"/>
+
+    <text x="976" y="795" class="rail-k">纯静态可移植</text>
+    <text x="1072" y="795" class="rail-v">脱离工具也能直接打开或托管</text>
+  </g>
+
+  <g id="connectors">
+    <path d="M422 180H486" class="conn" stroke="#334155" marker-end="url(#arr-ink)"/>
+    <text x="454" y="169" text-anchor="middle" class="flow-lbl" fill="#334155">想法</text>
+
+    <path d="M938 180H874" class="conn" stroke="#6b4aa8" marker-end="url(#arr-loop)"/>
+    <text x="906" y="169" text-anchor="middle" class="flow-lbl" fill="#6b4aa8">规范与主题</text>
+
+    <path d="M229 232V276" class="conn" stroke="#334155" marker-end="url(#arr-ink)"/>
+    <text x="238" y="260" class="flow-lbl" fill="#334155">bp 命令</text>
+
+    <path d="M680 232V276" class="conn" stroke="#334155" marker-end="url(#arr-ink)"/>
+    <text x="689" y="260" class="flow-lbl" fill="#334155">自动自检</text>
+
+    <path d="M486 210H458V248H24V715H36" class="conn" stroke="#0a7a4e" stroke-dasharray="5 4" marker-end="url(#arr-green)"/>
+    <text x="14" y="476" transform="rotate(-90 14 476)" text-anchor="middle" class="flow-lbl" fill="#0a7a4e">写入本地文件</text>
+
+    <path d="M350 425H374" class="conn" stroke="#0033ff" marker-end="url(#arr-accent)"/>
+    <path d="M668 425H692" class="conn" stroke="#6b4aa8" marker-end="url(#arr-loop)"/>
+    <path d="M986 425H1010" class="conn" stroke="#0369a1" marker-end="url(#arr-cyan)"/>
+
+    <path d="M242 630V674" class="conn" stroke="#0a7a4e" marker-start="url(#arr-green-start)" marker-end="url(#arr-green)"/>
+    <text x="252" y="658" class="flow-lbl" fill="#0a7a4e">安全读写</text>
+
+    <path d="M680 630V674" class="conn" stroke="#0369a1" marker-end="url(#arr-cyan)"/>
+    <text x="690" y="658" class="flow-lbl" fill="#0369a1">预览与导出</text>
+
+    <path d="M1118 630V674" class="conn" stroke="#9e5c00" marker-start="url(#arr-caution-start)" marker-end="url(#arr-caution)"/>
+    <text x="1128" y="658" class="flow-lbl" fill="#9e5c00">发布上线</text>
+  </g>
+</svg>

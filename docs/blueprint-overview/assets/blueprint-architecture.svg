@@ -1,0 +1,193 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" data-blueprint-diagram="true" viewBox="0 0 1360 820" role="img" aria-labelledby="bp-arch-en-title bp-arch-en-desc" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Helvetica Neue', system-ui, sans-serif" text-rendering="geometricPrecision">
+  <title id="bp-arch-en-title">Blueprint Product Architecture</title>
+  <desc id="bp-arch-en-desc">Product overview showing how you, your coding agent, bundled authoring guidance, and the blueprint command-line tool turn prompts or local files into checked static sites, slide decks, searchable Markdown docs, and exported PNG diagrams.</desc>
+  <defs>
+    <pattern id="bg-dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#94a3b8" opacity="0.22"/>
+    </pattern>
+    <marker id="arr-ink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#334155"/>
+    </marker>
+    <marker id="arr-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#0033ff"/>
+    </marker>
+    <marker id="arr-loop" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#6b4aa8"/>
+    </marker>
+    <marker id="arr-cyan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#0369a1"/>
+    </marker>
+    <marker id="arr-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#0a7a4e"/>
+    </marker>
+    <marker id="arr-green-start" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M10 0 0 5 10 10Z" fill="#0a7a4e"/>
+    </marker>
+    <marker id="arr-caution" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#9e5c00"/>
+    </marker>
+    <marker id="arr-caution-start" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M10 0 0 5 10 10Z" fill="#9e5c00"/>
+    </marker>
+    <style>
+      .kicker { font-size: 12px; font-weight: 700; letter-spacing: 1.5px; fill: #0033ff; font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .title { font-size: 23px; font-weight: 700; fill: #0a0a0f; }
+      .subtitle { font-size: 13.5px; font-weight: 500; fill: #4a4a57; }
+      .band-title { font-size: 15px; font-weight: 700; }
+      .bin-title { font-size: 15px; font-weight: 700; fill: #0a0a0f; }
+      .stage-title { font-size: 14px; font-weight: 700; }
+      .sub-h { font-size: 12.5px; font-weight: 700; fill: #0a0a0f; }
+      .body { font-size: 12.2px; font-weight: 400; fill: #334155; }
+      .flow-lbl { font-size: 11px; font-weight: 700; }
+      .rail-k { font-size: 12.5px; font-weight: 700; fill: #9eb0ff; }
+      .rail-v { font-size: 12.5px; font-weight: 400; fill: #f1f5f9; }
+      .conn { fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    </style>
+  </defs>
+
+  <rect width="1360" height="820" fill="#ffffff"/>
+  <rect width="1360" height="820" fill="url(#bg-dots)"/>
+  <path d="M36 24H1324" stroke="#0a0a0f" stroke-width="3" stroke-linecap="round"/>
+
+  <text x="36" y="50" class="kicker">BLUEPRINT · PRODUCT ARCHITECTURE</text>
+  <text x="36" y="82" class="title">Four layers: actors, local CLI, files, and publishing</text>
+  <text x="36" y="106" class="subtitle">Top to bottom: collaborators, local blueprint CLI, workspace files, and Cloudflare Workers</text>
+
+  <g id="band-1-actors">
+    <rect x="36" y="128" width="386" height="104" rx="12" fill="#ffffff" stroke="#334155" stroke-width="1.6"/>
+    <text x="54" y="158" class="band-title" fill="#0a0a0f">You (Terminal or Browser)</text>
+    <text x="54" y="186" class="body">· Open any existing file with bp &lt;path&gt;</text>
+    <text x="54" y="210" class="body">· Click Annotate to mark preview edits</text>
+
+    <rect x="486" y="128" width="388" height="104" rx="12" fill="#ffffff" stroke="#334155" stroke-width="1.6"/>
+    <text x="504" y="158" class="band-title" fill="#0a0a0f">AI Coding Agent</text>
+    <text x="504" y="186" class="body">· Writes HTML, Markdown, or SVG files</text>
+    <text x="504" y="210" class="body">· Runs bp checks, previews, and exports</text>
+
+    <rect x="938" y="128" width="386" height="104" rx="12" fill="#f5f3ff" stroke="#6b4aa8" stroke-width="1.6"/>
+    <text x="956" y="158" class="band-title" fill="#4c1d95">Bundled Skill &amp; Theme Kits</text>
+    <text x="956" y="186" class="body">· Built-in authoring and visual QA guides</text>
+    <text x="956" y="210" class="body">· Reusable .bptheme visual packages</text>
+  </g>
+
+  <g id="band-2-core-binary">
+    <rect x="36" y="276" width="1288" height="354" rx="16" fill="#f5f6fa" stroke="#0a0a0f" stroke-width="2"/>
+    <text x="58" y="306" class="bin-title">blueprint / bp Command-Line Tool</text>
+
+    <rect x="56" y="324" width="294" height="202" rx="12" fill="#eef2ff" stroke="#0033ff" stroke-width="1.5"/>
+    <text x="72" y="352" class="stage-title" fill="#001f99">1. Projects &amp; Loose Files</text>
+    <line x1="72" y1="366" x2="334" y2="366" stroke="#94a3b8" stroke-width="1"/>
+    <text x="72" y="390" class="sub-h">Two Easy Entry Paths</text>
+    <text x="72" y="410" class="body">Managed folders or existing files</text>
+    <text x="72" y="440" class="sub-h">Interactive or Scripted</text>
+    <text x="72" y="460" class="body">Terminal browser or --json output</text>
+    <text x="72" y="490" class="sub-h">Core Commands</text>
+    <text x="72" y="510" class="body">init · check · preview · export · deploy</text>
+
+    <rect x="374" y="324" width="294" height="202" rx="12" fill="#f5f3ff" stroke="#6b4aa8" stroke-width="1.5"/>
+    <text x="390" y="352" class="stage-title" fill="#4c1d95">2. Formats &amp; AI Text View</text>
+    <line x1="390" y1="366" x2="652" y2="366" stroke="#9b8fb8" stroke-width="1"/>
+    <text x="390" y="390" class="sub-h">Pages &amp; 16:9 Stage Decks</text>
+    <text x="390" y="410" class="body">Direct HTML; speaker view and PDF</text>
+    <text x="390" y="440" class="sub-h">Searchable Markdown Docs</text>
+    <text x="390" y="460" class="body">Heading search and flow diagrams</text>
+    <text x="390" y="490" class="sub-h">Built-In llms.txt</text>
+    <text x="390" y="510" class="body">Plain text summary for AI tools</text>
+
+    <rect x="692" y="324" width="294" height="202" rx="12" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.5"/>
+    <text x="708" y="352" class="stage-title" fill="#075985">3. Layout &amp; Quality Checks</text>
+    <line x1="708" y1="366" x2="970" y2="366" stroke="#7ea2b7" stroke-width="1"/>
+    <text x="708" y="390" class="sub-h">Adaptive Screen Checks</text>
+    <text x="708" y="410" class="body">Desktop, mobile, and slide layouts</text>
+    <text x="708" y="440" class="sub-h">Readability &amp; Links</text>
+    <text x="708" y="460" class="body">Contrast, color-blind, broken links</text>
+    <text x="708" y="490" class="sub-h">Diagram Guard &amp; PNG</text>
+    <text x="708" y="510" class="body">Overlap check and offline PNG export</text>
+
+    <rect x="1010" y="324" width="294" height="202" rx="12" fill="#fff7ed" stroke="#9e5c00" stroke-width="1.5"/>
+    <text x="1026" y="352" class="stage-title" fill="#7c2d12">4. Preview &amp; Publishing</text>
+    <line x1="1026" y1="366" x2="1288" y2="366" stroke="#b39268" stroke-width="1"/>
+    <text x="1026" y="390" class="sub-h">Live Reload &amp; Notes</text>
+    <text x="1026" y="410" class="body">Click annotations never alter files</text>
+    <text x="1026" y="440" class="sub-h">Private File Isolation</text>
+    <text x="1026" y="460" class="body">Loose previews hide sibling files</text>
+    <text x="1026" y="490" class="sub-h">One-Command Publish</text>
+    <text x="1026" y="510" class="body">Direct edge link with optional lock</text>
+
+    <rect x="56" y="542" width="1248" height="72" rx="12" fill="#ecf8f2" stroke="#0a7a4e" stroke-width="1.5"/>
+    <text x="74" y="568" class="stage-title" fill="#065f3d">5. Local Safety &amp; Project Discovery</text>
+
+    <text x="74" y="598" class="sub-h">Folder Guard</text>
+    <text x="166" y="598" class="body">Refuses broad home or download folders</text>
+    <line x1="470" y1="582" x2="470" y2="606" stroke="#4b876a" stroke-width="1.2"/>
+
+    <text x="488" y="598" class="sub-h">Conflict-Safe Sync</text>
+    <text x="614" y="598" class="body">Stops before overwriting local edits</text>
+    <line x1="886" y1="582" x2="886" y2="606" stroke="#4b876a" stroke-width="1.2"/>
+
+    <text x="904" y="598" class="sub-h">Local Passwords</text>
+    <text x="1014" y="598" class="body">Saved on disk, never in project files</text>
+  </g>
+
+  <g id="band-3-inputs-outputs">
+    <rect x="36" y="674" width="412" height="82" rx="12" fill="#ecf8f2" stroke="#0a7a4e" stroke-width="1.6"/>
+    <text x="54" y="700" class="band-title" fill="#065f3d">Local Inputs</text>
+    <text x="54" y="724" class="body">· Managed folders with pages and theme files</text>
+    <text x="54" y="744" class="body">· Existing .html files, Markdown folders, or .svg</text>
+
+    <rect x="474" y="674" width="412" height="82" rx="12" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.6"/>
+    <text x="492" y="700" class="band-title" fill="#075985">Local Outputs</text>
+    <text x="492" y="724" class="body">· Live local preview with click-to-copy notes</text>
+    <text x="492" y="744" class="body">· High-res PNG images and llms.txt text files</text>
+
+    <rect x="912" y="674" width="412" height="82" rx="12" fill="#fff7ed" stroke="#9e5c00" stroke-width="1.6"/>
+    <text x="930" y="700" class="band-title" fill="#7c2d12">Published Links (Cloudflare Workers)</text>
+    <text x="930" y="724" class="body">· Shareable *.workers.dev site and llms.txt</text>
+    <text x="930" y="744" class="body">· Optional --protect password and --rm removal</text>
+  </g>
+
+  <g id="footer-principles">
+    <rect x="36" y="772" width="1288" height="36" rx="8" fill="#0a0a0f"/>
+    <text x="60" y="795" class="rail-k">Design Freedom</text>
+    <text x="174" y="795" class="rail-v">No locked templates or forced styles</text>
+    <line x1="464" y1="780" x2="464" y2="800" stroke="#475569" stroke-width="1"/>
+
+    <text x="484" y="795" class="rail-k">Single Binary</text>
+    <text x="588" y="795" class="rail-v">No extra runtime setup required</text>
+    <line x1="956" y1="780" x2="956" y2="800" stroke="#475569" stroke-width="1"/>
+
+    <text x="976" y="795" class="rail-k">Portable Output</text>
+    <text x="1096" y="795" class="rail-v">Plain files open and host anywhere</text>
+  </g>
+
+  <g id="connectors">
+    <path d="M422 180H486" class="conn" stroke="#334155" marker-end="url(#arr-ink)"/>
+    <text x="454" y="169" text-anchor="middle" class="flow-lbl" fill="#334155">Goal</text>
+
+    <path d="M938 180H874" class="conn" stroke="#6b4aa8" marker-end="url(#arr-loop)"/>
+    <text x="906" y="169" text-anchor="middle" class="flow-lbl" fill="#6b4aa8">Guides</text>
+
+    <path d="M229 232V276" class="conn" stroke="#334155" marker-end="url(#arr-ink)"/>
+    <text x="238" y="260" class="flow-lbl" fill="#334155">bp commands</text>
+
+    <path d="M680 232V276" class="conn" stroke="#334155" marker-end="url(#arr-ink)"/>
+    <text x="689" y="260" class="flow-lbl" fill="#334155">Run checks</text>
+
+    <path d="M486 210H458V248H24V715H36" class="conn" stroke="#0a7a4e" stroke-dasharray="5 4" marker-end="url(#arr-green)"/>
+    <text x="14" y="476" transform="rotate(-90 14 476)" text-anchor="middle" class="flow-lbl" fill="#0a7a4e">Write local files</text>
+
+    <path d="M350 425H374" class="conn" stroke="#0033ff" marker-end="url(#arr-accent)"/>
+    <path d="M668 425H692" class="conn" stroke="#6b4aa8" marker-end="url(#arr-loop)"/>
+    <path d="M986 425H1010" class="conn" stroke="#0369a1" marker-end="url(#arr-cyan)"/>
+
+    <path d="M242 630V674" class="conn" stroke="#0a7a4e" marker-start="url(#arr-green-start)" marker-end="url(#arr-green)"/>
+    <text x="252" y="658" class="flow-lbl" fill="#0a7a4e">Safe local read</text>
+
+    <path d="M680 630V674" class="conn" stroke="#0369a1" marker-end="url(#arr-cyan)"/>
+    <text x="690" y="658" class="flow-lbl" fill="#0369a1">Preview &amp; export</text>
+
+    <path d="M1118 630V674" class="conn" stroke="#9e5c00" marker-start="url(#arr-caution-start)" marker-end="url(#arr-caution)"/>
+    <text x="1128" y="658" class="flow-lbl" fill="#9e5c00">Publish online</text>
+  </g>
+</svg>
