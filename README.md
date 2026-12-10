@@ -11,10 +11,10 @@ Each link below opens a live output published to Cloudflare Workers.
 An agent created these outputs from conversational prompts and published them with `blueprint deploy`.
 Select any screenshot or title in the table to open the live site.
 
-| Narrative Page | Interactive Briefing | Documentation Site |
+| Narrative Page | Product Overview | Documentation Site |
 | --- | --- | --- |
-| [![Lathe pitch](docs/showcase/pitch.png)](https://lathe-ai-native-pitch.samzong.workers.dev/) | [![Blueprint briefing](docs/showcase/briefing.png)](https://blueprint-session-briefing.samzong.workers.dev/) | [![Mosoo docs](docs/showcase/archive.png)](https://mosoo-product-inquiry.samzong.workers.dev/) |
-| [Lathe pitch](https://lathe-ai-native-pitch.samzong.workers.dev/) | [Blueprint briefing](https://blueprint-session-briefing.samzong.workers.dev/) | [Mosoo docs](https://mosoo-product-inquiry.samzong.workers.dev/) |
+| [![Lathe pitch](docs/showcase/pitch.png)](https://lathe-ai-native-pitch.samzong.workers.dev/) | [![Blueprint overview](docs/showcase/briefing.png)](https://blueprint-overview.samzong.workers.dev/) | [![Mosoo docs](docs/showcase/archive.png)](https://mosoo-product-inquiry.samzong.workers.dev/) |
+| [Lathe pitch](https://lathe-ai-native-pitch.samzong.workers.dev/) | [Blueprint overview](https://blueprint-overview.samzong.workers.dev/) | [Mosoo docs](https://mosoo-product-inquiry.samzong.workers.dev/) |
 | [Lathe](https://github.com/lathe-cli/lathe) · HTML Artifact | [Blueprint](https://github.com/samzong/blueprint) · HTML Artifact | [Mosoo](https://github.com/langgenius/mosoo) · Markdown Site |
 
 ## Install
