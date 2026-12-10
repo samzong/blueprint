@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -118,6 +119,8 @@ func TestRemoteInstallRejectsUnsafeURLsBeforeNetwork(t *testing.T) {
 		{"ftp-scheme", "ftp://example.com/themes/pitch.bptheme", "unsupported theme URL scheme"},
 		{"file-scheme", "file:///tmp/pitch.bptheme", "unsupported theme URL scheme"},
 		{"credentials", "https://user:pass@example.com/themes/pitch.bptheme", "user credentials"},
+		{"credentials-empty-host", "https://user:supersecret@/", "user credentials"},
+		{"credentials-malformed-port", "https://user:supersecret@example.com:badport/pitch.bptheme", "invalid remote theme URL"},
 		{"wrong-extension", "https://example.com/themes/pitch.zip", ".bptheme"},
 		{"missing-host", "https:///themes/pitch.bptheme", "invalid remote theme URL"},
 	}
@@ -127,6 +130,9 @@ func TestRemoteInstallRejectsUnsafeURLsBeforeNetwork(t *testing.T) {
 			_, err := InstallContext(context.Background(), client, tc.url, false)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("InstallContext(%q) error = %v, want substring %q", tc.url, err, tc.want)
+			}
+			if strings.Contains(err.Error(), "supersecret") {
+				t.Fatalf("error leaked credentials: %v", err)
 			}
 			if called {
 				t.Fatalf("rejected URL %q triggered network call", tc.url)
@@ -147,7 +153,11 @@ func TestRemoteInstallRejectsUnsafeRedirects(t *testing.T) {
 		{"https-to-http-localhost", "https://themes.example.com/pitch.bptheme", "http://127.0.0.1:8080/blob", "downgrade"},
 		{"public-https-to-localhost-ip", "https://themes.example.com/pitch.bptheme", "https://127.0.0.1:8443/blob", "localhost"},
 		{"public-https-to-localhost-name", "https://themes.example.com/pitch.bptheme", "https://localhost./blob", "localhost"},
+		{"public-https-to-localhost-subdomain", "https://themes.example.com/pitch.bptheme", "https://app.localhost:8443/blob", "localhost"},
 		{"public-https-to-ipv6-loopback", "https://themes.example.com/pitch.bptheme", "https://[::1]/blob", "localhost"},
+		{"public-https-to-unspecified-v4", "https://themes.example.com/pitch.bptheme", "https://0.0.0.0:8443/blob", "local address"},
+		{"public-https-to-unspecified-v6", "https://themes.example.com/pitch.bptheme", "https://[::]:8443/blob", "local address"},
+		{"public-https-to-link-local", "https://themes.example.com/pitch.bptheme", "https://169.254.169.254/latest/meta-data", "local address"},
 		{"redirect-with-credentials", "https://themes.example.com/pitch.bptheme", "https://user:secret@cdn.example.com/blob", "credentials"},
 	}
 	for _, tc := range cases {
@@ -193,6 +203,71 @@ func TestRemoteInstallRejectsTooManyRedirects(t *testing.T) {
 	_, err := InstallContext(context.Background(), client, "https://themes.example.com/loop.bptheme", false)
 	if err == nil || !strings.Contains(err.Error(), "10 redirects") {
 		t.Fatalf("expected redirect limit error, got %v", err)
+	}
+}
+
+func TestRemoteInstallRejectsLoopbackPublicLoopbackBounce(t *testing.T) {
+	t.Setenv("BLUEPRINT_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
+	calls := 0
+	client := &http.Client{
+		Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			calls++
+			switch calls {
+			case 1:
+				return &http.Response{
+					StatusCode: http.StatusFound,
+					Header:     http.Header{"Location": []string{"https://attacker.example/step2"}},
+					Body:       io.NopCloser(strings.NewReader("")),
+					Request:    r,
+				}, nil
+			case 2:
+				return &http.Response{
+					StatusCode: http.StatusFound,
+					Header:     http.Header{"Location": []string{"https://127.0.0.1:8443/internal"}},
+					Body:       io.NopCloser(strings.NewReader("")),
+					Request:    r,
+				}, nil
+			default:
+				return nil, fmt.Errorf("bounce redirect reached transport: %s", r.URL)
+			}
+		}),
+	}
+	_, err := InstallContext(context.Background(), client, "http://127.0.0.1:8080/pitch.bptheme", false)
+	if err == nil || !strings.Contains(err.Error(), "localhost") {
+		t.Fatalf("expected loopback bounce rejection, got %v", err)
+	}
+	if calls != 2 {
+		t.Fatalf("expected exactly 2 HTTP requests before blocking bounce, got %d", calls)
+	}
+}
+
+func TestGuardedDialContextBlocksLocalResolutions(t *testing.T) {
+	dial := guardedDialContext("themes.example.com", false)
+	for _, target := range []string{"127.0.0.1:443", "app.localhost:443", "0.0.0.0:443", "[::]:443", "169.254.169.254:443"} {
+		t.Run(target, func(t *testing.T) {
+			conn, err := dial(context.Background(), "tcp", target)
+			if conn != nil {
+				conn.Close()
+			}
+			if err == nil || !strings.Contains(err.Error(), "local") {
+				t.Fatalf("guardedDialContext(%q) error = %v, want local address block", target, err)
+			}
+		})
+	}
+	for _, resolvedIP := range []string{"127.0.0.1", "::1", "0.0.0.0", "::", "169.254.169.254", "fe80::1"} {
+		t.Run("dns-"+resolvedIP, func(t *testing.T) {
+			ip := net.ParseIP(resolvedIP)
+			mockDial := guardedDialContextWithLookup("themes.example.com", false, func(context.Context, string) ([]net.IPAddr, error) {
+				return []net.IPAddr{{IP: ip}}, nil
+			})
+			conn, err := mockDial(context.Background(), "tcp", "rebind.example:443")
+			if conn != nil {
+				conn.Close()
+			}
+			if err == nil || !strings.Contains(err.Error(), "blocked local address") {
+				t.Fatalf("guardedDialContextWithLookup(%s) error = %v, want blocked local address", resolvedIP, err)
+			}
+		})
 	}
 }
 
