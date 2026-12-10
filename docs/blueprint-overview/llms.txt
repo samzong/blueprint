@@ -1,0 +1,414 @@
+# Blueprint Overview
+
+Blueprint / OVERVIEW
+
+# Turn a prompt or local files into a static site ready to share
+
+Install blueprint (or bp) to run live preview, click-to-annotate feedback, layout checks, and protected sharing from your terminal or coding agent.
+
+PLATFORMS macOS · Linux · Windows
+
+FORMATS Pages · 16:9 Decks · Markdown Docs · SVG
+
+THEMES Reusable Theme Kits across projects
+
+AI READY Ships visual HTML + plain-text llms.txt
+
+WHY WEB ARTIFACTS
+
+## Agents write fast. Reading becomes the bottleneck.
+
+Past a hundred lines of plain text, reviews slow down. When agents produce long drafts and diffs in seconds, teams need a clear page built for fast reading.
+
+REAL INPUTS
+
+### Turn working notes into clear review pages
+
+Start from chat drafts, code changes, spreadsheets, or loose documents. Produce issue triage boards, alignment briefings, 16:9 slide talks, or architecture diagrams.
+
+CLEAR ROLES
+
+### Markdown for versioning. Web pages for reading.
+
+Keep editable sources in version control where changes stay clean. Use the browser for visual hierarchy, heading search, and responsive reading on desktop and mobile.
+
+CLEAR OWNERSHIP
+
+### Your agent writes content. bp guards quality.
+
+Your coding agent focuses on narrative and layout. The bp command line handles local preview, automated layout checks, and publishing.
+
+DELIVERY PIPELINE & GAP
+
+## Generating a page takes seconds. Shipping it takes work.
+
+Ad-hoc agent HTML usually stalls on three things: layouts break on edits, mobile clipping and faint text hide inside and sharing still needs manual hosting and password setup.
+
+STAGE 01
+
+### Create or Open
+
+Generate a new page with your agent, or open an existing local file directly.
+
+bp init / bp <file>
+
+STAGE 02
+
+### Preview & Annotate
+
+Refresh automatically on save and click Annotate to mark exact changes for your agent.
+
+bp preview
+
+STAGE 03
+
+### Layout Checks
+
+Check desktop, mobile, and slide views for overflow, low contrast, and broken links.
+
+bp check --rendered
+
+STAGE 04
+
+### Reuse Themes
+
+Apply saved theme kits across projects while preserving hand-edited pages.
+
+bp theme sync
+
+STAGE 05
+
+### Protected Share
+
+Publish a live URL with an optional password and an AI-ready llms.txt companion.
+
+bp deploy --protect
+
+Raw Coding Agent
+
+01 Author
+
+02 Preview
+
+03 Checks
+
+04 Themes
+
+05 Share
+
+Stops after writing source files; preview, verification, and hosting stay manual.
+
+Locked Template Tools
+
+01 Author
+
+02 Preview
+
+03 Checks
+
+04 Themes
+
+05 Share
+
+Locks visual choices into fixed templates and overwrites manual edits on rerun.
+
+Blueprint
+
+01 Author
+
+02 Preview
+
+03 Checks
+
+04 Themes
+
+05 Share
+
+Keeps design open while automating preview, layout checks, theme sync, and protected sharing.
+
+PRODUCT ARCHITECTURE
+
+## One CLI from local draft to live URL
+
+Your coding agent handles content and layout, while Blueprint runs isolated preview, readability checks, PNG export, and publishing locally.
+
+Copy for AI Download SVG Download PNG
+
+[Blueprint product architecture showing how you, your coding agent, bundled guidance, and the blueprint CLI preview, check, export, and publish static sites]
+
+Drawn as a standalone Blueprint SVG and checked automatically for text overlap and readability. Scroll sideways to view the full diagram. [Open full SVG diagram ↗](./assets/blueprint-architecture.svg)
+
+OUTPUT FORMATS & DIRECT OPEN
+
+## Four formats, or open existing files directly
+
+Managed projects track your theme and live URL. Existing HTML files, Markdown folders, or SVG diagrams preview and publish unchanged while keeping sibling files private.
+
+| Format | What You Edit | How It Runs | Visual Style | Built-In Checks | Best For |
+| --- | --- | --- | --- | --- | --- |
+| Web Pages & Briefings blueprint init <dir> | index.html and custom CSS | Direct static files | Custom or Theme | Layout & contrast | Proposals, product briefs, dashboards, review workbenches |
+| 16:9 Stage Decks blueprint init <dir> --theme stage | Slide sections in index.html | Offline slide player | Stage theme + edits | Per-slide overflow | Speaker view (press S), presenter notes, bilingual decks, PDF |
+| Markdown Doc Sites bp ./docs (no setup) | README.md and folder Markdown | Searchable reader | Clean reading shell | Internal links | Cmd/Ctrl+K section search jump, flow charts, llms-full.txt |
+| SVG Diagrams bp diagram.svg / export --format png | Standalone .svg file | Canvas viewer + PNG | Full drawing control | Text overlap guard | Copy-for-AI viewer, offline high-res PNG and llms.txt export |
+
+CHECKS & FAST FEEDBACK
+
+## Catch layout bugs early and point to edits in preview
+
+Polished pages often hide mobile clipping or faint labels. Run real-browser checks before publishing, and click elements in preview to send exact fixes to your agent.
+
+01 · MULTI-SCREEN QA
+
+Desktop, mobile, and fullscreen slides
+
+Checks text overflow, faint colors, color-blind clarity, and broken links across screen sizes.
+
+`blueprint check <dir> --rendered`
+
+→
+
+02 · CLICK TO ANNOTATE
+
+Select the exact spot and copy to your agent
+
+Click Annotate to pick any heading or region, write a note, and copy its location without touching disk files.
+
+`bp preview <dir> · Annotate · Copy`
+
+→
+
+03 · TWO OUTPUTS
+
+Visual site for people. Plain text for AI.
+
+Exports paired llms.txt summaries including slide speaker notes and doc sections for downstream AI tools.
+
+`blueprint export <dir> --format llms`
+
+TERMINAL CHECK EXAMPLE
+
+```
+$ blueprint palette check '#4a5260' --mode dark --kind text --surface '#0c1020'
+FAIL text contrast 2.40:1 is below readable minimum 4.5:1
+
+$ blueprint check ./my-report --rendered
+PASS desktop, mobile, and readability checks passed
+```
+
+PORTABLE THEME KITS
+
+## Save your visual style once and reuse it across projects
+
+Standardize fonts, colors, and layouts in one kit. Apply it to new projects with one flag, and place project tweaks in custom.css to override defaults cleanly.
+
+01 · CREATE
+
+### Build and check readability
+
+Scaffold a theme folder and check light and dark contrast pairs plus local fonts and images.
+
+bp theme check
+
+02 · PACKAGE
+
+### Pack as one .bptheme file
+
+Bundle layout guidance, stylesheets, fonts, and icons into a single archive for teammates.
+
+bp theme pack
+
+03 · INSTALL
+
+### Global or repository scope
+
+Set a personal default on your machine, or install inside one repo so a team shares one look.
+
+bp theme install
+
+04 · UPDATE
+
+### Conflict-safe sync
+
+Pull theme updates without touching index.html; if managed files changed locally, Blueprint stops and warns first.
+
+bp theme sync
+
+CAPABILITY OVERVIEW
+
+## Every built-in capability, at a glance
+
+No extra plugins or glue scripts to wire up: authoring, presenting, search, checks, and site controls all work out of the box.
+
+Formats & Open Preview & Stage Docs & Export Checks & Safety Themes & Publish
+
+Web Pages & Briefs
+
+Custom layout & chapters
+
+16:9 Stage Decks
+
+Offline slide player
+
+Direct File Open
+
+Open HTML or SVG as-is
+
+Adopt Local Pages
+
+Track without overwriting
+
+Live Reload
+
+Refreshes on file save
+
+Page Annotations
+
+Click & copy edits to AI
+
+Speaker View
+
+Press S for notes & timer
+
+Bilingual & PDF
+
+Locale switch & print PDF
+
+Markdown Doc Sites
+
+Folder to clean reader
+
+Section Search
+
+Cmd/Ctrl+K heading jump
+
+Flowchart Render
+
+Mermaid blocks in docs
+
+PNG & llms.txt
+
+Crisp image & AI summary
+
+Multi-Screen QA
+
+Desktop, mobile & slides
+
+Contrast & Clarity
+
+Flags low-contrast text
+
+SVG Overlap Guard
+
+Detects colliding labels
+
+Folder Isolation
+
+Protects sibling folders
+
+Multi-Agent Skill
+
+One-command agent setup
+
+.bptheme Packages
+
+Pack & sync team styles
+
+Password & Rotate
+
+--protect lock & rotation
+
+Site List & Remove
+
+Interactive bp & --rm
+
+QUICK START
+
+## Install once, from preview to protected link
+
+Installs automatically into Claude Code, Codex, Cursor, Antigravity and other coding agents, or works directly in your terminal to open any local file right away.
+
+01
+
+### Install the CLI and coding agent skill
+
+Use Homebrew on macOS and Linux, or download prebuilt archives for Windows and offline setups from GitHub Releases.
+
+`brew tap samzong/tap && brew trust samzong/tap && brew install blueprintblueprint skill install --yes`
+
+02
+
+### Open existing HTML, Markdown folders, or SVG diagrams
+
+Starts a local preview with live reload and click-to-annotate feedback while isolating unrelated folders.
+
+`bp report.html   |   bp ./docs   |   bp diagram.svg`
+
+03
+
+### Start with a theme, run layout checks, and export llms.txt
+
+Keep drafts in .local/ or long-lived sites in docs/, and verify desktop and mobile views before sharing.
+
+`blueprint init .local/brief --theme briefingblueprint check .local/brief --rendered && blueprint export .local/brief --format llms`
+
+04
+
+### Publish with a password and list all live sites
+
+--protect saves viewer passwords only in your local state folder, and bp list inventories every published URL.
+
+`blueprint deploy .local/brief --name team-brief --protectblueprint list --deployed`
+
+LIVE EXAMPLES
+
+## Live examples in production
+
+Built with Blueprint and published directly to Cloudflare Workers, covering narrative pitches, stage decks, and documentation libraries.
+
+[lathe-ai-native-pitch.samzong.workers.dev [Lathe product pitch desktop and mobile preview]](https://lathe-ai-native-pitch.samzong.workers.dev/)
+
+THEME · PITCH
+
+### Lathe Product Story
+
+Scroll-snap launch page with terminal command demos, architecture comparisons, and mobile chapter navigation.
+
+[Visit site ↗](https://lathe-ai-native-pitch.samzong.workers.dev/) [lathe-cli/lathe](https://github.com/lathe-cli/lathe)
+
+[demo-day-blueprint.samzong.workers.dev [Blueprint Innovation Day bilingual stage presentation deck]](https://demo-day-blueprint.samzong.workers.dev/)
+
+THEME · STAGE 16:9
+
+### Innovation Day Bilingual Talk
+
+Live ZH/EN switching, offline Speaker View (press S), printable PDF export, and paired llms.txt notes.
+
+[Visit site ↗](https://demo-day-blueprint.samzong.workers.dev/) [samzong/blueprint](https://github.com/samzong/blueprint)
+
+[mosoo-product-inquiry.samzong.workers.dev [Mosoo searchable documentation library preview]](https://mosoo-product-inquiry.samzong.workers.dev/)
+
+MARKDOWN + LLMS.TXT
+
+### Mosoo Research Library
+
+Full-text search site generated from 22 documents with direct heading jumps and AI summary export.
+
+[Visit site ↗](https://mosoo-product-inquiry.samzong.workers.dev/) [langgenius/mosoo](https://github.com/langgenius/mosoo)
+
+OPEN SOURCE
+
+## Open source, with every file on your own machine
+
+All source code and the coding agent Skill live openly on GitHub, with zero account requirement or cloud lock-in.
+
+MIT LICENSE MACOS · LINUX · WINDOWS HOMEBREW
+
+[Blueprint logo]
+
+### samzong/blueprint
+
+Single-file command-line tool covering local preview, layout checks, PNG export, and Cloudflare Workers publishing.
+
+[README](https://github.com/samzong/blueprint/blob/main/README.md) · [Agent Skill](https://github.com/samzong/blueprint/blob/main/skill/blueprint/SKILL.md) · [Issues](https://github.com/samzong/blueprint/issues)
+
+[★ Star on GitHub](https://github.com/samzong/blueprint) [Download Releases ↗](https://github.com/samzong/blueprint/releases/latest)

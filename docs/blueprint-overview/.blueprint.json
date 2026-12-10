@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "projectId": "2b141bc6-e300-480b-ac72-f44185412889",
+  "name": "blueprint-overview",
+  "entry": "index.html",
+  "createdWith": "0.5.1-0.20261210041240-4cd1b7311c1a",
+  "deployment": {
+    "account": "277fa0738593e7eed6348ef98d5a1e1d",
+    "protected": false,
+    "provider": "cloudflare-workers",
+    "url": "https://blueprint-overview.samzong.workers.dev",
+    "workerName": "blueprint-overview"
+  },
+  "theme": {
+    "source": "user",
+    "version": "0.4.0",
+    "assets": {
+      "assets/theme/theme.css": "4fa65286e67414a535851be3cf77aecf84c9ce12d94de6c3f57555703a052eee",
+      "assets/theme/theme.js": "57c749a0f4a10fda912bbfdaaff88acc6f553862b380a7d9e1a2102a4b6bf7bf"
+    },
+    "id": "briefing",
+    "sha256": "a2702d44af22c9884c8cc2f81022f5199841fa72f97d40de70661a80d0ac7088"
+  }
+}

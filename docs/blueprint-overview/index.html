@@ -1,0 +1,689 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Blueprint Overview</title>
+  <meta name="description" content="Turn a prompt or local files into static web pages, 16:9 slide decks, searchable Markdown docs, or SVG diagrams with live preview, point-and-click annotations, layout checks, and protected sharing.">
+  <meta property="og:title" content="Blueprint Overview">
+  <meta property="og:description" content="Turn a prompt or local files into shareable web pages, 16:9 slide decks, Markdown docs, and SVG diagrams from one command-line tool.">
+  <meta property="og:type" content="website">
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg">
+  <link rel="icon" type="image/png" sizes="64x64" href="./assets/favicon.png">
+  <link rel="apple-touch-icon" href="./assets/favicon.png">
+  <link rel="alternate" type="text/markdown" title="LLMs Summary" href="./llms.txt">
+  <link rel="stylesheet" crossorigin="anonymous" href="https://cdn.jsdelivr.net/npm/misans@4.1.0/lib/Normal/MiSans-Regular.min.css">
+  <link rel="stylesheet" crossorigin="anonymous" href="https://cdn.jsdelivr.net/npm/misans@4.1.0/lib/Normal/MiSans-Medium.min.css">
+  <link rel="stylesheet" crossorigin="anonymous" href="https://cdn.jsdelivr.net/npm/misans@4.1.0/lib/Normal/MiSans-Semibold.min.css">
+  <link rel="stylesheet" crossorigin="anonymous" href="https://cdn.jsdelivr.net/npm/misans@4.1.0/lib/Normal/MiSans-Bold.min.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+  <style>@layer runtime, theme;</style>
+  <link rel="stylesheet" href="./assets/theme/theme.css">
+  <link rel="stylesheet" href="./assets/custom.css">
+  <script src="./locales/zh-CN.js" defer></script>
+  <script src="./assets/overview.js" defer></script>
+  <script src="./assets/theme/theme.js" defer></script>
+</head>
+<body>
+  <main>
+    <section id="cover" class="chapter cover" data-rail-title="Overview" data-rail-key="railCover">
+      <div class="cover-motif" aria-hidden="true">
+        <div class="seg"></div>
+        <div class="seg"></div>
+        <div class="seg"></div>
+        <div class="seg"></div>
+        <div class="seg"></div>
+      </div>
+      <div class="chapter-inner">
+        <div class="cover-brand">
+          <svg class="cover-logo" viewBox="0 0 64 64" width="40" height="40" role="img" aria-label="Blueprint logo">
+            <rect width="64" height="64" rx="14" fill="#ffffff"/>
+            <rect x="14" y="13" width="9" height="38" rx="2.5" fill="#0033ff"/>
+            <rect x="29.25" y="15.25" width="15.5" height="12.5" rx="3.25" fill="none" stroke="#0033ff" stroke-width="4.5"/>
+            <rect x="27" y="34" width="23" height="17" rx="5" fill="#0033ff"/>
+          </svg>
+          <div class="cover-brand-text">
+            <span class="cover-brand-name">Blueprint</span>
+            <span class="cover-brand-sep" aria-hidden="true">/</span>
+            <span class="eyebrow" data-copy="coverEyebrow">OVERVIEW</span>
+          </div>
+        </div>
+        <h1 data-copy="coverTitle">Turn a prompt or local files into a static site ready to share</h1>
+        <p class="lede"><span data-copy="coverLede1">Install </span><strong class="lede-focus" data-copy="coverLede2">blueprint (or bp)</strong><span data-copy="coverLede3"> to run </span><strong class="lede-focus" data-copy="coverLede4">live preview, click-to-annotate feedback, layout checks, and protected sharing</strong><span data-copy="coverLede5"> from your terminal or coding agent.</span></p>
+        <div class="cover-meta">
+          <div>
+            <span data-copy="metaPlatformLabel">PLATFORMS</span>
+            <span data-copy="metaPlatformVal">macOS · Linux · Windows</span>
+          </div>
+          <div>
+            <span data-copy="metaTargetsLabel">FORMATS</span>
+            <span data-copy="metaTargetsVal">Pages · 16:9 Decks · Markdown Docs · SVG</span>
+          </div>
+          <div>
+            <span data-copy="metaThemeLabel">THEMES</span>
+            <span data-copy="metaThemeVal">Reusable Theme Kits across projects</span>
+          </div>
+          <div>
+            <span data-copy="metaDualLabel">AI READY</span>
+            <span data-copy="metaDualVal">Ships visual HTML + plain-text llms.txt</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="why" class="chapter" data-rail-title="Why Web Pages" data-rail-key="railWhy">
+      <div class="chapter-inner">
+        <div class="eyebrow" data-copy="whyEyebrow">WHY WEB ARTIFACTS</div>
+        <h2 data-copy="whyTitle">Agents write fast. Reading becomes the bottleneck.</h2>
+        <p class="lede"><span data-copy="whyLede1">Past a hundred lines of plain text, reviews slow down. When </span><strong class="lede-focus" data-copy="whyLede2">agents produce long drafts and diffs in seconds</strong><span data-copy="whyLede3">, teams need </span><mark class="lede-accent" data-copy="whyLede4">a clear page built for fast reading</mark><span data-copy="whyLede5">.</span></p>
+
+        <div class="pillar-grid">
+          <article class="brief-card">
+            <span class="role-tag role-accent" data-copy="whyCard1Tag">REAL INPUTS</span>
+            <h3 data-copy="whyCard1Title">Turn working notes into clear review pages</h3>
+            <p data-copy="whyCard1Body">Start from chat drafts, code changes, spreadsheets, or loose documents. Produce issue triage boards, alignment briefings, 16:9 slide talks, or architecture diagrams.</p>
+          </article>
+
+          <article class="brief-card">
+            <span class="role-tag role-a" data-copy="whyCard2Tag">CLEAR ROLES</span>
+            <h3 data-copy="whyCard2Title">Markdown for versioning. Web pages for reading.</h3>
+            <p data-copy="whyCard2Body">Keep editable sources in version control where changes stay clean. Use the browser for visual hierarchy, heading search, and responsive reading on desktop and mobile.</p>
+          </article>
+
+          <article class="brief-card">
+            <span class="role-tag role-caution" data-copy="whyCard3Tag">CLEAR OWNERSHIP</span>
+            <h3 data-copy="whyCard3Title">Your agent writes content. bp guards quality.</h3>
+            <p data-copy="whyCard3Body">Your coding agent focuses on narrative and layout. The bp command line handles local preview, automated layout checks, and publishing.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="gap" class="chapter" data-rail-title="Delivery Gap" data-rail-key="railGap">
+      <div class="chapter-inner">
+        <div class="eyebrow" data-copy="gapEyebrow">DELIVERY PIPELINE &amp; GAP</div>
+        <h2 data-copy="gapTitle">Generating a page takes seconds. Shipping it takes work.</h2>
+        <p class="lede"><span data-copy="gapLede1">Ad-hoc agent HTML usually stalls on three things: </span><strong class="lede-focus" data-copy="gapLede2">layouts break on edits, </strong><mark class="lede-pain" data-copy="gapLede3">mobile clipping and faint text hide inside</mark><span data-copy="gapLede4"> and sharing still needs </span><mark class="lede-pain" data-copy="gapLede5">manual hosting and password setup</mark><span data-copy="gapLede6">.</span></p>
+
+        <div class="stage-grid">
+          <article class="stage-card tone-3 is-owned">
+            <div class="stage-num">STAGE 01</div>
+            <h3 data-copy="stage1Title">Create or Open</h3>
+            <p data-copy="stage1Body">Generate a new page with your agent, or open an existing local file directly.</p>
+            <div class="stage-out">bp init / bp &lt;file&gt;</div>
+          </article>
+          <article class="stage-card is-void">
+            <div class="stage-num">STAGE 02</div>
+            <h3 data-copy="stage2Title">Preview &amp; Annotate</h3>
+            <p data-copy="stage2Body">Refresh automatically on save and click Annotate to mark exact changes for your agent.</p>
+            <div class="stage-out">bp preview</div>
+          </article>
+          <article class="stage-card is-void">
+            <div class="stage-num">STAGE 03</div>
+            <h3 data-copy="stage3Title">Layout Checks</h3>
+            <p data-copy="stage3Body">Check desktop, mobile, and slide views for overflow, low contrast, and broken links.</p>
+            <div class="stage-out">bp check --rendered</div>
+          </article>
+          <article class="stage-card is-void">
+            <div class="stage-num">STAGE 04</div>
+            <h3 data-copy="stage4Title">Reuse Themes</h3>
+            <p data-copy="stage4Body">Apply saved theme kits across projects while preserving hand-edited pages.</p>
+            <div class="stage-out">bp theme sync</div>
+          </article>
+          <article class="stage-card is-void">
+            <div class="stage-num">STAGE 05</div>
+            <h3 data-copy="stage5Title">Protected Share</h3>
+            <p data-copy="stage5Body">Publish a live URL with an optional password and an AI-ready llms.txt companion.</p>
+            <div class="stage-out">bp deploy --protect</div>
+          </article>
+        </div>
+
+        <div class="coverage-compare">
+          <div class="coverage-group">
+            <div class="coverage-row">
+              <div class="coverage-who" data-copy="covRow1Who">Raw Coding Agent</div>
+              <div>
+                <div class="segment-track show-index">
+                  <div class="seg on role-b" data-copy="covSeg1">01 Author</div>
+                  <div class="seg" data-copy="covSeg2">02 Preview</div>
+                  <div class="seg" data-copy="covSeg3">03 Checks</div>
+                  <div class="seg" data-copy="covSeg4">04 Themes</div>
+                  <div class="seg" data-copy="covSeg5">05 Share</div>
+                </div>
+                <p class="coverage-caption" data-copy="covRow1Cap">Stops after writing source files; preview, verification, and hosting stay manual.</p>
+              </div>
+            </div>
+            <div class="coverage-row">
+              <div class="coverage-who" data-copy="covRow2Who">Locked Template Tools</div>
+              <div>
+                <div class="segment-track show-index">
+                  <div class="seg on role-b" data-copy="covSeg1">01 Author</div>
+                  <div class="seg on role-b" data-copy="covSeg2">02 Preview</div>
+                  <div class="seg" data-copy="covSeg3">03 Checks</div>
+                  <div class="seg" data-copy="covSeg4">04 Themes</div>
+                  <div class="seg" data-copy="covSeg5">05 Share</div>
+                </div>
+                <p class="coverage-caption" data-copy="covRow2Cap">Locks visual choices into fixed templates and overwrites manual edits on rerun.</p>
+              </div>
+            </div>
+          </div>
+          <hr class="coverage-divider">
+          <div class="coverage-group">
+            <div class="coverage-row">
+              <div class="coverage-who">Blueprint</div>
+              <div>
+                <div class="segment-track show-index">
+                  <div class="seg on role-a" data-copy="covSeg1">01 Author</div>
+                  <div class="seg on role-a" data-copy="covSeg2">02 Preview</div>
+                  <div class="seg on role-a" data-copy="covSeg3">03 Checks</div>
+                  <div class="seg on accent" data-copy="covSeg4">04 Themes</div>
+                  <div class="seg on accent" data-copy="covSeg5">05 Share</div>
+                </div>
+                <p class="coverage-caption" data-copy="covRow3Cap">Keeps design open while automating preview, layout checks, theme sync, and protected sharing.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="architecture" class="chapter" data-rail-title="Architecture" data-rail-key="railArch">
+      <div class="chapter-inner">
+        <div class="eyebrow" data-copy="archEyebrow">PRODUCT ARCHITECTURE</div>
+        <h2 data-copy="archTitle">One CLI from local draft to live URL</h2>
+        <p class="lede"><strong class="lede-focus" data-copy="archLede1">Your coding agent handles content and layout</strong><span data-copy="archLede2">, while Blueprint runs </span><mark class="lede-accent" data-copy="archLede3">isolated preview, readability checks, PNG export, and publishing</mark><span data-copy="archLede4"> locally.</span></p>
+
+        <figure class="diagram-shell">
+          <div class="diagram-stage">
+            <div class="diagram-actions" role="toolbar" aria-label="Architecture diagram actions" data-label="archActionsLabel">
+              <button type="button" class="diagram-action-btn" data-arch-action="copy">
+                <svg class="diagram-action-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V3.75A1.25 1.25 0 0 0 9.25 2.5h-5.5A1.25 1.25 0 0 0 2.5 3.75v5.5a1.25 1.25 0 0 0 1.25 1.25H5.5"/></svg>
+                <span class="diagram-action-label">Copy for AI</span>
+              </button>
+              <button type="button" class="diagram-action-btn" data-arch-action="svg">
+                <svg class="diagram-action-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v7.5m0 0-3-3m3 3 3-3M2.75 11.5v1.25a1.25 1.25 0 0 0 1.25 1.25h8a1.25 1.25 0 0 0 1.25-1.25V11.5"/></svg>
+                <span class="diagram-action-label">Download SVG</span>
+              </button>
+              <button type="button" class="diagram-action-btn" data-arch-action="png">
+                <svg class="diagram-action-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.25" y="2.75" width="11.5" height="10.5" rx="1.5"/><circle cx="5.75" cy="6.25" r="1"/><path d="m13.75 10.5-3.25-2.75-4.25 4.25"/></svg>
+                <span class="diagram-action-label">Download PNG</span>
+              </button>
+            </div>
+            <div class="diagram-scroll" tabindex="0" role="region" aria-label="Blueprint product architecture diagram" data-label="archRegionLabel">
+              <img id="arch-diagram-img" class="arch-svg" src="./assets/blueprint-architecture.svg" width="1360" height="820" alt="Blueprint product architecture showing how you, your coding agent, bundled guidance, and the blueprint CLI preview, check, export, and publish static sites">
+            </div>
+          </div>
+          <figcaption class="diagram-caption">
+            <span>
+              <span data-copy="archCaption">Drawn as a standalone Blueprint SVG and checked automatically for text overlap and readability.</span>
+              <span class="mobile-only-hint" data-copy="archMobileHint">Scroll sideways to view the full diagram.</span>
+            </span>
+            <a id="arch-diagram-link" href="./assets/blueprint-architecture.svg" target="_blank" rel="noopener noreferrer" data-copy="archOpenSvg">Open full SVG diagram ↗</a>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="targets" class="chapter" data-rail-title="Output Formats" data-rail-key="railTargets">
+      <div class="chapter-inner">
+        <div class="eyebrow" data-copy="targetsEyebrow">OUTPUT FORMATS &amp; DIRECT OPEN</div>
+        <h2 data-copy="targetsTitle">Four formats, or open existing files directly</h2>
+        <p class="lede"><span data-copy="targetsLede1">Managed projects track </span><strong class="lede-focus" data-copy="targetsLede2">your theme and live URL</strong><span data-copy="targetsLede3">. Existing HTML files, Markdown folders, or SVG diagrams </span><mark class="lede-accent" data-copy="targetsLede4">preview and publish unchanged while keeping sibling files private</mark><span data-copy="targetsLede5">.</span></p>
+
+        <div class="matrix-wrap" tabindex="0" role="region" aria-label="Blueprint output formats table" data-label="targetsRegionLabel">
+          <table class="ownership-matrix">
+            <thead>
+              <tr>
+                <th data-copy="thTarget">Format</th>
+                <th data-copy="thEdit">What You Edit</th>
+                <th data-copy="thRuntime">How It Runs</th>
+                <th data-copy="thVisual">Visual Style</th>
+                <th data-copy="thGate">Built-In Checks</th>
+                <th data-copy="thUse">Best For</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th>
+                  <span data-copy="t1Name">Web Pages &amp; Briefings</span>
+                  <span class="matrix-cmd">blueprint init &lt;dir&gt;</span>
+                </th>
+                <td><span class="matrix-note" data-copy="t1Edit">index.html and custom CSS</span></td>
+                <td><span class="badge-part role-accent" data-copy="t1Run">Direct static files</span></td>
+                <td><span class="badge-own" data-copy="t1Vis">Custom or Theme</span></td>
+                <td><span class="badge-own role-accent" data-copy="t1Gate">Layout &amp; contrast</span></td>
+                <td><span class="matrix-note" data-copy="t1Use">Proposals, product briefs, dashboards, review workbenches</span></td>
+              </tr>
+              <tr>
+                <th>
+                  <span data-copy="t2Name">16:9 Stage Decks</span>
+                  <span class="matrix-cmd">blueprint init &lt;dir&gt; --theme stage</span>
+                </th>
+                <td><span class="matrix-note" data-copy="t2Edit">Slide sections in index.html</span></td>
+                <td><span class="badge-own role-accent" data-copy="t2Run">Offline slide player</span></td>
+                <td><span class="badge-own" data-copy="t2Vis">Stage theme + edits</span></td>
+                <td><span class="badge-own role-accent" data-copy="t2Gate">Per-slide overflow</span></td>
+                <td><span class="matrix-note" data-copy="t2Use">Speaker view (press S), presenter notes, bilingual decks, PDF</span></td>
+              </tr>
+              <tr>
+                <th>
+                  <span data-copy="t3Name">Markdown Doc Sites</span>
+                  <span class="matrix-cmd">bp ./docs (no setup)</span>
+                </th>
+                <td><span class="matrix-note" data-copy="t3Edit">README.md and folder Markdown</span></td>
+                <td><span class="badge-part role-accent" data-copy="t3Run">Searchable reader</span></td>
+                <td><span class="badge-part" data-copy="t3Vis">Clean reading shell</span></td>
+                <td><span class="badge-own role-accent" data-copy="t3Gate">Internal links</span></td>
+                <td><span class="matrix-note" data-copy="t3Use">Cmd/Ctrl+K section search jump, flow charts, llms-full.txt</span></td>
+              </tr>
+              <tr>
+                <th>
+                  <span data-copy="t4Name">SVG Diagrams</span>
+                  <span class="matrix-cmd">bp diagram.svg / export --format png</span>
+                </th>
+                <td><span class="matrix-note" data-copy="t4Edit">Standalone .svg file</span></td>
+                <td><span class="badge-part role-accent" data-copy="t4Run">Canvas viewer + PNG</span></td>
+                <td><span class="badge-own" data-copy="t4Vis">Full drawing control</span></td>
+                <td><span class="badge-own role-accent" data-copy="t4Gate">Text overlap guard</span></td>
+                <td><span class="matrix-note" data-copy="t4Use">Copy-for-AI viewer, offline high-res PNG and llms.txt export</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="loop" class="chapter spotlight" data-rail-title="Checks &amp; Feedback" data-rail-key="railLoop">
+      <div class="chapter-inner">
+        <div class="eyebrow" data-copy="loopEyebrow">CHECKS &amp; FAST FEEDBACK</div>
+        <h2 data-copy="loopTitle">Catch layout bugs early and point to edits in preview</h2>
+        <p class="lede"><span data-copy="loopLede1">Polished pages often hide mobile clipping or faint labels. Run </span><mark class="lede-accent" data-copy="loopLede2">real-browser checks before publishing</mark><span data-copy="loopLede3">, and </span><strong class="lede-focus" data-copy="loopLede4">click elements in preview to send exact fixes to your agent</strong><span data-copy="loopLede5">.</span></p>
+
+        <div class="spotlight-flow">
+          <div class="spotlight-node">
+            <div class="k" data-copy="loop1K">01 · MULTI-SCREEN QA</div>
+            <div class="v" data-copy="loop1V">Desktop, mobile, and fullscreen slides</div>
+            <p class="spotlight-sub" data-copy="loop1Body">Checks text overflow, faint colors, color-blind clarity, and broken links across screen sizes.</p>
+            <code class="spotlight-cmd">blueprint check &lt;dir&gt; --rendered</code>
+          </div>
+          <div class="spotlight-arrow" aria-hidden="true">→</div>
+          <div class="spotlight-node">
+            <div class="k" data-copy="loop2K">02 · CLICK TO ANNOTATE</div>
+            <div class="v" data-copy="loop2V">Select the exact spot and copy to your agent</div>
+            <p class="spotlight-sub" data-copy="loop2Body">Click Annotate to pick any heading or region, write a note, and copy its location without touching disk files.</p>
+            <code class="spotlight-cmd">bp preview &lt;dir&gt; · Annotate · Copy</code>
+          </div>
+          <div class="spotlight-arrow" aria-hidden="true">→</div>
+          <div class="spotlight-node">
+            <div class="k" data-copy="loop3K">03 · TWO OUTPUTS</div>
+            <div class="v" data-copy="loop3V">Visual site for people. Plain text for AI.</div>
+            <p class="spotlight-sub" data-copy="loop3Body">Exports paired llms.txt summaries including slide speaker notes and doc sections for downstream AI tools.</p>
+            <code class="spotlight-cmd">blueprint export &lt;dir&gt; --format llms</code>
+          </div>
+        </div>
+
+        <div class="spotlight-risk">
+          <div class="label" data-copy="loopProofLabel">TERMINAL CHECK EXAMPLE</div>
+          <pre class="gate-terminal"><code>$ blueprint palette check '#4a5260' --mode dark --kind text --surface '#0c1020'
+<span class="gate-fail">FAIL text contrast 2.40:1 is below readable minimum 4.5:1</span>
+
+$ blueprint check ./my-report --rendered
+<span class="gate-pass">PASS desktop, mobile, and readability checks passed</span></code></pre>
+        </div>
+      </div>
+    </section>
+
+    <section id="themes" class="chapter" data-rail-title="Theme Kits" data-rail-key="railThemes">
+      <div class="chapter-inner">
+        <div class="eyebrow" data-copy="themesEyebrow">PORTABLE THEME KITS</div>
+        <h2 data-copy="themesTitle">Save your visual style once and reuse it across projects</h2>
+        <p class="lede"><span data-copy="themesLede1">Standardize fonts, colors, and layouts in one kit. </span><strong class="lede-focus" data-copy="themesLede2">Apply it to new projects with one flag</strong><span data-copy="themesLede3">, and place project tweaks in </span><mark class="lede-accent" data-copy="themesLede4">custom.css to override defaults cleanly</mark><span data-copy="themesLede5">.</span></p>
+
+        <div class="stage-grid cols-4">
+          <article class="stage-card tone-4">
+            <div class="stage-num">01 · CREATE</div>
+            <h3 data-copy="th1Title">Build and check readability</h3>
+            <p data-copy="th1Body">Scaffold a theme folder and check light and dark contrast pairs plus local fonts and images.</p>
+            <div class="stage-out">bp theme check</div>
+          </article>
+          <article class="stage-card tone-5">
+            <div class="stage-num">02 · PACKAGE</div>
+            <h3 data-copy="th2Title">Pack as one .bptheme file</h3>
+            <p data-copy="th2Body">Bundle layout guidance, stylesheets, fonts, and icons into a single archive for teammates.</p>
+            <div class="stage-out">bp theme pack</div>
+          </article>
+          <article class="stage-card tone-3">
+            <div class="stage-num">03 · INSTALL</div>
+            <h3 data-copy="th3Title">Global or repository scope</h3>
+            <p data-copy="th3Body">Set a personal default on your machine, or install inside one repo so a team shares one look.</p>
+            <div class="stage-out">bp theme install</div>
+          </article>
+          <article class="stage-card tone-1">
+            <div class="stage-num">04 · UPDATE</div>
+            <h3 data-copy="th4Title">Conflict-safe sync</h3>
+            <p data-copy="th4Body">Pull theme updates without touching index.html; if managed files changed locally, Blueprint stops and warns first.</p>
+            <div class="stage-out">bp theme sync</div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="capabilities" class="chapter" data-rail-title="All Capabilities" data-rail-key="railCaps">
+      <div class="chapter-inner">
+        <div class="eyebrow" data-copy="capEyebrow">CAPABILITY OVERVIEW</div>
+        <h2 data-copy="capTitle">Every built-in capability, at a glance</h2>
+        <p class="lede"><span data-copy="capLede1">No extra plugins or glue scripts to wire up: </span><strong class="lede-focus" data-copy="capLede2">authoring, presenting, search, checks, and site controls</strong><span data-copy="capLede3"> all </span><mark class="lede-accent" data-copy="capLede4">work out of the box</mark><span data-copy="capLede5">.</span></p>
+
+        <div class="cap-domains" aria-label="Capability categories" data-label="capDomainsLabel">
+          <span class="cap-domain-tag tone-blue"><i class="cap-dot" aria-hidden="true"></i><span data-copy="capDom1">Formats &amp; Open</span></span>
+          <span class="cap-domain-tag tone-purple"><i class="cap-dot" aria-hidden="true"></i><span data-copy="capDom2">Preview &amp; Stage</span></span>
+          <span class="cap-domain-tag tone-teal"><i class="cap-dot" aria-hidden="true"></i><span data-copy="capDom3">Docs &amp; Export</span></span>
+          <span class="cap-domain-tag tone-green"><i class="cap-dot" aria-hidden="true"></i><span data-copy="capDom4">Checks &amp; Safety</span></span>
+          <span class="cap-domain-tag tone-amber"><i class="cap-dot" aria-hidden="true"></i><span data-copy="capDom5">Themes &amp; Publish</span></span>
+        </div>
+
+        <div class="cap-matrix">
+          <div class="cap-cell tone-blue">
+            <div class="cap-head">
+              <svg class="cap-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M2 6h12M6 6v7.5"/></svg>
+              <span class="cap-name" data-copy="cap1Title">Web Pages &amp; Briefs</span>
+            </div>
+            <div class="cap-sub" data-copy="cap1Sub">Custom layout &amp; chapters</div>
+          </div>
+          <div class="cap-cell tone-blue">
+            <div class="cap-head">
+              <svg class="cap-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.75" y="3" width="12.5" height="8.5" rx="1.5"/><path d="M6.75 5.75 10 7.25l-3.25 1.5v-3ZM5.5 14h5"/></svg>
+              <span class="cap-name" data-copy="cap2Title">16:9 Stage Decks</span>
+            </div>
+            <div class="cap-sub" data-copy="cap2Sub">Offline slide player</div>
+          </div>
+          <div class="cap-cell tone-blue">
+            <div class="cap-head">
+              <svg class="cap-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2.5h6l4 4v7a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1Z"/><path d="M9 2.5v4h4"/></svg>
+              <span class="cap-name" data-copy="cap3Title">Direct File Open</span>
+            </div>
+            <div class="cap-sub" data-copy="cap3Sub">Open HTML or SVG as-is</div>
+          </div>
+          <div class="cap-cell tone-blue">
+            <div class="cap-head">
+              <svg class="cap-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.5 1.5h4.5A1.5 1.5 0 0 1 14 6v6a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 12V4.5Z"/><path d="m6 9 1.5 1.5L10.5 7.5"/></svg>
+              <span class="cap-name" data-copy="cap4Title">Adopt Local Pages</span>
+            </div>
+            <div class="cap-sub" data-copy="cap4Sub">Track without overwriting</div>
+          </div>
+
+          <div class="cap-cell tone-purple">
+            <div class="cap-head">
+              <svg class="cap-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.4-3.65"/><path d="M13.5 2.75v2.75h-2.75"/></svg>
+              <span class="cap-name" data-copy="cap5Title">Live Reload</span>
+            </div>
+            <div class="cap-sub" data-copy="cap5Sub">Refreshes on file save</div>
+          </div>
+          <div class="cap-cell tone-purple">
+            <div class="cap-head">
+              <svg class="cap-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 2.5 4.2 10.5 1.6-3.7 3.7-1.6L3 2.5Z"/><path d="M9.5 9.5 13 13"/></svg>
+              <span class="cap-name" data-copy="cap6Title">Page Annotations</span>
+            </div>
+            <div class="cap-sub" data-copy="cap6Sub">Click &amp; copy edits to AI</div>
+          </div>
+          <div class="cap-cell tone-purple">
+            <div class="cap-head">
+              <svg class="cap-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M8 2.5v11M10.25 6h1.75M10.25 8.75h1.75"/></svg>
+              <span class="cap-name" data-copy="cap7Title">Speaker View</span>
+            </div>
+            <div class="cap-sub" data-copy="cap7Sub">Press S for notes &amp; timer</div>
+          </div>
+          <div class="cap-cell tone-purple">
+            <div class="cap-head">
+              <svg class="cap-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="5.75"/><path d="M2.5 8h11M8 2.25a8.5 8.5 0 0 1 0 11.5M8 2.25a8.5 8.5 0 0 0 0 11.5"/></svg>
+              <span class="cap-name" data-copy="cap8Title">Bilingual &amp; PDF</span>
+            </div>
+            <div class="cap-sub" data-copy="cap8Sub">Locale switch &amp; print PDF</div>
+          </div>
+
+          <div class="cap-cell tone-teal">
+            <div class="cap-head">
+              <svg class="cap-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.25 3.5h4.25A1.5 1.5 0 0 1 8 5v8.5a1.5 1.5 0 0 0-1.5-1.25H2.25V3.5ZM13.75 3.5H9.5A1.5 1.5 0 0 0 8 5v8.5a1.5 1.5 0 0 1 1.5-1.25h4.25V3.5Z"/></svg>
+              <span class="cap-name" data-copy="cap9Title">Markdown Doc Sites</span>
+            </div>
+            <div class="cap-sub" data-copy="cap9Sub">Folder to clean reader</div>
+          </div>
+          <div class="cap-cell tone-teal">
+            <div class="cap-head">
+              <svg class="cap-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.25" cy="7.25" r="4.5"/><path d="m10.75 10.75 3 3"/></svg>
+              <span class="cap-name" data-copy="cap10Title">Section Search</span>
+            </div>
+            <div class="cap-sub" data-copy="cap10Sub">Cmd/Ctrl+K heading jump</div>
+          </div>
+          <div class="cap-cell tone-teal">
+            <div class="cap-head">
+              <svg class="cap-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2.5" width="4.5" height="3.5" rx="1"/><rect x="9.5" y="10" width="4.5" height="3.5" rx="1"/><rect x="9.5" y="2.5" width="4.5" height="3.5" rx="1"/><path d="M6.5 4.25h3M4.25 6v5.75H9.5"/></svg>
+              <span class="cap-name" data-copy="cap11Title">Flowchart Render</span>
+            </div>
+            <div class="cap-sub" data-copy="cap11Sub">Mermaid blocks in docs</div>
+          </div>
+          <div class="cap-cell tone-teal">
+            <div class="cap-head">
+              <svg class="cap-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="1.5"/><circle cx="5.75" cy="6" r="1"/><path d="m14 10.75-3.25-3-4.5 4.25"/></svg>
+              <span class="cap-name" data-copy="cap12Title">PNG &amp; llms.txt</span>
+            </div>
+            <div class="cap-sub" data-copy="cap12Sub">Crisp image &amp; AI summary</div>
+          </div>
+
+          <div class="cap-cell tone-green">
+            <div class="cap-head">
+              <svg class="cap-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.75" y="3" width="8.5" height="6.5" rx="1"/><rect x="10.75" y="5.5" width="3.5" height="7.5" rx="0.8"/><path d="M4.5 12h3"/></svg>
+              <span class="cap-name" data-copy="cap13Title">Multi-Screen QA</span>
+            </div>
+            <div class="cap-sub" data-copy="cap13Sub">Desktop, mobile &amp; slides</div>
+          </div>
+          <div class="cap-cell tone-green">
+            <div class="cap-head">
+              <svg class="cap-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5v11a5.5 5.5 0 0 0 0-11Z" fill="currentColor" stroke="none"/></svg>
+              <span class="cap-name" data-copy="cap14Title">Contrast &amp; Clarity</span>
+            </div>
+            <div class="cap-sub" data-copy="cap14Sub">Flags low-contrast text</div>
+          </div>
+          <div class="cap-cell tone-green">
+            <div class="cap-head">
+              <svg class="cap-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 5.5V2.5h3M13.5 5.5V2.5h-3M2.5 10.5v3h3M13.5 10.5v3h-3"/><path d="M5.5 8h5"/></svg>
+              <span class="cap-name" data-copy="cap15Title">SVG Overlap Guard</span>
+            </div>
+            <div class="cap-sub" data-copy="cap15Sub">Detects colliding labels</div>
+          </div>
+          <div class="cap-cell tone-green">
+            <div class="cap-head">
+              <svg class="cap-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.25 13 4.25v3.5c0 3.1-2.1 5.2-5 6.25-2.9-1.05-5-3.15-5-6.25v-3.5l5-2Z"/><path d="m6 8.25 1.35 1.35L10.25 6.7"/></svg>
+              <span class="cap-name" data-copy="cap16Title">Folder Isolation</span>
+            </div>
+            <div class="cap-sub" data-copy="cap16Sub">Protects sibling folders</div>
+          </div>
+
+          <div class="cap-cell tone-amber">
+            <div class="cap-head">
+              <svg class="cap-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2.75" width="12" height="10.5" rx="1.75"/><path d="m5 6.5 2 1.75L5 10M8.5 10h2.5"/></svg>
+              <span class="cap-name" data-copy="cap17Title">Multi-Agent Skill</span>
+            </div>
+            <div class="cap-sub" data-copy="cap17Sub">One-command agent setup</div>
+          </div>
+          <div class="cap-cell tone-amber">
+            <div class="cap-head">
+              <svg class="cap-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2 13.5 5v6L8 14 2.5 11V5L8 2Z"/><path d="M2.5 5 8 8l5.5-3M8 8v6"/></svg>
+              <span class="cap-name" data-copy="cap18Title">.bptheme Packages</span>
+            </div>
+            <div class="cap-sub" data-copy="cap18Sub">Pack &amp; sync team styles</div>
+          </div>
+          <div class="cap-cell tone-amber">
+            <div class="cap-head">
+              <svg class="cap-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7.25" width="10" height="6.5" rx="1.5"/><path d="M5.25 7.25V5.25a2.75 2.75 0 0 1 5.5 0v2"/></svg>
+              <span class="cap-name" data-copy="cap19Title">Password &amp; Rotate</span>
+            </div>
+            <div class="cap-sub" data-copy="cap19Sub">--protect lock &amp; rotation</div>
+          </div>
+          <div class="cap-cell tone-amber">
+            <div class="cap-head">
+              <svg class="cap-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5h10M3 8h7M3 11.5h5"/><path d="m11.25 9.75 2.5 2.5m0-2.5-2.5 2.5"/></svg>
+              <span class="cap-name" data-copy="cap20Title">Site List &amp; Remove</span>
+            </div>
+            <div class="cap-sub" data-copy="cap20Sub">Interactive bp &amp; --rm</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="quickstart" class="chapter" data-rail-title="Quick Start" data-rail-key="railQuick">
+      <div class="chapter-inner">
+        <div class="eyebrow" data-copy="quickEyebrow">QUICK START</div>
+        <h2 data-copy="quickTitle">Install once, from preview to protected link</h2>
+        <p class="lede"><span data-copy="quickLede1">Installs automatically into </span><strong class="lede-focus" data-copy="quickLede2">Claude Code, Codex, Cursor, Antigravity</strong><span data-copy="quickLede3"> and other coding agents, or works directly in your terminal to </span><mark class="lede-accent" data-copy="quickLede4">open any local file right away</mark><span data-copy="quickLede5">.</span></p>
+
+        <div class="action-list">
+          <div class="action-row is-highlighted">
+            <div class="action-num">01</div>
+            <div>
+              <h3 data-copy="q1Title">Install the CLI and coding agent skill</h3>
+              <p data-copy="q1Body">Use Homebrew on macOS and Linux, or download prebuilt archives for Windows and offline setups from GitHub Releases.</p>
+              <code class="cmd-inline">brew tap samzong/tap &amp;&amp; brew trust samzong/tap &amp;&amp; brew install blueprint<br>blueprint skill install --yes</code>
+            </div>
+          </div>
+          <div class="action-row">
+            <div class="action-num">02</div>
+            <div>
+              <h3 data-copy="q2Title">Open existing HTML, Markdown folders, or SVG diagrams</h3>
+              <p data-copy="q2Body">Starts a local preview with live reload and click-to-annotate feedback while isolating unrelated folders.</p>
+              <code class="cmd-inline">bp report.html &nbsp;&nbsp;|&nbsp;&nbsp; bp ./docs &nbsp;&nbsp;|&nbsp;&nbsp; bp diagram.svg</code>
+            </div>
+          </div>
+          <div class="action-row">
+            <div class="action-num">03</div>
+            <div>
+              <h3 data-copy="q3Title">Start with a theme, run layout checks, and export llms.txt</h3>
+              <p data-copy="q3Body">Keep drafts in .local/ or long-lived sites in docs/, and verify desktop and mobile views before sharing.</p>
+              <code class="cmd-inline">blueprint init .local/brief --theme briefing<br>blueprint check .local/brief --rendered &amp;&amp; blueprint export .local/brief --format llms</code>
+            </div>
+          </div>
+          <div class="action-row">
+            <div class="action-num">04</div>
+            <div>
+              <h3 data-copy="q4Title">Publish with a password and list all live sites</h3>
+              <p data-copy="q4Body">--protect saves viewer passwords only in your local state folder, and bp list inventories every published URL.</p>
+              <code class="cmd-inline">blueprint deploy .local/brief --name team-brief --protect<br>blueprint list --deployed</code>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="showcase" class="chapter tinted" data-rail-title="Live Examples" data-rail-key="railShowcase">
+      <div class="chapter-inner">
+        <div class="eyebrow" data-copy="showEyebrow">LIVE EXAMPLES</div>
+        <h2 data-copy="showTitle">Live examples in production</h2>
+        <p class="lede"><span data-copy="showLede1">Built with </span><strong class="lede-focus" data-copy="showLede2">Blueprint and published directly to Cloudflare Workers</strong><span data-copy="showLede3">, covering </span><mark class="lede-accent" data-copy="showLede4">narrative pitches, stage decks, and documentation libraries</mark><span data-copy="showLede5">.</span></p>
+
+        <div class="showcase-grid">
+          <article class="showcase-card tone-4">
+            <a class="showcase-media" href="https://lathe-ai-native-pitch.samzong.workers.dev/" target="_blank" rel="noopener noreferrer">
+              <div class="showcase-chrome">
+                <span class="chrome-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+                <span class="chrome-host">lathe-ai-native-pitch.samzong.workers.dev</span>
+              </div>
+              <img src="./assets/showcase-lathe.webp" width="960" height="600" loading="lazy" alt="Lathe product pitch desktop and mobile preview">
+            </a>
+            <div class="showcase-body">
+              <div class="showcase-tags">
+                <span class="role-tag role-accent">THEME · PITCH</span>
+              </div>
+              <h3 data-copy="sc1Title">Lathe Product Story</h3>
+              <p data-copy="sc1Body">Scroll-snap launch page with terminal command demos, architecture comparisons, and mobile chapter navigation.</p>
+              <div class="showcase-foot">
+                <a class="showcase-live" href="https://lathe-ai-native-pitch.samzong.workers.dev/" target="_blank" rel="noopener noreferrer" data-copy="openLive">Visit site ↗</a>
+                <a class="showcase-repo" href="https://github.com/lathe-cli/lathe" target="_blank" rel="noopener noreferrer">lathe-cli/lathe</a>
+              </div>
+            </div>
+          </article>
+
+          <article class="showcase-card tone-5">
+            <a class="showcase-media" href="https://demo-day-blueprint.samzong.workers.dev/" target="_blank" rel="noopener noreferrer">
+              <div class="showcase-chrome">
+                <span class="chrome-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+                <span class="chrome-host">demo-day-blueprint.samzong.workers.dev</span>
+              </div>
+              <img src="./assets/showcase-stage.webp" width="960" height="600" loading="lazy" alt="Blueprint Innovation Day bilingual stage presentation deck">
+            </a>
+            <div class="showcase-body">
+              <div class="showcase-tags">
+                <span class="role-tag role-accent">THEME · STAGE 16:9</span>
+              </div>
+              <h3 data-copy="sc2Title">Innovation Day Bilingual Talk</h3>
+              <p data-copy="sc2Body">Live ZH/EN switching, offline Speaker View (press S), printable PDF export, and paired llms.txt notes.</p>
+              <div class="showcase-foot">
+                <a class="showcase-live" href="https://demo-day-blueprint.samzong.workers.dev/" target="_blank" rel="noopener noreferrer" data-copy="openLive">Visit site ↗</a>
+                <a class="showcase-repo" href="https://github.com/samzong/blueprint" target="_blank" rel="noopener noreferrer">samzong/blueprint</a>
+              </div>
+            </div>
+          </article>
+
+          <article class="showcase-card tone-3">
+            <a class="showcase-media" href="https://mosoo-product-inquiry.samzong.workers.dev/" target="_blank" rel="noopener noreferrer">
+              <div class="showcase-chrome">
+                <span class="chrome-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+                <span class="chrome-host">mosoo-product-inquiry.samzong.workers.dev</span>
+              </div>
+              <img src="./assets/showcase-mosoo.webp" width="960" height="600" loading="lazy" alt="Mosoo searchable documentation library preview">
+            </a>
+            <div class="showcase-body">
+              <div class="showcase-tags">
+                <span class="role-tag role-a">MARKDOWN + LLMS.TXT</span>
+              </div>
+              <h3 data-copy="sc3Title">Mosoo Research Library</h3>
+              <p data-copy="sc3Body">Full-text search site generated from 22 documents with direct heading jumps and AI summary export.</p>
+              <div class="showcase-foot">
+                <a class="showcase-live" href="https://mosoo-product-inquiry.samzong.workers.dev/" target="_blank" rel="noopener noreferrer" data-copy="openLive">Visit site ↗</a>
+                <a class="showcase-repo" href="https://github.com/langgenius/mosoo" target="_blank" rel="noopener noreferrer">langgenius/mosoo</a>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="opensource" class="chapter" data-rail-title="Open Source" data-rail-key="railOss">
+      <div class="chapter-inner">
+        <div class="eyebrow" data-copy="ossEyebrow">OPEN SOURCE</div>
+        <h2 data-copy="ossTitle">Open source, with every file on your own machine</h2>
+        <p class="lede"><span data-copy="ossLede1">All source code and the coding agent Skill live </span><strong class="lede-focus" data-copy="ossLede2">openly on GitHub</strong><span data-copy="ossLede3">, with </span><mark class="lede-accent" data-copy="ossLede4">zero account requirement or cloud lock-in</mark><span data-copy="ossLede5">.</span></p>
+
+        <div class="oss-hero-card">
+          <div class="oss-hero-main">
+            <div class="oss-pill-row">
+              <span class="oss-pill">MIT LICENSE</span>
+              <span class="oss-pill">MACOS · LINUX · WINDOWS</span>
+              <span class="oss-pill">HOMEBREW</span>
+            </div>
+            <div class="oss-repo-head">
+              <img class="oss-repo-logo" src="./assets/favicon.svg" width="36" height="36" alt="Blueprint logo">
+              <h3>samzong/blueprint</h3>
+            </div>
+            <p class="oss-desc" data-copy="ossDesc">Single-file command-line tool covering local preview, layout checks, PNG export, and Cloudflare Workers publishing.</p>
+
+            <div class="oss-quick-links">
+              <a href="https://github.com/samzong/blueprint/blob/main/README.md" target="_blank" rel="noopener noreferrer" data-copy="ossLinkReadme">README</a>
+              <span aria-hidden="true">·</span>
+              <a href="https://github.com/samzong/blueprint/blob/main/skill/blueprint/SKILL.md" target="_blank" rel="noopener noreferrer" data-copy="ossLinkSkill">Agent Skill</a>
+              <span aria-hidden="true">·</span>
+              <a href="https://github.com/samzong/blueprint/issues" target="_blank" rel="noopener noreferrer" data-copy="ossLinkIssues">Issues</a>
+            </div>
+          </div>
+
+          <div class="oss-cta-row">
+            <a class="oss-btn-star" href="https://github.com/samzong/blueprint" target="_blank" rel="noopener noreferrer" data-copy="ossStar">★ Star on GitHub</a>
+            <a class="oss-btn-release" href="https://github.com/samzong/blueprint/releases/latest" target="_blank" rel="noopener noreferrer" data-copy="ossReleases">Download Releases ↗</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
