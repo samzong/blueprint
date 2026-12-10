@@ -1,6 +1,8 @@
 package e2e_test
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -207,4 +209,57 @@ func TestProjectScopedThemesLifecycle(t *testing.T) {
 		t.Fatal("theme sync did not update from .blueprint/themes")
 	}
 	c.run(t, true, "check", "page")
+}
+
+func TestThemeRemoteURLInstall(t *testing.T) {
+	c := isolated(t)
+	c.run(t, true, "theme", "init", "remote-pitch")
+	source := filepath.Join(c.root, "remote-pitch")
+	archivePath := filepath.Join(c.root, "remote-pitch.bptheme")
+	c.run(t, true, "theme", "pack", source, "-o", archivePath)
+	archiveBytes, err := os.ReadFile(archivePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/themes/pitch.bptheme":
+			w.Header().Set("Content-Type", "application/octet-stream")
+			_, _ = w.Write(archiveBytes)
+		case "/releases/latest/pitch.bptheme":
+			http.Redirect(w, r, "/cdn/object-12345?sig=ok", http.StatusFound)
+		case "/cdn/object-12345":
+			w.Header().Set("Content-Type", "application/octet-stream")
+			_, _ = w.Write(archiveBytes)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	var installed struct{ ID, Version, SHA256, Directory string }
+	requireJSON(t, c.run(t, true, "theme", "install", server.URL+"/themes/pitch.bptheme", "--json"), &installed)
+	if installed.ID != "remote-pitch" || installed.Version != "0.1.0" || installed.SHA256 == "" || installed.Directory != filepath.Join(c.root, "config", "themes", "remote-pitch") {
+		t.Fatalf("unexpected remote user install: %+v", installed)
+	}
+
+	wantRoot, err := filepath.EvalSymlinks(c.root)
+	if err != nil {
+		wantRoot = c.root
+	}
+	var projectInstalled struct{ ID, Version, SHA256, Directory string }
+	requireJSON(t, c.run(t, true, "theme", "install", server.URL+"/releases/latest/pitch.bptheme", "--project", "--json"), &projectInstalled)
+	if projectInstalled.ID != "remote-pitch" || projectInstalled.Directory != filepath.Join(wantRoot, ".blueprint", "themes", "remote-pitch") {
+		t.Fatalf("unexpected remote project install: %+v", projectInstalled)
+	}
+
+	c.run(t, true, "init", "remote-page", "--theme", "remote-pitch")
+	c.run(t, true, "check", "remote-page")
+
+	insecureErr := c.run(t, false, "theme", "install", "http://example.com/themes/pitch.bptheme")
+	requireContains(t, insecureErr, "https://")
+
+	notFoundErr := c.run(t, false, "theme", "install", server.URL+"/themes/missing.bptheme")
+	requireContains(t, notFoundErr, "404")
 }
