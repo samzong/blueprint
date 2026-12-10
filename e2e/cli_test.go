@@ -167,10 +167,10 @@ func (c cli) theme(t *testing.T) {
 	}
 }
 
-func (c cli) snapshot(t *testing.T, dir string) {
+func (c cli) themeRef(t *testing.T, dir string) {
 	t.Helper()
-	if got := read(t, dir, ".blueprint/theme/THEME.md"); got != read(t, c.root, "config/themes/atelier/THEME.md") {
-		t.Fatal("Theme snapshot differs from THEME.md")
+	if _, err := os.Lstat(filepath.Join(dir, ".blueprint/theme")); !os.IsNotExist(err) {
+		t.Fatal("Artifact contains a Theme snapshot")
 	}
 	var manifest struct{ Theme *struct{ ID string } }
 	requireJSON(t, read(t, dir, ".blueprint.json"), &manifest)
@@ -185,9 +185,9 @@ func TestPageAndTheme(t *testing.T) {
 	dir := filepath.Join(c.root, "empty")
 	c.run(t, true, "init", dir)
 	c.run(t, true, "check", dir)
-	c.snapshot(t, dir)
+	c.themeRef(t, dir)
 	put(t, dir, ".blueprint/theme/THEME.md", "Tampered Theme")
-	c.run(t, false, "check", dir)
+	c.run(t, true, "check", dir)
 	adopted := filepath.Join(c.root, "adopted")
 	original := `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Existing</title><style>main{color:teal}</style></head><body><main>Keep this layout</main></body></html>`
 	put(t, adopted, "index.html", original)
@@ -199,7 +199,7 @@ func TestPageAndTheme(t *testing.T) {
 		t.Fatal("adoption implicitly applied the default Theme")
 	}
 	c.run(t, true, "init", adopted, "--theme", "atelier")
-	c.snapshot(t, adopted)
+	c.themeRef(t, adopted)
 	c.run(t, true, "check", adopted)
 }
 
@@ -293,7 +293,7 @@ func TestLivePreviewServer(t *testing.T) {
 				put(t, dir, "README.md", "# Preview Docs\n\nLive reload check.\n")
 			} else {
 				c.run(t, true, "init", dir)
-				c.snapshot(t, dir)
+				c.themeRef(t, dir)
 			}
 			c.run(t, true, "check", dir)
 			url := startPreview(t, c, dir)

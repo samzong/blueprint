@@ -38,7 +38,7 @@ When a user informally says "CSS", "theme", "skin", "look", or "style", treat it
 First, run `blueprint theme list --json` and read `id`, `scope`, `version`, `description`, `mode`, `default`, and `valid`.
 Follow [Theme selection](references/user-themes.md#select-a-theme-before-generation): reuse a valid default whose description fits the task.
 Otherwise, recommend a fit and ask once with missing inputs below.
-Honor explicit Theme choices, existing snapshots, and one-off external references. Without a usable Theme, use the selected baseline.
+Honor explicit Theme choices, existing Theme records, and one-off external references. Without a usable Theme, use the selected baseline.
 
 ### Collect inputs
 
@@ -55,7 +55,7 @@ Ask at most one blocking question and only for missing information that changes 
 | Searchable Markdown library, research corpus, knowledge base, or technical docs folder | Zero-manifest Markdown folder (`*.md` files operated directly by `blueprint check`, `preview`, `export --format llms`, and `deploy`) |
 | Standalone architecture diagram, system boundary, runtime topology, data flow | `<output>/<name>.svg` (`blueprint init <output>` + `check` / `preview` / `export`) |
 
-Use `<output>/.blueprint/theme/THEME.md` when recorded and valid.
+Read matching library `THEME.md` through [user themes](references/user-themes.md). If unavailable or changed, use the authored page and report missing original guidance.
 For scroll-snap pitches, investor decks, and executive briefing pages, follow [pitch pages](references/pitch-page.md) alongside the active Theme.
 Use [HTML baseline](references/html-baseline.md) for ordinary unthemed reports and tools.
 When an HTML Artifact models a clickable concept or stateful workflow, follow the interactive flow rules in [rendered acceptance](references/rendered-acceptance.md).
@@ -84,15 +84,15 @@ When rebuilding a legacy page or time-sensitive product story:
 3. Keep only verified current facts in the main story. Label dated facts with their evidence date, and move unsupported numbers or superseded claims into an archive or `.local` claim ledger.
 4. Preserve the legacy artifact as historical evidence unless the user explicitly requests deletion.
 
-`blueprint check` validates static HTML/SVG/Markdown structure and Theme snapshots. `blueprint check --rendered --json` validates rendered layout, contrast, SVG geometry, Reveal.js `1920x1080` stage fit (automatically when `.reveal .slides` is present), and runtime health in local headless Chromium. Neither command proves factual freshness or visual aesthetics.
+`blueprint check` validates static HTML/SVG/Markdown structure. Preview and deployment do not require installed Themes. `blueprint check --rendered --json` validates rendered layout, contrast, SVG geometry, Reveal.js `1920x1080` stage fit (automatically when `.reveal .slides` is present), and runtime health in local headless Chromium. Neither command proves factual freshness or visual aesthetics.
 
 ### Load only the selected references
 
 | Target | References |
 |---|---|
-| Report, reader, table, or ordinary tool HTML Artifact | Active `<output>/.blueprint/theme/THEME.md` ([user themes](references/user-themes.md)), otherwise [HTML baseline](references/html-baseline.md), plus [rendered acceptance](references/rendered-acceptance.md) |
-| Scroll-snap pitch or briefing HTML Artifact | [Pitch pages](references/pitch-page.md), active `<output>/.blueprint/theme/THEME.md` when present, plus [rendered acceptance](references/rendered-acceptance.md) |
-| 16:9 Reveal.js stage presentation deck | Active `<output>/.blueprint/theme/THEME.md` (such as `stage`, [user themes](references/user-themes.md)), plus [rendered acceptance](references/rendered-acceptance.md) |
+| Report, reader, table, or ordinary tool HTML Artifact | Matching library `THEME.md` ([user themes](references/user-themes.md)), otherwise [HTML baseline](references/html-baseline.md), plus [rendered acceptance](references/rendered-acceptance.md) |
+| Scroll-snap pitch or briefing HTML Artifact | [Pitch pages](references/pitch-page.md), matching library `THEME.md` when present, plus [rendered acceptance](references/rendered-acceptance.md) |
+| 16:9 Reveal.js stage presentation deck | Matching library `THEME.md` (such as `stage`, [user themes](references/user-themes.md)), plus [rendered acceptance](references/rendered-acceptance.md) |
 | `<file.svg>` | [diagram direction](references/architecture-diagrams.md), [SVG diagram contract](references/svg-diagram.md) |
 
 When an Artifact contains charts, read [chart method](references/chart-method.md) and [chart verification](references/chart-verification.md) first. Those guides govern Blueprint charts even when another chart Skill exists, supply plot-surface defaults and rendered acceptance steps, and do not add a CLI Theme or alter the `page` scaffold. Keep outer frames from the active `THEME.md` or the chosen page layout, bind chart colors via CSS custom properties (keep `light -> dark -> filter -> light` switching when both modes exist, and do not force a three-mode switch for single-mode themes), and run `blueprint palette check --surface <hex>` against custom chart surface colors.
@@ -101,7 +101,7 @@ When an Artifact contains charts, read [chart method](references/chart-method.md
 
 1. Run `blueprint --version`. Stop and request installation when unavailable; do not copy an old template as fallback.
 2. Write content according to the selected references:
-   - For an HTML Artifact (including pitch pages, briefings, and Reveal.js stage decks): run `blueprint init <output> [--theme <id> | --no-theme]`. Follow `<output>/.blueprint/theme/THEME.md` when `.blueprint.json` records `theme` and passes `blueprint check`, otherwise use the selected reference above. Keep `assets/theme/**` read-only and put overrides in `assets/custom.css`. Author `<output>/index.html` and local assets (add `.assetsignore` if working notes sit beside multi-file assets), keep `<output>/llms.txt` synced (or run `blueprint export <output> --format llms`), and run `blueprint check <output> --rendered --json`.
+   - For an HTML Artifact (including pitch pages, briefings, and Reveal.js stage decks): run `blueprint init <output> [--theme <id> | --no-theme]`. Follow the recorded library `THEME.md` when its digest matches `.blueprint.json`, otherwise use the authored page and selected reference above. Keep `assets/theme/**` read-only and put overrides in `assets/custom.css`. Author `<output>/index.html` and local assets (add `.assetsignore` if working notes sit beside multi-file assets), keep `<output>/llms.txt` synced (or run `blueprint export <output> --format llms`), and run `blueprint check <output> --rendered --json`.
    - For a Markdown documentation folder: write `*.md` files directly inside `<output>` (with `README.md` or `index.md` as landing page, relative `.md` links, and fenced `mermaid` blocks as needed), then run:
 
      ```bash
@@ -138,10 +138,10 @@ Do not copy third-party logos or scan repo paths outside `.blueprint/themes/`.
 Treat an upgrade as a preservation-first semantic merge, not regeneration:
 
 1. Run `blueprint list --json` and `blueprint --version`; inspect `entry`, `theme`, and treat `createdWith` as the last verified contract version.
-2. Inspect sources, output, and Git history; treat user content, branding, theme snapshots, CSS, and layout as owner-controlled.
-3. Preserve existing HTML/CSS/JS, `<output>/.blueprint/theme/`, and `.blueprint.json` theme metadata (`THEME.md` governs only while `theme` is recorded and passes `check`, unless `--theme` or `--no-theme` is passed). Report contract conflicts instead of overwriting.
+2. Inspect sources, output, and Git history; treat user content, branding, Theme records, CSS, and layout as owner-controlled.
+3. Preserve authored HTML/CSS/JS and `.blueprint.json`. Use matching library guidance. Leave legacy snapshots for authorized `theme sync`; report conflicts without overwriting.
 4. For a saved Theme update, run `blueprint theme sync <target>` instead of copying over project files. Resolve managed-asset conflicts first.
-   Sync preserves HTML and custom CSS. The author owns asset links.
+   Sync preserves HTML and custom CSS, rejects managed-resource conflicts, and removes unchanged legacy snapshots. The author owns asset links and DOM adaptation.
 5. Patch existing HTML or assets cleanly, adding missing runtime, accessibility, or validator requirements around customizations.
 6. Run `blueprint check <target> --rendered --json`, inspect rendered behavior and the diff for lost content or styling, and make sure that zero unintended regressions occur.
 

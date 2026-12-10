@@ -124,9 +124,7 @@ func TestTargetAndThemeBoundaries(t *testing.T) {
 		t.Fatalf("snapshot missing: %v", err)
 	}
 	put(t, dir, ".blueprint/theme/THEME.md", "Tampered")
-	if code, _, _ := runCLI(t, dir, "check"); code == 0 {
-		t.Fatal("tampered snapshot accepted")
-	}
+	succeed(t, dir, "check")
 	succeed(t, root, "init", dir, "--no-theme")
 	if _, err := os.Lstat(filepath.Join(dir, ".blueprint/theme")); !os.IsNotExist(err) {
 		t.Fatal("snapshot retained")

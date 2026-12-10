@@ -90,14 +90,14 @@ func TestH1InitTransactions(t *testing.T) {
 		dir := filepath.Join(root, "rollback-page")
 		succeed(t, root, "init", dir, "--theme", "calm")
 		before := mustRead(t, filepath.Join(dir, ".blueprint.json"))
-		theme := mustRead(t, filepath.Join(dir, ".blueprint/theme/THEME.md"))
+		theme := mustRead(t, filepath.Join(root, "config/themes/calm/THEME.md"))
 		if code, _, _ := runCLI(t, root, "init", dir, "--theme", "nonexistent"); code == 0 {
 			t.Fatal("unknown theme accepted")
 		}
 		if !bytes.Equal(before, mustRead(t, filepath.Join(dir, ".blueprint.json"))) {
 			t.Error("manifest changed on failure")
 		}
-		if raw, err := os.ReadFile(filepath.Join(dir, ".blueprint/theme/THEME.md")); err != nil || !bytes.Equal(raw, theme) {
+		if raw, err := os.ReadFile(filepath.Join(root, "config/themes/calm/THEME.md")); err != nil || !bytes.Equal(raw, theme) {
 			t.Error("Theme lost on failure")
 		}
 	})

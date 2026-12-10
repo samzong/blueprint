@@ -40,7 +40,8 @@ flowchart TB
   CLI --> Validation
   CLI --> Delivery
   ThemesMod <--> ThemeStore
-  ThemesMod -->|manifest & theme| Artifact
+  ThemesMod -->|manifest & assets| Artifact
+  Validation -->|matching contract| ThemeStore
   Validation -->|static & CDP check| Artifact
   Validation <-->|CDP sandbox| Preview
   Delivery -->|reads disk| Artifact

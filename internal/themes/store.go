@@ -37,6 +37,7 @@ type ThemeDirInfo struct {
 }
 
 type ThemeListEntry struct {
+	Directory      string     `json:"directory,omitempty"`
 	Version        *string    `json:"version"`
 	Default        bool       `json:"default"`
 	Description    *string    `json:"description"`

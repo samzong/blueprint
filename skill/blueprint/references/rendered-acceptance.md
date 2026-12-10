@@ -1,7 +1,7 @@
 # Rendered acceptance
 
 Apply this procedure before you deliver an HTML Artifact, stage presentation deck, Markdown folder, or `.svg` diagram, including a rebuild or upgrade.
-`blueprint check <output>` checks static structure and Theme snapshots.
+`blueprint check <output>` checks static structure without requiring an installed Theme.
 `blueprint check <output> --rendered --json` runs the automated headless Chromium gate.
 This procedure does not select a Theme or change the HTML scaffold.
 

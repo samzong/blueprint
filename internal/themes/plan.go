@@ -12,7 +12,7 @@ type ThemePlan struct {
 	AnnouncedThemeID string              `json:"announcedThemeId,omitempty"`
 	ExistingProject  bool                `json:"existingProject"`
 	PreservedTheme   *workspace.ThemeRef `json:"preservedTheme,omitempty"`
-	RemoveSnapshot   bool                `json:"removeSnapshot"`
+	ClearTheme       bool                `json:"clearTheme"`
 	ThemeRecord      *workspace.ThemeRef `json:"themeRecord,omitempty"`
 	ValidatedTheme   *ValidatedTheme     `json:"-"`
 }
@@ -31,14 +31,11 @@ func ResolveThemePlanIn(workingDir, projectRoot, themeFlag string, noTheme bool)
 	}
 	plan := &ThemePlan{ExistingProject: existing != nil}
 	if noTheme {
-		plan.RemoveSnapshot = true
+		plan.ClearTheme = true
 		return plan, nil
 	}
 	id := themeFlag
 	if id == "" && existing != nil {
-		if err := VerifySnapshot(projectRoot, existing.Theme); err != nil {
-			return nil, err
-		}
 		plan.PreservedTheme, plan.ThemeRecord = existing.Theme, existing.Theme
 		if existing.Theme != nil {
 			plan.AnnouncedThemeID = existing.Theme.ID
@@ -60,16 +57,19 @@ func ResolveThemePlanIn(workingDir, projectRoot, themeFlag string, noTheme bool)
 		return plan, nil
 	}
 	var theme *ValidatedTheme
+	var scope ThemeScope
+	library := ProjectScopeForTarget(workingDir, projectRoot)
 	if fromDefault {
 		theme, err = LoadTrustedTheme(id)
+		scope = ThemeScopeUser
 	} else {
-		theme, err = LoadScopedTheme(ProjectScopeForTarget(workingDir, projectRoot), id)
+		theme, scope, err = LoadTheme(library, id)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("%w; clear the default theme or pass --no-theme", err)
 	}
 	plan.AnnouncedThemeID = theme.ID
 	plan.ValidatedTheme = theme
-	plan.ThemeRecord = &workspace.ThemeRef{ID: theme.ID, SHA256: theme.SHA256, Version: theme.Metadata.Version}
-	return plan, nil
+	plan.ThemeRecord, err = ProjectThemeRef(projectRoot, library, scope, theme)
+	return plan, err
 }

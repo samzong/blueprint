@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 
 	"github.com/samzong/blueprint/internal/llmskit"
+	"github.com/samzong/blueprint/internal/themes"
 	"github.com/samzong/blueprint/internal/workspace"
 )
 
@@ -18,7 +19,7 @@ type InitResult struct {
 	Scaffold  bool
 }
 
-func Init(ctx context.Context, projectRoot, themeID string) (InitResult, error) {
+func Init(ctx context.Context, projectRoot string, theme *themes.ValidatedTheme) (InitResult, error) {
 	if err := RunContext(ctx).Err(); err != nil {
 		return InitResult{}, err
 	}
@@ -51,7 +52,7 @@ func Init(ctx context.Context, projectRoot, themeID string) (InitResult, error) 
 		}
 		adopted = true
 	} else {
-		if err := scaffold(projectRoot, "html", themeID); err != nil {
+		if err := scaffold(projectRoot, "html", theme); err != nil {
 			return InitResult{}, err
 		}
 		scaffolded = true

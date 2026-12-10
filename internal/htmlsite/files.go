@@ -28,10 +28,10 @@ func RunContext(ctx context.Context) context.Context {
 }
 
 func Scaffold(project, preset string) error {
-	return scaffold(project, preset, "")
+	return scaffold(project, preset, nil)
 }
 
-func scaffold(project, preset, themeID string) error {
+func scaffold(project, preset string, theme *themes.ValidatedTheme) error {
 	root, err := workspace.OpenSafeRoot(project)
 	if err != nil {
 		return err
@@ -54,11 +54,7 @@ func scaffold(project, preset, themeID string) error {
 		name = "blueprint-project"
 	}
 	themeHead, baseTokens := "", "--bp-bg: #ffffff; --bp-surface: #f5f5f5; --bp-fg: #111111; --bp-muted: #525252; --bp-border: #d4d4d4; --bp-accent: #111111; "
-	if themeID != "" {
-		theme, err := themes.ValidateTheme(filepath.Join(project, ".blueprint", "theme"), themeID)
-		if err != nil {
-			return err
-		}
+	if theme != nil {
 		themeHead = "<style>@layer theme {:where(:root){" + baseTokens + "}" + themes.PaletteTokenCSS(theme.Metadata.Palettes) + "}</style>\n"
 		baseTokens = ""
 		for _, file := range theme.Files {

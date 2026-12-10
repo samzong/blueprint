@@ -75,8 +75,8 @@ func TestUniversalThemeSnapshots(t *testing.T) {
 	if err := VerifySnapshot(root, ref); err == nil {
 		t.Fatal("snapshot tampering was accepted")
 	}
-	if _, err := ResolveThemePlan(root, "", false); err == nil {
-		t.Fatal("preserved tampered snapshot was accepted")
+	if _, err := ResolveThemePlan(root, "", false); err != nil {
+		t.Fatal("existing Artifact requires its legacy snapshot")
 	}
 	if _, err := ApplySnapshot(root, theme); err != nil {
 		t.Fatal(err)
@@ -376,7 +376,7 @@ func TestThemePlanResolution(t *testing.T) {
 	}
 	root := t.TempDir()
 	plan, err = ResolveThemePlan(root, "", true)
-	if err != nil || !plan.RemoveSnapshot || plan.ThemeRecord != nil {
+	if err != nil || !plan.ClearTheme || plan.ThemeRecord != nil {
 		t.Fatalf("no-theme failed: %v", err)
 	}
 	if _, err := ResolveThemePlan(root, "calm", true); err == nil {

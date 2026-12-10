@@ -32,10 +32,12 @@ type Deployment struct {
 }
 
 type ThemeRef struct {
-	Version string            `json:"version,omitempty"`
-	Assets  map[string]string `json:"assets,omitempty"`
-	ID      string            `json:"id"`
-	SHA256  string            `json:"sha256"`
+	Source     string            `json:"source,omitempty"`
+	SourceRoot string            `json:"sourceRoot,omitempty"`
+	Version    string            `json:"version,omitempty"`
+	Assets     map[string]string `json:"assets,omitempty"`
+	ID         string            `json:"id"`
+	SHA256     string            `json:"sha256"`
 }
 
 type Manifest struct {
@@ -65,6 +67,19 @@ var viteModuleStubPattern = regexp.MustCompile(`(?i)<script\b[^>]*\bsrc\s*=\s*["
 func ValidateThemeRef(ref *ThemeRef) error {
 	if ref == nil {
 		return nil
+	}
+	if ref.Source != "" && ref.Source != "user" && ref.Source != "project" {
+		return fmt.Errorf("invalid theme source")
+	}
+	if ref.SourceRoot != "" {
+		if ref.Source != "project" || path.Clean(ref.SourceRoot) != ref.SourceRoot {
+			return fmt.Errorf("invalid project theme source root")
+		}
+		for _, segment := range strings.Split(ref.SourceRoot, "/") {
+			if segment != "." && segment != ".." {
+				return fmt.Errorf("project theme source root must be an ancestor directory")
+			}
+		}
 	}
 	if !themeIDPattern.MatchString(ref.ID) || !digestPattern.MatchString(ref.SHA256) {
 		return fmt.Errorf("invalid theme metadata")

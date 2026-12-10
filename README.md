@@ -177,7 +177,17 @@ blueprint init .local/report --theme my-theme
 Pass `--project` to `blueprint theme install` to store a Theme in `./.blueprint/themes/<id>/` for the current directory instead of your user directory.
 Run `blueprint theme use my-theme` to set a default Theme.
 Run `blueprint theme pack ./my-theme` to package a Theme into a `.bptheme` file.
-After you update a Theme, run `blueprint theme sync <dir>` to refresh Theme files without touching your edits in `index.html` or `assets/custom.css`.
+Artifacts copy browser resources into `assets/theme/` and record the source, version, Theme digest, and per-file resource digests in `.blueprint.json`.
+Theme guidance stays in the Theme library. New Artifacts contain no Theme snapshot or archive.
+
+After you update an installed Theme, run `blueprint theme sync <dir>` to update an Artifact.
+Sync reports local resource conflicts and preserves `index.html` and `assets/custom.css`.
+It also removes an unchanged legacy `.blueprint/theme/` snapshot and its empty parent, while preserving the project Theme library `.blueprint/themes/`.
+Modified legacy snapshots stop migration without losing author changes.
+
+Preview and deployment use the Artifact files even when its Theme is unavailable.
+Rendered checks report Theme-specific acceptance as `unverified` when the installed Theme differs from the synchronized version.
+A Theme update does not adapt authored HTML to a new DOM contract.
 Read [user-themes.md](skill/blueprint/references/user-themes.md) for the `theme.json` schema, contrast rules, and `blueprint theme dir` storage configuration.
 
 ## Development
