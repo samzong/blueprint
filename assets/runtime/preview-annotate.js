@@ -48,7 +48,7 @@ function mountPreviewAnnotator(styleText, makeInspector) {
   toggleBtn.type = "button";
   toggleBtn.className = "bp-btn";
   toggleBtn.textContent = "Annotate";
-  toggleBtn.title = "Toggle annotation mode (Alt+A)";
+  toggleBtn.title = "Toggle annotation mode";
 
   const copyBtn = document.createElement("button");
   copyBtn.type = "button";
@@ -420,7 +420,6 @@ function mountPreviewAnnotator(styleText, makeInspector) {
   });
 
   const isOwnEvent = ev => ev.target === host;
-  const isEditableTarget = el => Boolean(el && el.nodeType === 1 && (el.isContentEditable || /^(input|textarea|select)$/i.test(el.localName || "")));
 
   window.addEventListener("pointermove", ev => {
     if (!active || composer.style.display === "block") return;
@@ -506,12 +505,6 @@ function mountPreviewAnnotator(styleText, makeInspector) {
         ev.preventDefault();
         setActive(false);
       }
-      return;
-    }
-    if (ev.altKey && !ev.ctrlKey && !ev.metaKey && (ev.code === "KeyA" || (ev.key && ev.key.toLowerCase() === "a"))) {
-      if (composer.style.display === "block" || isEditableTarget(ev.target)) return;
-      ev.preventDefault();
-      setActive(!active);
     }
   }, true);
 

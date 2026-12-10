@@ -79,7 +79,7 @@ blueprint preview .local/demo --open
 ```
 
 The preview server listens on `127.0.0.1` and reloads your browser automatically when files change on disk.
-Click `Annotate` (or press `Alt+A`) in the preview toolbar to click any element or drag across a region, leave notes, and click `Copy (N)` to paste structured Markdown feedback into your coding agent.
+Click `Annotate` in the preview toolbar to select an element or drag across a region and write notes. Click `Copy (N)` to copy structured Markdown feedback for your coding agent.
 Preview annotations stay in browser memory only and never change files on disk or `blueprint deploy` output.
 Press `Ctrl+C` to stop the server, or pass `--port <number>` to pick a fixed port.
 
