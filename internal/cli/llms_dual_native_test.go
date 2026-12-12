@@ -170,7 +170,7 @@ func TestExportLLMsSecurityBoundariesAndRegressions(t *testing.T) {
 	if code, _, errOut := runCLI(t, root, "export", pageDir, "--format", "llms", "--output", filepath.Join(pageDir, "index.html")); code == 0 || !strings.Contains(errOut, "refusing to overwrite source file") {
 		t.Fatalf("expected export --format llms to refuse overwriting index.html, got code=%d err=%q", code, errOut)
 	}
-	if code, _, errOut := runCLI(t, root, "export", pageDir, "--format", "bogus"); code == 0 || !strings.Contains(errOut, "svg, png, or llms") {
+	if code, _, errOut := runCLI(t, root, "export", pageDir, "--format", "bogus"); code == 0 || !strings.Contains(errOut, "svg, png, pdf, or llms") {
 		t.Fatalf("expected invalid format error to mention llms, got code=%d err=%q", code, errOut)
 	}
 
