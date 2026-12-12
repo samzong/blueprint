@@ -14,7 +14,7 @@ description: >
 
 # blueprint
 
-Use the `blueprint` single-binary CLI for scaffolding, validation, live preview, discovery, SVG/PNG/`llms.txt` export, and Cloudflare deployment.
+Use the `blueprint` single-binary CLI for scaffolding, validation, live preview, discovery, SVG/PNG/PDF/`llms.txt` export, and Cloudflare deployment.
 The installer also provides `bp` as a shorthand alias.
 Core verbs: `bp [target]` (direct live preview for managed projects, HTML, Markdown, or `.svg`), `bp init` (alias `new`), `bp preview`, `bp check`, `bp export`, `bp deploy` (with `--dry-run`, `--rm`, `login`, `logout`, `status`, `credentials`), `bp list`, and `bp theme`.
 Keep `blueprint` canonical in examples, `--version`, and `--help`.
@@ -151,7 +151,7 @@ Treat an upgrade as a preservation-first semantic merge, not regeneration:
 - Validate (rendered CDP gate): `blueprint check <target> --rendered [--json] [--timeout <duration>]`
 - Discover: `blueprint list [--root <path>] [--deployed] [--json]`
 - Preview in browser: `blueprint preview <target> [--open] [--port <port>]` (or bare `bp <target>`)
-- Export SVG diagram or `llms.txt` companion: `blueprint export <target> --format svg|png|llms [--output <path>]`
+- Export SVG, PDF, or `llms.txt`: `blueprint export <target> --format svg|png|pdf|llms [--lang <code>] [--output <path>]`
 - Themes: `blueprint theme list|check|dir`, `init <id|dir>`, `use <id|--clear>`, `sync [target]`, `pack [dir]`, `install <src> [--project] [--force]`
 - Stored credentials (offline): `blueprint credentials <target> [--project <name>] [--name <worker>] [--json]`
 

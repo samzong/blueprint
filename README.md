@@ -115,6 +115,7 @@ blueprint export diagram.svg --format llms
 
 Every Blueprint Artifact can ship pure-static Markdown companions (`llms.txt` and `llms-full.txt`) alongside HTML with `<link rel="alternate" type="text/markdown">` discovery tags so both human readers and AI agents can consume the same site without extra infrastructure.
 Run `blueprint export <target> --format llms` to generate or refresh a `llms.txt` companion for any HTML Artifact, Reveal.js deck, standalone HTML file, Markdown folder, or `.svg` diagram.
+Run `blueprint export <target> --format pdf [--lang <code>] [--output <path>]` to render any Artifact, HTML page, Markdown folder, or `.svg` diagram into a vector PDF using the local sandboxed Chromium CDP engine.
 
 Blueprint treats on-disk `index.html` as sacred: it serves and deploys the files on disk directly and never overwrites hand-edited HTML during `init`, `preview`, or `theme sync`.
 Run `blueprint list` to find all managed Artifacts under the current directory or `--root <path>`.
