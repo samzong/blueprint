@@ -56,7 +56,7 @@ Ask at most one blocking question and only for missing information that changes 
 | Standalone architecture diagram, system boundary, runtime topology, data flow | `<output>/<name>.svg` (`blueprint init <output>` + `check` / `preview` / `export`) |
 
 Read matching library `THEME.md` through [user themes](references/user-themes.md). If unavailable or changed, use the authored page and report missing original guidance.
-For scroll-snap pitches, investor decks, and executive briefing pages, follow [pitch pages](references/pitch-page.md) alongside the active Theme.
+For pitch pages, briefings, and stage decks, follow [pitch pages](references/pitch-page.md) with the active Theme.
 Use [HTML baseline](references/html-baseline.md) for ordinary unthemed reports and tools.
 When an HTML Artifact models a clickable concept or stateful workflow, follow the interactive flow rules in [rendered acceptance](references/rendered-acceptance.md).
 Implement simulated failure, input retention, error focus, retry without re-entry, and visible simulation boundaries.
@@ -92,7 +92,7 @@ When rebuilding a legacy page or time-sensitive product story:
 |---|---|
 | Report, reader, table, or ordinary tool HTML Artifact | Matching library `THEME.md` ([user themes](references/user-themes.md)), otherwise [HTML baseline](references/html-baseline.md), plus [rendered acceptance](references/rendered-acceptance.md) |
 | Scroll-snap pitch or briefing HTML Artifact | [Pitch pages](references/pitch-page.md), matching library `THEME.md` when present, plus [rendered acceptance](references/rendered-acceptance.md) |
-| 16:9 Reveal.js stage presentation deck | Matching library `THEME.md` (such as `stage`, [user themes](references/user-themes.md)), plus [rendered acceptance](references/rendered-acceptance.md) |
+| 16:9 Reveal.js stage presentation deck | [Pitch pages](references/pitch-page.md), matching `THEME.md` (`stage`, [user themes](references/user-themes.md)), plus [rendered acceptance](references/rendered-acceptance.md) |
 | `<file.svg>` | [diagram direction](references/architecture-diagrams.md), [SVG diagram contract](references/svg-diagram.md) |
 
 When an Artifact contains charts, read [chart method](references/chart-method.md) and [chart verification](references/chart-verification.md) first. Those guides govern Blueprint charts even when another chart Skill exists, supply plot-surface defaults and rendered acceptance steps, and do not add a CLI Theme or alter the `page` scaffold. Keep outer frames from the active `THEME.md` or the chosen page layout, bind chart colors via CSS custom properties (keep `light -> dark -> filter -> light` switching when both modes exist, and do not force a three-mode switch for single-mode themes), and run `blueprint palette check --surface <hex>` against custom chart surface colors.
