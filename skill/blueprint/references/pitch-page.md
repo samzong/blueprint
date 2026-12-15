@@ -35,6 +35,62 @@ The active Theme defines the exact scale. Do not impose a report's three-to-five
 Balance statement, evidence, and supporting detail across chapters instead of shrinking everything onto one screen.
 At `375x812`, stack columns, wrap headings, and allow tall chapters to scroll fully.
 
+## Visual hierarchy and copy discipline
+
+Apply these five rules to scroll-snap pitch pages, briefings, and 16:9 Reveal.js stage decks.
+
+### Reader-first self-clarity
+
+Write every heading, label, diagram node, and error sample so an external reader understands it without internal codebase context.
+Define each domain concept at its first appearance before you reference it later.
+Keep internal package paths, struct names, schema draft numbers, and raw repository nicknames out of `<h1>` and `<h2>` headings.
+Place repository names or CLI names inside visual badges instead of heading prose.
+State domain facts directly.
+Do not write fourth-wall narration such as `Act II`, `Next 5 slides`, or `Solved on P37`.
+
+### Visual structure over explanatory prose
+
+Lead cards, panels, and comparison cells with visual primitives instead of multi-sentence paragraphs.
+Use status chips, flow strips (`[Chip] -> [Chip]` or `[Chip] -x-> [Chip]`), coverage bars, capability ladders, compact truth tables, or metric blocks.
+Limit each card description to one concrete fact of at most 25 words.
+If the heading and a visual strip or diagram already frame the claim, omit `.lede`.
+Remove duplicate title banners from embedded SVGs so they do not collide with the chapter `<h2>`.
+Do not place prose cards beneath a diagram that restate boxes inside the SVG.
+
+### Three-tier luminance hierarchy and bilingual preservation
+
+Separate focal claims from supporting copy with three tiers of luminance and color.
+Pair high-contrast emphasis (`--fg`, `<strong>`, `.lede-focus`, `.lede-accent`, or `.lede-pain`) with quieter `--muted` copy.
+Do not ship a slide filled with uniform gray paragraphs.
+Inside dark terminal or code blocks, separate quiet context lines, standard command lines, and high-contrast focal tokens.
+
+In bilingual pages, do not overwrite highlighted paragraphs with `el.textContent`.
+Calling `el.textContent` removes inline `<strong>` and accent `<span>` tags.
+Swap static author-controlled HTML fragments through `data-copy-html` or swap leaf `<span>` nodes so emphasis survives language toggles:
+
+```html
+<p class="lede" data-copy-html="hero.lede">
+  Maintain one API spec and ship <strong class="lede-focus">a CLI for humans</strong> with <span class="lede-accent">a verified contract for agents</span>.
+</p>
+```
+
+### Single-slot ownership within a chapter
+
+Assign one distinct job to each text slot inside a chapter:
+
+- `<h2>` states the chapter verdict.
+- Optional `.lede` states the trigger, constraint, or contrast.
+- Each card, cell, or row supplies one non-overlapping sub-fact.
+
+Do not restate `<h2>` inside `.lede` or cards.
+Do not pad a slide by stating the same idea positively and negatively.
+
+### One home per fact across the deck
+
+Assign each capability, metric, or architectural argument one canonical chapter across the deck.
+Opener, transition, and recap chapters frame scope or show quantitative summaries.
+Do not spoil downstream mechanisms in openers, and do not repeat catchphrases across multiple chapters.
+
 ## Interaction and acceptance
 
 Track the current chapter with an observer or equivalent scroll state.
