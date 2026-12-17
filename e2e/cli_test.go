@@ -162,7 +162,7 @@ func (c cli) theme(t *testing.T) {
 		Default bool
 	}
 	requireJSON(t, c.run(t, true, "theme", "list", "--json"), &list)
-	if len(list) != 1 || list[0].ID != "atelier" || !list[0].Default {
+	if len(list) != 2 || list[0].ID != "atelier" || !list[0].Default {
 		t.Fatalf("unexpected Themes: %+v", list)
 	}
 }

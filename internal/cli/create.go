@@ -27,7 +27,7 @@ func initCommand(o Options) *cobra.Command {
 		Short:   "Initialize or adopt a Blueprint Artifact",
 		Args:    cobra.MaximumNArgs(1),
 	}
-	cmd.Flags().StringVar(&theme, "theme", "", "Apply a user Theme")
+	cmd.Flags().StringVar(&theme, "theme", "", "Apply a Theme by ID")
 	cmd.Flags().BoolVar(&noTheme, "no-theme", false, "Clear the project Theme reference and managed assets")
 	cmd.MarkFlagsMutuallyExclusive("theme", "no-theme")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {

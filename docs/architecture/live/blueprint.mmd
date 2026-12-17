@@ -19,14 +19,14 @@ flowchart TB
   Agent["Host coding agent"]:::actor
 
   subgraph Binary["blueprint single binary (Go)"]
-    Skill["Embedded Skill<br/>authoring & acceptance"]:::policy
+    Skill["Embedded Skill<br/>guidance & built-in Themes"]:::policy
     CLI["CLI & TUI<br/>command dispatch"]:::execution
     ThemesMod["Workspace & Themes<br/>.blueprint.json · sync · HTTPS fetch"]:::execution
     Validation["Format & Render<br/>HTML · MD · SVG"]:::execution
     Delivery["Delivery engine<br/>SSE preview · upload"]:::execution
   end
 
-  ThemeStore["Scoped Themes<br/>project > user · .bptheme"]:::state
+  ThemeStore["Installed Themes<br/>project > user · .bptheme"]:::state
   Artifact["Artifact / File<br/>sacred index.html"]:::state
   Preview["Local Browser<br/>preview · CDP sandbox"]:::external
   Cloudflare["Cloudflare<br/>Static Assets"]:::external

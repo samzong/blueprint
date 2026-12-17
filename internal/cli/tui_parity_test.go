@@ -118,7 +118,7 @@ func TestThemeListDualModeSurface(t *testing.T) {
 		t.Fatalf("interactive empty theme list failed: %v", err)
 	}
 	emptyTTY := ansi.Strip(emptyTTYOut.String())
-	if !strings.Contains(emptyTTY, "THEMES  (0)") || !strings.Contains(emptyTTY, "No Themes installed.") {
+	if !strings.Contains(emptyTTY, "THEMES  (1)") || !strings.Contains(emptyTTY, "technical-report (builtin)") {
 		t.Fatalf("unexpected interactive empty theme list:\n%s", emptyTTY)
 	}
 
@@ -184,7 +184,7 @@ func TestThemeListDualModeSurface(t *testing.T) {
 	}
 	ttyPlain := ansi.Strip(ttyOut.String())
 	for _, want := range []string{
-		"THEMES  (4)",
+		"THEMES  (5)",
 		"● briefing (default)",
 		"· repo-brand (project)",
 		"· minimal-md",

@@ -33,6 +33,9 @@ func ResolveProjectTheme(workingDir, project string, ref *workspace.ThemeRef) (*
 	var scope ThemeScope
 	var err error
 	switch ref.Source {
+	case "builtin":
+		scope = ThemeScopeBuiltin
+		theme, err = loadBuiltinTheme(ref.ID)
 	case "user":
 		scope = ThemeScopeUser
 		theme, err = LoadTrustedTheme(ref.ID)

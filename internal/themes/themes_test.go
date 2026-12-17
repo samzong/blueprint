@@ -239,12 +239,12 @@ func TestThemeIDsAndTrustedStore(t *testing.T) {
 		t.Fatalf("default not persisted: %v", err)
 	}
 	list, err := ListUserThemes()
-	if err != nil || len(list) != 1 || !list[0].Default || !list[0].Valid {
+	if err != nil || len(list) != 2 || !list[0].Default || !list[0].Valid {
 		t.Fatalf("list universal default: %v %+v", err, list)
 	}
 	put(t, config, "themes/broken/THEME.md", "")
 	checks, err := CheckUserThemes()
-	if err != nil || checks.Pass || len(checks.Themes) != 2 {
+	if err != nil || checks.Pass || len(checks.Themes) != 3 {
 		t.Fatalf("invalid theme must remain visible: %v", err)
 	}
 	if err := ClearDefaultTheme(); err != nil {

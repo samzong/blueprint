@@ -26,8 +26,8 @@ func TestProjectScopedThemes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(list) != 3 {
-		t.Fatalf("expected 3 scoped themes, got %d: %+v", len(list), list)
+	if len(list) != 4 {
+		t.Fatalf("expected 4 scoped themes, got %d: %+v", len(list), list)
 	}
 	byID := map[string]ThemeListEntry{}
 	for _, entry := range list {
@@ -54,7 +54,7 @@ func TestProjectScopedThemes(t *testing.T) {
 
 	otherDir := t.TempDir()
 	outsideList, err := ListThemes(otherDir)
-	if err != nil || len(outsideList) != 2 {
+	if err != nil || len(outsideList) != 3 {
 		t.Fatalf("outside dir should not see project themes: %+v err=%v", outsideList, err)
 	}
 	if _, err := LoadScopedTheme(otherDir, "repo-only"); err == nil {

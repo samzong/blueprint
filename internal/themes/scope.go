@@ -63,7 +63,7 @@ func CheckProjectTheme(workingDir, id string) (*ThemeCheckReport, error) {
 		return nil, err
 	}
 	defer projStore.Close()
-	check := checkThemeInStore(projStore, projDir, id, ThemeScopeProject)
+	check := scopedThemeTarget{store: projStore, dir: projDir, scope: ThemeScopeProject}.check(id)
 	return &ThemeCheckReport{Pass: check.Valid, Themes: []ThemeCheckEntry{check}}, nil
 }
 
@@ -149,33 +149,57 @@ func loadThemeFromStore(store *os.Root, storeDir, id string) (*ValidatedTheme, e
 	return validated, nil
 }
 
-func LoadTheme(workingDir, id string) (*ValidatedTheme, ThemeScope, error) {
+func findTheme(workingDir, id string) (scopedThemeTarget, error) {
 	if err := AssertValidThemeID(id); err != nil {
-		return nil, "", err
+		return scopedThemeTarget{}, err
 	}
-	if strings.TrimSpace(workingDir) != "" {
-		projStore, projDir, err := openProjectThemesRoot(workingDir, false)
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return nil, "", err
+	for _, scope := range []ThemeScope{ThemeScopeProject, ThemeScopeUser} {
+		var store *os.Root
+		var dir string
+		var err error
+		if scope == ThemeScopeProject {
+			store, dir, err = openProjectThemesRoot(workingDir, false)
+		} else {
+			store, dir, err = trustedThemesRoot()
 		}
 		if err == nil {
-			_, statErr := projStore.Lstat(id)
-			if statErr == nil {
-				validated, loadErr := loadThemeFromStore(projStore, projDir, id)
-				projStore.Close()
-				return validated, ThemeScopeProject, loadErr
+			_, err = store.Lstat(id)
+			if err == nil || (scope == ThemeScopeUser && id != builtinReport && errors.Is(err, fs.ErrNotExist)) {
+				return scopedThemeTarget{store: store, dir: dir, scope: scope, missing: err != nil}, nil
 			}
-			projStore.Close()
-			if !errors.Is(statErr, fs.ErrNotExist) {
-				return nil, "", statErr
-			}
+			store.Close()
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return scopedThemeTarget{}, err
 		}
 	}
-	validated, err := LoadTrustedTheme(id)
+	if id == builtinReport {
+		return scopedThemeTarget{scope: ThemeScopeBuiltin}, nil
+	}
+	return scopedThemeTarget{}, fmt.Errorf("theme %q: %w", id, fs.ErrNotExist)
+}
+
+func (t scopedThemeTarget) close() {
+	if t.store != nil {
+		t.store.Close()
+	}
+}
+
+func (t scopedThemeTarget) load(id string) (*ValidatedTheme, error) {
+	if t.scope == ThemeScopeBuiltin {
+		return loadBuiltinTheme(id)
+	}
+	return loadThemeFromStore(t.store, t.dir, id)
+}
+
+func LoadTheme(workingDir, id string) (*ValidatedTheme, ThemeScope, error) {
+	target, err := findTheme(workingDir, id)
 	if err != nil {
 		return nil, "", err
 	}
-	return validated, ThemeScopeUser, nil
+	defer target.close()
+	theme, err := target.load(id)
+	return theme, target.scope, err
 }
 
 func LoadScopedTheme(workingDir, id string) (*ValidatedTheme, error) {
@@ -184,41 +208,15 @@ func LoadScopedTheme(workingDir, id string) (*ValidatedTheme, error) {
 }
 
 func HasScopedTheme(workingDir, id string) (bool, error) {
-	if err := AssertValidThemeID(id); err != nil {
-		return false, err
-	}
-	if strings.TrimSpace(workingDir) != "" {
-		projStore, _, err := openProjectThemesRoot(workingDir, false)
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return false, err
-		}
-		if err == nil {
-			_, statErr := projStore.Lstat(id)
-			projStore.Close()
-			if statErr == nil {
-				return true, nil
-			}
-			if !errors.Is(statErr, fs.ErrNotExist) {
-				return false, statErr
-			}
-		}
-	}
-	userStore, _, err := trustedThemesRoot()
+	target, err := findTheme(workingDir, id)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
-	_, statErr := userStore.Lstat(id)
-	userStore.Close()
-	if statErr == nil {
-		return true, nil
-	}
-	if errors.Is(statErr, fs.ErrNotExist) {
-		return false, nil
-	}
-	return false, statErr
+	target.close()
+	return !target.missing, nil
 }
 
 func SetDefaultThemeIn(workingDir, id string) (*ValidatedTheme, error) {
@@ -255,9 +253,12 @@ func readStoreThemeNames(store *os.Root) ([]string, error) {
 	return names, nil
 }
 
-func checkThemeInStore(store *os.Root, storeDir, id string, scope ThemeScope) ThemeCheckEntry {
-	check := ThemeCheckEntry{Directory: filepath.Join(storeDir, id), ID: id, Scope: scope, Failures: []string{}}
-	validated, err := loadThemeFromStore(store, storeDir, id)
+func (t scopedThemeTarget) check(id string) ThemeCheckEntry {
+	check := ThemeCheckEntry{ID: id, Scope: t.scope, Failures: []string{}}
+	if t.dir != "" {
+		check.Directory = filepath.Join(t.dir, id)
+	}
+	validated, err := t.load(id)
 	if err != nil {
 		check.Failures = append(check.Failures, err.Error())
 		return check
@@ -269,9 +270,10 @@ func checkThemeInStore(store *os.Root, storeDir, id string, scope ThemeScope) Th
 }
 
 type scopedThemeTarget struct {
-	store *os.Root
-	dir   string
-	scope ThemeScope
+	store   *os.Root
+	dir     string
+	scope   ThemeScope
+	missing bool
 }
 
 func CheckThemes(workingDir string, ids ...string) (*ThemeCheckReport, error) {
@@ -279,31 +281,12 @@ func CheckThemes(workingDir string, ids ...string) (*ThemeCheckReport, error) {
 		return nil, fmt.Errorf("expected at most one theme id")
 	}
 	if len(ids) == 1 {
-		id := ids[0]
-		if strings.TrimSpace(workingDir) != "" {
-			projStore, projDir, err := openProjectThemesRoot(workingDir, false)
-			if err != nil && !errors.Is(err, fs.ErrNotExist) {
-				return nil, err
-			}
-			if err == nil {
-				_, statErr := projStore.Lstat(id)
-				if statErr == nil {
-					check := checkThemeInStore(projStore, projDir, id, ThemeScopeProject)
-					projStore.Close()
-					return &ThemeCheckReport{Pass: check.Valid, Themes: []ThemeCheckEntry{check}}, nil
-				}
-				projStore.Close()
-				if !errors.Is(statErr, fs.ErrNotExist) {
-					return nil, statErr
-				}
-			}
-		}
-		userStore, userDir, err := trustedThemesRoot()
+		target, err := findTheme(workingDir, ids[0])
 		if err != nil {
 			return nil, err
 		}
-		defer userStore.Close()
-		check := checkThemeInStore(userStore, userDir, id, ThemeScopeUser)
+		defer target.close()
+		check := target.check(ids[0])
 		return &ThemeCheckReport{Pass: check.Valid, Themes: []ThemeCheckEntry{check}}, nil
 	}
 	var projStore *os.Root
@@ -351,6 +334,9 @@ func CheckThemes(workingDir string, ids ...string) (*ThemeCheckReport, error) {
 			}
 		}
 	}
+	if _, exists := targets[builtinReport]; !exists {
+		targets[builtinReport] = scopedThemeTarget{scope: ThemeScopeBuiltin}
+	}
 	names := make([]string, 0, len(targets))
 	for name := range targets {
 		names = append(names, name)
@@ -358,8 +344,7 @@ func CheckThemes(workingDir string, ids ...string) (*ThemeCheckReport, error) {
 	sort.Strings(names)
 	report := &ThemeCheckReport{Pass: true, Themes: []ThemeCheckEntry{}}
 	for _, id := range names {
-		target := targets[id]
-		check := checkThemeInStore(target.store, target.dir, id, target.scope)
+		check := targets[id].check(id)
 		if !check.Valid {
 			report.Pass = false
 		}
@@ -389,7 +374,7 @@ func ListThemes(workingDir string) ([]ThemeListEntry, error) {
 			HasThemeJSON:   check.HasThemeJSON,
 			Error:          strings.Join(check.Failures, "; "),
 		}
-		entry.Default = check.Scope == ThemeScopeUser && config.Defaults != nil && config.Defaults.HTML == check.ID
+		entry.Default = check.Scope != ThemeScopeProject && config.Defaults != nil && config.Defaults.HTML == check.ID
 		if check.Version != "" {
 			entry.Version = &check.Version
 		}

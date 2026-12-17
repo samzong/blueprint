@@ -77,8 +77,8 @@ func listCommand(o Options) *cobra.Command {
 }
 
 func themeCommand(o Options) *cobra.Command {
-	cmd := &cobra.Command{Use: "theme", Short: "Manage user Themes", Args: cobra.NoArgs}
-	list := &cobra.Command{Use: "list", Short: "List saved Themes", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+	cmd := &cobra.Command{Use: "theme", Short: "Manage Themes", Args: cobra.NoArgs}
+	list := &cobra.Command{Use: "list", Short: "List available Themes", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
 		entries, err := themes.ListThemes(o.CWD)
 		if err != nil {
 			return err
@@ -100,7 +100,7 @@ func themeCommand(o Options) *cobra.Command {
 		}
 		return w.Flush()
 	}}
-	check := &cobra.Command{Use: "check [id|dir]", Short: "Validate saved or local Themes", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+	check := &cobra.Command{Use: "check [id|dir]", Short: "Validate available or local Themes", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		report, err := o.checkThemes(args)
 		if err != nil {
 			return err
@@ -113,8 +113,8 @@ func themeCommand(o Options) *cobra.Command {
 		} else {
 			for _, entry := range report.Themes {
 				label := tui.Line(entry.ID)
-				if entry.Scope == themes.ThemeScopeProject {
-					label += " (project)"
+				if entry.Scope == themes.ThemeScopeProject || entry.Scope == themes.ThemeScopeBuiltin {
+					label += " (" + string(entry.Scope) + ")"
 				}
 				fmt.Fprintf(o.Out, "%s: valid=%t\n", label, entry.Valid)
 				for _, failure := range entry.Failures {

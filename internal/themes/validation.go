@@ -27,6 +27,7 @@ type ThemeMode string
 type ThemeScope string
 
 const (
+	ThemeScopeBuiltin ThemeScope = "builtin"
 	ThemeScopeUser    ThemeScope = "user"
 	ThemeScopeProject ThemeScope = "project"
 )

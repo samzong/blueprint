@@ -68,7 +68,7 @@ func ValidateThemeRef(ref *ThemeRef) error {
 	if ref == nil {
 		return nil
 	}
-	if ref.Source != "" && ref.Source != "user" && ref.Source != "project" {
+	if ref.Source != "" && ref.Source != "builtin" && ref.Source != "user" && ref.Source != "project" {
 		return fmt.Errorf("invalid theme source")
 	}
 	if ref.SourceRoot != "" {

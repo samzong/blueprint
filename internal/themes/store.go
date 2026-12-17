@@ -499,7 +499,7 @@ func LoadTrustedTheme(id string) (*ValidatedTheme, error) {
 }
 
 func SetDefaultTheme(id string) (*ValidatedTheme, error) {
-	theme, err := LoadTrustedTheme(id)
+	theme, _, err := LoadTheme("", id)
 	if err != nil {
 		return nil, err
 	}

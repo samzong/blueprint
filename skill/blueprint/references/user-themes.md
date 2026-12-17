@@ -5,7 +5,7 @@ Use a local user theme to reuse one visual system and optional static browser ru
 ## Select a Theme before generation
 
 First, run `blueprint theme list --json` before collecting inputs or generating files.
-Read `id`, `scope`, `version`, `description`, `mode`, `default`, and `valid` for each installed Theme.
+Read `id`, `scope`, `version`, `description`, `mode`, `default`, and `valid` for each available Theme.
 Treat nullable metadata as unknown, not a match.
 Honor an explicit `--theme` or `--no-theme` and preserve an existing Artifact Theme record unless the user requests a change.
 For a one-off external visual reference, author project-local CSS and pass `--no-theme` for a new Artifact.
@@ -25,7 +25,11 @@ Do not change the saved default as part of this selection.
 
 Store project-scoped Themes under `./.blueprint/themes/<id>/` in the current directory (`scope: "project"`).
 Store user-scoped Themes under the active user Themes directory (`blueprint theme dir`), default `~/.config/blueprint/themes/<id>/` (`scope: "user"`).
-Project-scoped Themes override user-scoped Themes with the same ID.
+For the same ID, project Themes take precedence over user Themes. Both take precedence over built-in Themes.
+An invalid override stops resolution. The default uses the user library first and the binary second.
+The built-in [technical-report](../themes/technical-report/THEME.md) Theme fits formal A4 reports.
+Write continuous HTML in `main`. Let Chromium paginate the content.
+For a chapter break, use a direct child `section.sheet`.
 Change the user directory with `blueprint theme dir <path>`, reset it with `blueprint theme dir --clear`, or override it per process with `$BLUEPRINT_THEMES_DIR`.
 Do not scan arbitrary repository paths outside `./.blueprint/themes/`. Local source kits outside `./.blueprint/themes/` are checked or installed only through an explicit directory argument.
 A nonempty UTF-8 `THEME.md` is the only required file. Its body must remain nonempty after optional YAML frontmatter.
@@ -75,10 +79,12 @@ Legacy installed Themes can reference a local image outside `assets/` through `b
 
 ## Applying themes
 
-Apply user themes through the CLI flag `--theme <id>` or through a default theme set with `blueprint theme use <id>`.
+Apply Themes through the CLI flag `--theme <id>` or through a default theme set with `blueprint theme use <id>`.
 When `blueprint init` applies a Theme, it copies only browser assets into `<output>/assets/theme/`.
 It records the source, ID, optional version, per-file asset digests, and complete Theme digest under `theme` in `.blueprint.json`.
-No Theme snapshot directory or archive is created. `theme list --json` and `theme check --json` include the Theme directory.
+No Theme snapshot directory or archive is created. For installed Themes, `theme list --json` and `theme check --json` include the Theme directory.
+For a `builtin` source, use the `themes/<id>/` directory in this Skill.
+Run `blueprint theme check <absolute-directory> --json` to compare its digest with the Artifact record.
 For a `user` source, resolve `blueprint theme dir --json` and append the recorded ID.
 For a `project` source, resolve `sourceRoot` relative to the Artifact and append `.blueprint/themes/<id>/`.
 Read that directory's `THEME.md` only after its validated content digest matches the Artifact record.
@@ -158,7 +164,7 @@ blueprint theme use --clear
 ```
 
 `theme init` requires an empty directory and writes `THEME.md`, versioned `theme.json`, and `assets/theme.css` in `@layer theme`. A bare ID creates `./<id>`, not an installed Theme. Default mode is `light`.
-`theme check [id|dir] [--json]` checks a source directory, an installed ID (precedence over local dir), or all installed Themes when omitted.
+`theme check [id|dir] [--json]` accepts an explicit directory or a Theme ID. IDs take precedence over local directory names. Omit the argument to validate all available Themes.
 `theme list --json` exposes `id`, `scope`, `version`, `description`, `mode`, `default`, and `valid`. Invalid entries include an error and must not be selected.
 
 `theme pack [src-dir] [-o <file>.bptheme]` defaults to `.` and writes a deterministic Zip (`<id>-<version>.bptheme` or `<id>.bptheme`, sorted paths, 1980 timestamps, mode `0644`). Missing source IDs are recorded in packaged `theme.json`.
