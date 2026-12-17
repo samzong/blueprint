@@ -56,15 +56,11 @@ func ResolveThemePlanIn(workingDir, projectRoot, themeFlag string, noTheme bool)
 	if id == "" {
 		return plan, nil
 	}
-	var theme *ValidatedTheme
-	var scope ThemeScope
 	library := ProjectScopeForTarget(workingDir, projectRoot)
 	if fromDefault {
-		theme, err = LoadTrustedTheme(id)
-		scope = ThemeScopeUser
-	} else {
-		theme, scope, err = LoadTheme(library, id)
+		library = ""
 	}
+	theme, scope, err := LoadTheme(library, id)
 	if err != nil {
 		return nil, fmt.Errorf("%w; clear the default theme or pass --no-theme", err)
 	}

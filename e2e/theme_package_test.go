@@ -82,7 +82,7 @@ func TestCustomThemesDirectoryLifecycle(t *testing.T) {
 		Valid   bool   `json:"valid"`
 	}
 	requireJSON(t, c.run(t, true, "theme", "list", "--json"), &listed)
-	if len(listed) != 1 || listed[0].ID != "studio" || !listed[0].Default || !listed[0].Valid {
+	if len(listed) != 2 || listed[0].ID != "studio" || !listed[0].Default || !listed[0].Valid {
 		t.Fatalf("unexpected theme list: %+v", listed)
 	}
 
@@ -111,8 +111,8 @@ func TestCustomThemesDirectoryLifecycle(t *testing.T) {
 		t.Fatalf("unexpected reset theme dir: %+v", resetInfo)
 	}
 	requireJSON(t, c.run(t, true, "theme", "list", "--json"), &listed)
-	if len(listed) != 0 {
-		t.Fatalf("expected empty default store after reset: %+v", listed)
+	if len(listed) != 1 || listed[0].ID != "technical-report" {
+		t.Fatalf("expected only the built-in Theme after reset: %+v", listed)
 	}
 }
 
@@ -156,7 +156,7 @@ func TestProjectScopedThemesLifecycle(t *testing.T) {
 	for _, entry := range listed {
 		byID[entry.ID] = entry
 	}
-	if len(listed) != 3 || byID["global-theme"].Scope != "user" || byID["repo-brand"].Scope != "project" || byID["shared"].Scope != "project" || byID["shared"].Version != "2.0.0" {
+	if len(listed) != 4 || byID["technical-report"].Scope != "builtin" || byID["global-theme"].Scope != "user" || byID["repo-brand"].Scope != "project" || byID["shared"].Scope != "project" || byID["shared"].Version != "2.0.0" {
 		t.Fatalf("unexpected scoped list: %+v", listed)
 	}
 
@@ -172,7 +172,7 @@ func TestProjectScopedThemesLifecycle(t *testing.T) {
 		} `json:"themes"`
 	}
 	requireJSON(t, c.run(t, true, "theme", "check", "--json"), &checkReport)
-	if !checkReport.Pass || len(checkReport.Themes) != 3 {
+	if !checkReport.Pass || len(checkReport.Themes) != 4 {
 		t.Fatalf("unexpected scoped check: %+v", checkReport)
 	}
 	requireJSON(t, c.run(t, true, "theme", "check", "repo-brand", "--json"), &checkReport)

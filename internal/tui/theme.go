@@ -160,8 +160,8 @@ func truncateEllipsis(value string, maxWidth int) string {
 func NewThemeRow(entry themes.ThemeListEntry) ThemeRow {
 	id := Line(strings.TrimSpace(entry.ID))
 	var tags []string
-	if entry.Scope == themes.ThemeScopeProject {
-		tags = append(tags, "project")
+	if entry.Scope == themes.ThemeScopeProject || entry.Scope == themes.ThemeScopeBuiltin {
+		tags = append(tags, string(entry.Scope))
 	}
 	if entry.Default {
 		tags = append(tags, "default")

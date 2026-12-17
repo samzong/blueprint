@@ -33,8 +33,8 @@ func TestConfigurableThemesDirectory(t *testing.T) {
 		t.Fatalf("unexpected configured themes dir: %+v err=%v", info, err)
 	}
 	list, err := ListUserThemes()
-	if err != nil || len(list) != 0 {
-		t.Fatalf("missing custom dir should list empty cleanly: %v %+v", err, list)
+	if err != nil || len(list) != 1 || list[0].Scope != ThemeScopeBuiltin {
+		t.Fatalf("missing custom dir must still show the built-in Theme: %v %+v", err, list)
 	}
 
 	source := filepath.Join(t.TempDir(), "calm")
@@ -63,7 +63,7 @@ func TestConfigurableThemesDirectory(t *testing.T) {
 		t.Fatalf("plan resolution from custom dir failed: %+v err=%v", plan, err)
 	}
 	list, err = ListUserThemes()
-	if err != nil || len(list) != 1 || list[0].ID != "calm" || !list[0].Default || !list[0].Valid {
+	if err != nil || len(list) != 2 || list[0].ID != "calm" || !list[0].Default || !list[0].Valid {
 		t.Fatalf("list from custom dir failed: %+v err=%v", list, err)
 	}
 
@@ -75,7 +75,7 @@ func TestConfigurableThemesDirectory(t *testing.T) {
 		t.Fatalf("unexpected env override info: %+v err=%v", info, err)
 	}
 	list, err = ListUserThemes()
-	if err != nil || len(list) != 1 || list[0].ID != "envonly" {
+	if err != nil || len(list) != 2 || list[0].ID != "envonly" {
 		t.Fatalf("env override did not shadow config dir: %+v err=%v", list, err)
 	}
 	t.Setenv("BLUEPRINT_THEMES_DIR", "")

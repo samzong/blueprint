@@ -25,7 +25,7 @@ func TestThemeKitLifecycle(t *testing.T) {
 	put(t, c.root, "config/themes/calm/assets/old.svg", "<svg/>")
 	var list []struct{ ID, Version, Description string }
 	requireJSON(t, c.run(t, true, "theme", "list", "--json"), &list)
-	if len(list) != 1 || list[0].Version != "0.1.0" || list[0].Description == "" {
+	if len(list) != 2 || list[0].Version != "0.1.0" || list[0].Description == "" {
 		t.Fatalf("missing metadata: %+v", list)
 	}
 	c.run(t, true, "theme", "use", "calm")
@@ -227,22 +227,33 @@ func TestThemeLibraryMigration(t *testing.T) {
 
 func TestThemeSourceStaysPinned(t *testing.T) {
 	c := isolated(t)
-	userTheme := filepath.Join(c.root, "config/themes/calm")
+	c.run(t, true, "theme", "use", "technical-report")
+	c.run(t, true, "init", "builtin-page")
+	builtinCSS := read(t, c.root, "builtin-page/assets/theme/theme.css")
+	userTheme := filepath.Join(c.root, "config/themes/technical-report")
 	c.run(t, true, "theme", "init", userTheme)
-	c.run(t, true, "init", "user-page", "--theme", "calm")
+	c.run(t, true, "init", "user-page", "--theme", "technical-report")
 	c.run(t, true, "theme", "install", userTheme, "--project")
-	projectTheme := filepath.Join(c.root, ".blueprint/themes/calm")
+	projectTheme := filepath.Join(c.root, ".blueprint/themes/technical-report")
 	put(t, projectTheme, "theme.json", strings.ReplaceAll(read(t, projectTheme, "theme.json"), "0.1.0", "2.0.0"))
 	put(t, userTheme, "theme.json", strings.ReplaceAll(read(t, userTheme, "theme.json"), "0.1.0", "0.2.0"))
+	c.run(t, true, "theme", "sync", "builtin-page")
+	if read(t, c.root, "builtin-page/assets/theme/theme.css") != builtinCSS {
+		t.Fatal("sync replaced the built-in Theme with an installed copy")
+	}
 	c.run(t, true, "theme", "sync", "user-page")
 	var manifest struct {
 		Theme struct{ Source, SourceRoot, Version string }
+	}
+	requireJSON(t, read(t, c.root, "builtin-page/.blueprint.json"), &manifest)
+	if manifest.Theme.Source != "builtin" || manifest.Theme.SourceRoot != "" {
+		t.Fatalf("unexpected built-in source: %+v", manifest)
 	}
 	requireJSON(t, read(t, c.root, "user-page/.blueprint.json"), &manifest)
 	if manifest.Theme.Source != "user" || manifest.Theme.Version != "0.2.0" {
 		t.Fatalf("user Theme source changed: %+v", manifest)
 	}
-	c.run(t, true, "init", "project-page", "--theme", "calm")
+	c.run(t, true, "init", "project-page", "--theme", "technical-report")
 	elsewhere := t.TempDir()
 	other := cli{root: elsewhere, env: c.env}
 	other.run(t, true, "theme", "sync", filepath.Join(c.root, "project-page"))
@@ -259,4 +270,8 @@ func TestThemeSourceStaysPinned(t *testing.T) {
 	if read(t, c.root, "project-page/.blueprint.json") != before {
 		t.Fatal("missing project Theme fell back to the user library")
 	}
+	if err := os.Rename(userTheme, filepath.Join(c.root, "removed-user-theme")); err != nil {
+		t.Fatal(err)
+	}
+	c.run(t, false, "theme", "sync", "user-page")
 }

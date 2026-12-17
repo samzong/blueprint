@@ -166,7 +166,22 @@ A Theme is a reusable visual system and optional browser runtime across Artifact
 One Theme directory contains `THEME.md` for design rules, plus optional `theme.json` metadata and `assets/` files for CSS, fonts, images, and browser JavaScript (such as a Reveal.js stage runtime).
 Your own unlayered `assets/custom.css` always overrides Theme styles without `!important`.
 
-Create, install, and apply a Theme from the terminal:
+For an A4 report, use the built-in `technical-report` Theme. You need a local Chromium browser for PDF export.
+
+```bash
+blueprint init report --theme technical-report
+blueprint export report --format pdf --output report.pdf
+```
+
+Edit `report/index.html` before export. Write continuous content inside `main`.
+Chromium numbers the pages and repeats table headers across page breaks.
+See the [print layout guide](skill/blueprint/themes/technical-report/THEME.md) for running labels and chapter breaks.
+
+An explicit Theme ID selects the project copy first, then the user copy, then the built-in copy.
+An invalid copy stops the search. The default skips project copies.
+Run `blueprint theme list` to see the source of each Theme.
+
+To create and install your own Theme, run these commands.
 
 ```bash
 blueprint theme init ./my-theme --mode both

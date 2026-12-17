@@ -1,0 +1,13 @@
+{
+  "id": "technical-report",
+  "version": "0.2.0",
+  "mode": "light",
+  "description": "Technical reports with automatic A4 pagination, numbered pages and repeating table headers.",
+  "palettes": {
+    "light": {
+      "surfaces": { "bg": "#ffffff", "surface": "#f1f5f9" },
+      "text": { "fg": "#142e47", "muted": "#435970" },
+      "marks": { "accent": "#1d5791", "border": "#728295", "warning": "#9b3b15" }
+    }
+  }
+}
